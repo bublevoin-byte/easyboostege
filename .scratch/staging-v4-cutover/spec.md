@@ -1117,3 +1117,62 @@ it must not replace supervision, shorten attempts, alter installed/source helper
 the observation overhead. Verify the exact expected count/order/status sequence and remeasure
 after adding this observation. Cover silent inner timeout/unexpected failure folded to final1
 with finite RED/GREEN contracts before claiming the diagnostic complete.
+
+## Measure the repeated active-snapshot file prefix
+
+### Problem Statement
+
+Readiness alone costs~38–39s in the local failed path, but native activation can already exceed
+120s before that loop starts. The repeated active-snapshot verifier also launches several pure
+file/metadata checks separately before its Docker/readiness checks. No direct measured saving
+has yet been established for combining those checks. Avoid broad supervisor or timeout changes.
+
+### Solution and User Stories
+
+Measure the complete unchanged active-snapshot verifier and its exact ordered file-only prefix
+under the same installed inherited supervision. Use the evidence to identify a bounded next
+production composition, not to declare this diagnostic a repair.
+
+1. As the owner, I want delays before activation addressed as well as readiness retries.
+2. As the maintainer, I want actual unchanged snapshot behavior measured on verified synthetic state.
+3. As the owner, I want archive, marker, tree and protected metadata checks retained.
+4. As the maintainer, I want the file-only portion separated from external Docker/readiness work.
+5. As the owner, I want a concrete measured next proposal, not a generic command runner.
+6. As the maintainer, I want unexpected failure, timeout or incomplete settlement to remain failure.
+7. As the owner, I want no network or live-server operation in these measurements.
+8. As the owner, I want previous default tests and their120s assertions untouched.
+
+### Implementation Decisions
+
+Reuse the existing verified candidate fixture and installed descriptor-backed source-provenance
+pattern. Capture runtime, release store and PostgreSQL authority before timing. All production
+helpers remain byte-identical. Measure three full snapshot invocations, plus three invocations
+of the exact ordered file prefix: composed runtime/marker authority, release-store identity,
+exact active SHA marker and comparison, retained release pair, expected-archive SHA comparison,
+and real active-tree verification. Execute the same real functions and preserve their order and
+failure behavior; verify the measured prefix agrees with the current source at the split before
+Compose/Docker checks. This is an observation seam, not a replacement production function.
+
+Use a fixed no-argument local CLI, bounded private state, minimal allowlisted environment and
+the existing immediate fake external commands. Independently verify candidate state before and
+after, known successful child settlement, source closure and real first-attempt readiness for
+each complete snapshot. Any observation overhead must be explicit. Never emit raw arguments,
+private paths, authority records, streams or errors. No guessed-PID cleanup. Keep at most a small
+fixed number of rows and an enclosing disposable-container deadline.
+
+### Testing Decisions
+
+Finite public-result/CLI contracts first: reject incomplete sequence, wrong case/status, malformed
+or excessive output, unexpected command failure and timeout; output errors cannot erase failure.
+Run the fixed measurement with existing cached offline Linux only. Record exact source/runtime
+digests and all measured values; full and prefix measurements are separate runs, not additive
+timings or hardware-normalized native predictions. Conclude with the smallest concrete next
+composition proposal and its required security/order/status regression tests if worthwhile.
+
+### Out of Scope
+
+Production edits, optimizing readiness or supervisors, hash caching, timeout/attempt/guard changes,
+workflow changes, actual local flock/deploy/rollback, downloads, VPS mutations and packaging.
+No new general-purpose fixture framework or architecture rewrite. Root owns native results,
+independent reviews, checkpoint and publication. Prior whole-suite evidence is retained; this
+diagnostic-only slice does not repeat the long Windows suite.

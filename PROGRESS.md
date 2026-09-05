@@ -286,9 +286,10 @@ Premium; внутренний Base может сохраниться тольк�
 | 26 | Узнать точную проверку, отклоняющую результат восстановления | published8b1b69d;38/38Linux,20pass/18POSIXskipWindows; realfile/Docker RED→GREEN; Spec0/Standards0; native9 exact first rejection temporary-release-absence, helperclosed1 at208624ms; original120002ms timeout retained |
 | 27 | Исправить ложный пустой список образов в тестовом окружении | done; publishedc166375; Windows39pass/21skip, Linux59/59; Spec0/Standards0; native10 finalState verified-current/all final proofs pass at263014ms, original120012ms timing failure retained |
 | 28 | Измерить стоимость 60 проверок готовности перед восстановлением | done; local failed-readiness38–39s vs ready0.96s, actual60/59 and every inner status verified; Windows10/10/Linux10/10, Spec0/Standards0; no production change |
+| 29 | Измерить повторные проверки снимка перед переключением версии | done; final full snapshot 8.37–9.74s / file-prefix 2.06–2.37s, all inner statuses and state verified; Windows9/9, Linux9/9, Spec0 / Standards0 hard +1 nonblocking heuristic; production unchanged |
 
-Последний полный итог: CI133 завершился за36m34s,3258tests/3192pass/1fail/65skip; PostgreSQL51/51.
-Единственный отказ — исходное ожидание rollback/tree120027ms на строке815,
+Последний полный итог: CI134 завершился за 36m33s, 3263 tests / 3197 pass / 1 fail / 65 skip; PostgreSQL 51/51.
+Единственный отказ — исходное ожидание rollback/tree 120011ms на строке 981,
 config-json-complete/upCountmissing/treeabsent, пустые потоки; recovery не достигнуто.
 CI132 ранее прошёл rollback103269ms, но остановился на recovery120017ms: задержка остаётся
 неустойчивой между этими этапами. Native9 точно локализовал ошибку итогового доказательства
@@ -296,9 +297,10 @@ temporary-release-absence; native10 подтвердил её исправлен
 Ticket25 исправил ошибку прав0400/0600; ticket26 локализовал следующий отказ. Ticket27 исправил
 образный список fixture: native10 теперь доказывает verified-current, все итоговые проверки
 прошли at263014ms, proofFailureStage null. Исходный120012ms timeout по-прежнему отказ;
-осталась задержка, ticket28 измеряет стоимость ожидания готовности без изменения production.
-Устойчивый проход общего CI и допуск к деплою не получены. CI134 выполняется;
-production после4e3b02c не менялся.
+осталась задержка. Ticket28 завершил замер: failed readiness 38–39s с проверенными исходами
+всех внутренних команд; ticket29 измеряет повторный file-prefix активного снимка.
+Устойчивый проход общего CI и допуск к деплою не получены. Все опубликованные запуски завершены;
+production после 4e3b02c не менялся. Локальный диагностический commit 76c02f2 ещё не опубликован.
 
 Актуальный локальный gate ticket21: lint/check и полный Windows-прогон зелёные, 3262tests,
 3153passed,109platform skips,0failed/cancelled,4360073.7294ms; frozen inputs unchanged.
