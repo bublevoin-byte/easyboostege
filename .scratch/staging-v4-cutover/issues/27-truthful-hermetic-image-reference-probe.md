@@ -1,6 +1,6 @@
 # 27 — Make the hermetic Docker reference probe truthful
 
-Status: in-progress
+Status: done
 Blocked by: 26 — done, native first rejection temporary-release-absence.
 Spec: .scratch/staging-v4-cutover/spec.md#make-the-hermetic-docker-reference-probe-truthful
 
@@ -33,7 +33,7 @@ factory build/inspect sees candidate ID while exact production image-ls returns 
 - [x] Owned temporary removal preserves stable image and running-container state.
 - [x] All old tests/assertions/timing boundaries retained, no production/workflow changes.
 - [x] Focused Windows/Linux and existing ci126/ci133 contract suites pass, exact evidence recorded.
-- [ ] Root review/publication/native feedback recorded without claiming timing or deploy readiness.
+- [x] Root review/publication/native feedback recorded without claiming timing or deploy readiness.
 
 ## Initial evidence and ranked hypotheses
 
@@ -180,3 +180,17 @@ CanonicalCI132 on pre-fix ea00224 failed solely original recovery120017ms after 
 PG51/51,unit3258/3192pass/1fail/65skip. CI133pre-fix8b1b69d is still running.
 Only this test file, this issue, issue26terminal evidence, the appended spec and staging
 PROGRESS are selected for prototype publication; no production/workflow/diagnostic edits.
+
+### Published native correction confirmed
+
+Publishedc1663754a7d887b8d304b762e7270e9c47598e7e only authorizedprototype branch; exactremote
+verified, history397passed. Native10run33980462448/job101344652274 now independently proves
+finalState verified-current, proofFailureStage null and helperRecoveredAsExpected true.
+Expected helperexited+closed1at263014ms, no signal; stdout3B/stderr75, auxiliarynull.
+Actual temporary reference absence and all later file/image/container/Docker proofs now pass.
+This confirms the fixture correction rather than merely accepting the helper's success message.
+
+The original120012ms timeout remains a FAILURE: config-json-complete/upCountmissing,
+latebarrier218461ms, settlement143019ms; overalldiagnostic status1/outputFailedfalse.
+Installer542/equivalence971ms; job4m57s. Production timing is not repaired. All old checks and
+deadlines were retained. Next independent local measurement is ticket28; no deploymentclearance.

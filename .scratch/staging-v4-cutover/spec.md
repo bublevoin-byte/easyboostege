@@ -1050,3 +1050,70 @@ reviews and authorized branch publication; no deployment clearance until genuine
 Production changes, performance optimization, broader test-architecture refactor, relaxed old
 assertions or increased120s deadline, workflow changes, dependencies, VPS mutation, packaging
 and deployment. If a new proof fails, report it rather than widening this slice.
+
+## Measure failed-readiness supervision cost
+
+### Problem Statement
+
+The original recovery barrier still exceeds120s after genuine earlier optimizations. Source
+shows60 readiness probes and59 supervised intervals for a failed candidate. The hermetic sleep
+returns immediately, so the cost may be repeated supervision rather than intentional waiting.
+Native9 phase progression spans106098ms first up to173817ms recovery, but this is not a direct
+measurement of readiness alone. The next performance correction must be based on an actual
+component measurement, not an inferred per-command multiplication.
+
+### Solution and User Stories
+
+Provide a local-only fixed diagnostic that measures the unchanged readiness function under
+the real installed descriptor-backed supervision chain, without a deploy or rollback.
+
+1. As the owner, I want the delay attributed before another production change.
+2. As the maintainer, I want first-attempt readiness separated from a fully failed candidate.
+3. As the maintainer, I want actual curl and interval counts to verify the exercised path.
+4. As the owner, I want all60 attempts and existing deadlines preserved during measurement.
+5. As the maintainer, I want real installed-source provenance, not an unguarded substitute.
+6. As the owner, I want the measurement confined to disposable synthetic state.
+7. As the maintainer, I want unexpected child failure distinct from expected readiness failure.
+8. As the owner, I want no claim of native end-to-end success from a local component benchmark.
+
+### Implementation Decisions
+
+Reuse the established component diagnostic bootstrap and verified hermetic fixture. The fixed
+public CLI accepts no arguments, uses an allowlisted minimal environment and network-free
+fake commands. Invoke the unchanged common readiness function through actual installed
+descriptor-backed run-bounded calls; do not replace production supervision or reduce attempts.
+Prepare and verify all synthetic state before timing. Measure one ready-first and one
+failed-candidate case, recording elapsed time, expected return status and actual probe/interval
+counts. Counting in the private fake commands may add bounded observation but must preserve
+their existing return behavior. Never publish state contents, arbitrary paths or command streams.
+Report only bounded static labels, counts, durations and source digests. Unexpected helper
+failure, missing counts, timeout or reporting error must remain nonzero. Preserve uncertain
+private fixtures for disposable-environment retirement; no signal-by-guessed-PID cleanup.
+
+### Testing Decisions
+
+Use finite child/result tests for exact output shape, count/status mismatches, bounded output
+and error priority. Then run the real fixed component on the already cached offline Linux
+runtime, with the established immutable-source verification, minimal environment and no host
+writes. An expected failed readiness result is valid measurement only when independently
+verified60 curl/59 interval calls and complete child settlement agree. Record the baseline
+and actual source hashes; do not alter production in this ticket. No actual local flock run.
+
+### Out of Scope
+
+Optimizing readiness, PostgreSQL authority or supervisors; changing production/default tests/
+workflows; relaxing120s original barrier or any guard; full deployment/recovery, dependencies,
+network calls from the fixture, VPS mutations, packaging or deployment.
+
+### Review clarification — inner command outcomes
+
+The original readiness function intentionally treats any failed probe as not-ready, including
+a supervised timeout. Exact fake-call counts alone cannot distinguish those failures from the
+intended synthetic curl status1. The component diagnostic must independently observe each real
+bounded curl/interval completion and reject an unexpected status even if unchanged readiness
+folds it into its final1. A private observation-only shell adapter may call the exact original
+run-bounded implementation one-for-one with unchanged arguments and return the same status;
+it must not replace supervision, shorten attempts, alter installed/source helper bytes or hide
+the observation overhead. Verify the exact expected count/order/status sequence and remeasure
+after adding this observation. Cover silent inner timeout/unexpected failure folded to final1
+with finite RED/GREEN contracts before claiming the diagnostic complete.
