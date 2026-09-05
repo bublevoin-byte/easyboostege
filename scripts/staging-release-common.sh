@@ -1180,16 +1180,16 @@ write_recovery_marker() {
   capture_transaction_marker_identity
 }
 
+verify_active_release_files() {
+  run_bounded "$COMMAND_SECONDS" node "$runtime_authority_tool" verify-active-release-files \
+    "$app_dir" "$release_store" "$1" "$2"
+}
+
 verify_active_snapshot() {
-  local expected_sha="$1" expected_archive="$2" expected_image="$3" marker
+  local expected_sha="$1" expected_archive="$2" expected_image="$3"
   reverify_compose_authority || return 1
   reverify_release_store_identity || return 1
-  marker="$(read_exact_sha_marker "$app_dir/.release-sha256" 'active release marker')" \
-    || return 1
-  [ "$marker" = "$expected_sha" ] || return 1
-  verify_release_pair "$expected_sha" 'active' || return 1
-  [ "$(sha256_file "$expected_archive")" = "$expected_sha" ] || return 1
-  run_tree_verify "$expected_archive" "$app_dir" || return 1
+  verify_active_release_files "$expected_sha" "$expected_archive" || return 1
   compose_file="$app_dir/compose.staging.yml"
   validate_staging_compose_contract "$compose_file" || return 1
   require_local_dependency_images || return 1

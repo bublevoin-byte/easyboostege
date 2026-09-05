@@ -287,6 +287,7 @@ Premium; внутренний Base может сохраниться тольк�
 | 27 | Исправить ложный пустой список образов в тестовом окружении | done; publishedc166375; Windows39pass/21skip, Linux59/59; Spec0/Standards0; native10 finalState verified-current/all final proofs pass at263014ms, original120012ms timing failure retained |
 | 28 | Измерить стоимость 60 проверок готовности перед восстановлением | done; local failed-readiness38–39s vs ready0.96s, actual60/59 and every inner status verified; Windows10/10/Linux10/10, Spec0/Standards0; no production change |
 | 29 | Измерить повторные проверки снимка перед переключением версии | done; final full snapshot 8.37–9.74s / file-prefix 2.06–2.37s, all inner statuses and state verified; Windows9/9, Linux9/9, Spec0 / Standards0 hard +1 nonblocking heuristic; production unchanged |
+| 30 | Объединить четыре измеренные проверки файлов без ослабления защиты | implemented locally; prefix1.04–1.07s, full6.95–7.27s; Linux83pass/4owner-skip plus owner42/42; Spec0/Standards0; fresh full Windows3312/3184pass/128skip/0fail, source unchanged; publication and original native acceptance pending |
 
 Последний полный итог: CI134 завершился за 36m33s, 3263 tests / 3197 pass / 1 fail / 65 skip; PostgreSQL 51/51.
 Единственный отказ — исходное ожидание rollback/tree 120011ms на строке 981,
@@ -298,9 +299,12 @@ Ticket25 исправил ошибку прав0400/0600; ticket26 локали�
 образный список fixture: native10 теперь доказывает verified-current, все итоговые проверки
 прошли at263014ms, proofFailureStage null. Исходный120012ms timeout по-прежнему отказ;
 осталась задержка. Ticket28 завершил замер: failed readiness 38–39s с проверенными исходами
-всех внутренних команд; ticket29 измеряет повторный file-prefix активного снимка.
+всех внутренних команд; ticket29 измерил повторный file-prefix активного снимка. Ticket30
+объединил четыре проверки файлов и прошёл свежий полный локальный прогон без ошибок;
+исходный Linux-сценарий должен быть повторно проверен после публикации.
 Устойчивый проход общего CI и допуск к деплою не получены. Все опубликованные запуски завершены;
-production после 4e3b02c не менялся. Локальный диагностический commit 76c02f2 ещё не опубликован.
+На опубликованной ветке production после 4e3b02c не менялся. Локальные диагностические commits
+76c02f2 и dd1e5f9 ещё не опубликованы; ticket30 меняет рабочий код локально.
 
 Актуальный локальный gate ticket21: lint/check и полный Windows-прогон зелёные, 3262tests,
 3153passed,109platform skips,0failed/cancelled,4360073.7294ms; frozen inputs unchanged.

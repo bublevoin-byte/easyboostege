@@ -1,4 +1,4 @@
-// Ticket29 diagnostic only: unchanged installed snapshot and exact file prefix, no deployment.
+// Tickets29/30 diagnostic only: exact old/composed installed snapshot prefixes, no deployment.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -12,6 +12,7 @@ import { prepareReadinessFixture, waitForReadinessChild as waitForSnapshotChild 
 export { waitForSnapshotChild };
 
 const prefixGroups = [['compose-authority'], ['store'], ['marker'], ['pair'], ['archive-sha'], ['tree']];
+const composedPrefixGroups = [['compose-authority'], ['store'], ['active-files']];
 // Pipe participants can settle in either order; the next sequential check waits for both.
 const fullGroups = [...prefixGroups, ['compose-authority'], ['image'], ['readlink'],
   ['compose', 'compose-contract'], ['image'], ['image'], ['compose-authority'], ['compose'], ['inspect'],
@@ -23,7 +24,7 @@ const thisFile = fileURLToPath(import.meta.url);
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-export function buildSnapshotPrefix(common) {
+function snapshotSource(common) {
   const declaration = 'verify_active_snapshot() {\n';
   assert.equal(common.split(declaration).length, 2);
   const start = common.indexOf(declaration);
@@ -45,9 +46,32 @@ export function buildSnapshotPrefix(common) {
     '  [ "$(sha256_file "$expected_archive")" = "$expected_sha" ] || return 1',
     '  run_tree_verify "$expected_archive" "$app_dir" || return 1', '',
   ].join('\n');
-  assert.equal(prefix, expected);
+  const composed = [
+    declaration.trimEnd(),
+    '  local expected_sha="$1" expected_archive="$2" expected_image="$3"',
+    '  reverify_compose_authority || return 1',
+    '  reverify_release_store_identity || return 1',
+    '  verify_active_release_files "$expected_sha" "$expected_archive" || return 1', '',
+  ].join('\n');
+  if (prefix !== expected) {
+    assert.equal(prefix, composed);
+    const wrapperDeclaration = 'verify_active_release_files() {\n';
+    assert.equal(common.split(wrapperDeclaration).length, 2);
+    const wrapperStart = common.indexOf(wrapperDeclaration);
+    const wrapperEnd = common.indexOf('\n}\n', wrapperStart);
+    assert.equal(common.slice(wrapperStart, wrapperEnd + 3), [
+      wrapperDeclaration.trimEnd(),
+      '  run_bounded "$COMMAND_SECONDS" node "$runtime_authority_tool" verify-active-release-files \\',
+      '    "$app_dir" "$release_store" "$1" "$2"', '}', '',
+    ].join('\n'));
+  }
   // The emitted body is from the verified installed source; only name and closing brace are new.
-  return `${prefix.replace(declaration, 'ci138_file_prefix() {\n')}}\n`;
+  return { prefix: `${prefix.replace(declaration, 'ci138_file_prefix() {\n')}}\n`,
+    groups: prefix === expected ? prefixGroups : composedPrefixGroups };
+}
+
+export function buildSnapshotPrefix(common) {
+  return snapshotSource(common).prefix;
 }
 
 // One observation-only append after every exact original bounded command. No status translation.
@@ -65,6 +89,7 @@ export const snapshotStatusObserver = [
   '      staging-runtime-authority.js:verify-store) ci138_label=store ;;',
   '      staging-runtime-authority.js:read-sha) ci138_label=marker ;;',
   '      staging-runtime-authority.js:verify-release-pair) ci138_label=pair ;;',
+  '      staging-runtime-authority.js:verify-active-release-files) ci138_label=active-files ;;',
   '      staging-runtime-authority.js:verify-runtime) ci138_label=runtime ;;',
   '      staging-runtime-authority.js:read-env-port) ci138_label=port ;;',
   '      staging-runtime-authority.js:verify-optional-file) ci138_label=marker-identity ;;',
@@ -107,7 +132,7 @@ function requireNoObservedFailure(trace) {
   // This failure-only scan is capped before strict shape checks: malformed or oversized
   // auxiliary output must not replace an already recognizable inner23/124 with generic1.
   const bounded = Buffer.from(trace.slice(0, 4096)).subarray(0, 4096).toString('utf8');
-  const labels = [...fullGroups.flat(), 'other'];
+  const labels = [...fullGroups.flat(), 'active-files', 'other'];
   let status = 0;
   for (const line of bounded.split('\n').slice(0, -1)) {
     const match = /^[1-3] ([a-z-]+) ([1-9][0-9]{0,2})$/u.exec(line);
@@ -119,7 +144,7 @@ function requireNoObservedFailure(trace) {
   if (status) throw Object.assign(new Error('unexpected supervised snapshot status'), { status });
 }
 
-export function readSnapshotObservation(child, caseName, proof, trace) {
+export function readSnapshotObservation(child, caseName, proof, trace, common) {
   assert.ok(cases.includes(caseName));
   // A genuine outer failure has priority over missing/malformed auxiliary observations.
   if (child.status !== 0 && child.status !== 1 || !child.closed || child.signal) requireSettled(child);
@@ -129,7 +154,7 @@ export function readSnapshotObservation(child, caseName, proof, trace) {
   const statuses = trace.slice(0, -1).split('\n').map((line) => {
     const match = /^([1-3]) ([a-z-]+) (0|[1-9][0-9]{0,2})$/u.exec(line);
     assert.ok(match && Number(match[3]) <= 255);
-    assert.ok(fullGroups.flat().includes(match[2]));
+    assert.ok([...fullGroups.flat(), 'active-files'].includes(match[2]));
     return { iteration: Number(match[1]), operation: match[2], status: Number(match[3]) };
   });
   const failed = statuses.filter((row) => row.status !== 0);
@@ -140,7 +165,11 @@ export function readSnapshotObservation(child, caseName, proof, trace) {
   assert.equal(child.stderr.toString('utf8'), '');
   assert.ok(child.stdout.length <= 1024);
   assert.deepEqual(proof, { stateVerified: true, sourceVerified: true, argumentsVerified: true, readyCalls: caseName === 'full' ? 3 : 0 });
-  const groups = caseName === 'full' ? fullGroups : prefixGroups;
+  // Actual measurement always supplies the verified installed source. Omitted source retains
+  // the original finite result contract; it can never accept the composed command sequence.
+  const selectedPrefix = common === undefined ? prefixGroups : snapshotSource(common).groups;
+  const groups = caseName === 'full'
+    ? [...selectedPrefix, ...fullGroups.slice(prefixGroups.length)] : selectedPrefix;
   let cursor = 0;
   for (const iteration of [1, 2, 3]) {
     for (const group of groups) {
@@ -303,7 +332,8 @@ async function baseline() {
       }
     }
     await verifySources();
-    const prefix = buildSnapshotPrefix(await fs.readFile(path.join(generation, 'staging-release-common.sh'), 'utf8'));
+    const commonSource = await fs.readFile(path.join(generation, 'staging-release-common.sh'), 'utf8');
+    const prefix = buildSnapshotPrefix(commonSource);
     const authorities = await fs.readdir(path.join(helperRoot, 'node-authorities'));
     assert.equal(authorities.length, 1);
     const privateNode = path.join(helperRoot, 'node-authorities', authorities[0], 'node');
@@ -349,7 +379,7 @@ async function baseline() {
       const trace = await boundedPrivateText(path.join(observations, 'supervised-statuses'), true);
       // Preserve folded inner failures before state/readiness proof or reporting can obscure them.
       const observation = readSnapshotObservation(child, caseName, { stateVerified: true,
-        sourceVerified: true, argumentsVerified: true, readyCalls: caseName === 'full' ? 3 : 0 }, trace);
+        sourceVerified: true, argumentsVerified: true, readyCalls: caseName === 'full' ? 3 : 0 }, trace, commonSource);
       assert.equal(await boundedPrivateText(path.join(observations, 'curl-count')), caseName === 'full' ? '3\n' : '0\n');
       assert.equal(await boundedPrivateText(path.join(observations, 'calls')), caseName === 'full' ? 'curl\ncurl\ncurl\n' : '');
       await verifyFixture(fixture);

@@ -14,6 +14,32 @@ const prefixTrace = [1, 2, 3].map((iteration) => prefixStatuses.trimEnd().split(
 const proof = { stateVerified: true, sourceVerified: true, argumentsVerified: true, readyCalls: 0 };
 const fullStatuses = prefixStatuses + 'compose-authority 0\nimage 0\nreadlink 0\ncompose 0\ncompose-contract 0\nimage 0\nimage 0\ncompose-authority 0\ncompose 0\ninspect 0\nimage 0\npostgres-ps 0\ninspect 0\npostgres-container 0\nvolume 0\npostgres-runtime 0\nruntime 0\nport 0\ncurl 0\nmarker-identity 0\nstore 0\n';
 const fullTrace = [1, 2, 3].map((iteration) => fullStatuses.trimEnd().split('\n').map((line) => `${iteration} ${line}`).join('\n')).join('\n') + '\n';
+// Retain the exact pre-composition source contract independently of the checked-out shape.
+const legacyPrefix = [
+  'verify_active_snapshot() {',
+  '  local expected_sha="$1" expected_archive="$2" expected_image="$3" marker',
+  '  reverify_compose_authority || return 1',
+  '  reverify_release_store_identity || return 1',
+  '  marker="$(read_exact_sha_marker "$app_dir/.release-sha256" \'active release marker\')" \\',
+  '    || return 1',
+  '  [ "$marker" = "$expected_sha" ] || return 1',
+  '  verify_release_pair "$expected_sha" \'active\' || return 1',
+  '  [ "$(sha256_file "$expected_archive")" = "$expected_sha" ] || return 1',
+  '  run_tree_verify "$expected_archive" "$app_dir" || return 1', '',
+].join('\n');
+const composedPrefix = [
+  'verify_active_snapshot() {',
+  '  local expected_sha="$1" expected_archive="$2" expected_image="$3"',
+  '  reverify_compose_authority || return 1',
+  '  reverify_release_store_identity || return 1',
+  '  verify_active_release_files "$expected_sha" "$expected_archive" || return 1', '',
+].join('\n');
+const composedWrapper = [
+  'verify_active_release_files() {',
+  '  run_bounded "$COMMAND_SECONDS" node "$runtime_authority_tool" verify-active-release-files \\',
+  '    "$app_dir" "$release_store" "$1" "$2"', '}', '',
+].join('\n');
+const legacyCommon = `# fixed legacy source\n${legacyPrefix}  compose_file="$app_dir/compose.staging.yml"\n  validate_staging_compose_contract "$compose_file" || return 1\n}\n`;
 async function finiteChild(stdout, status = 0) {
   const child = startChild(process.execPath, ['-e',
     `process.stdout.write(${JSON.stringify(stdout)}); process.exitCode = ${status};`], {});
@@ -128,7 +154,7 @@ test('report failure never masks original failure and all rows are bounded befor
 });
 
 test('file prefix must be the exact current production sequence ending before Compose and Docker', async () => {
-  const common = (await fs.readFile(new URL('../../../scripts/staging-release-common.sh', import.meta.url), 'utf8')).replace(/\r\n/gu, '\n');
+  const common = legacyCommon;
   const prefix = buildSnapshotPrefix(common);
   assert.ok(prefix.startsWith('ci138_file_prefix() {\n  local expected_sha="$1"'));
   assert.ok(prefix.endsWith('  run_tree_verify "$expected_archive" "$app_dir" || return 1\n}\n'));
@@ -139,6 +165,46 @@ test('file prefix must be the exact current production sequence ending before Co
       '  true\n  compose_file="$app_dir/compose.staging.yml"\n  validate_staging_compose_contract'),
     common.replace('verify_active_snapshot() {', 'changed_snapshot() {'), common + '\nverify_active_snapshot() {\n}\n']) {
     assert.throws(() => buildSnapshotPrefix(changed));
+  }
+});
+
+test('composed prefix recognizes only its exact installed wrapper and binds actual observations to that source', async () => {
+  const common = (await fs.readFile(new URL('../../../scripts/staging-release-common.sh', import.meta.url), 'utf8')).replace(/\r\n/gu, '\n');
+  assert.equal(buildSnapshotPrefix(common), `${composedPrefix.replace('verify_active_snapshot()', 'ci138_file_prefix()')}}\n`);
+  for (const changed of [common.replace(composedWrapper, ''), common + `\n${composedWrapper}`,
+    common.replace('  verify_active_release_files "$expected_sha" "$expected_archive" || return 1', ''),
+    common.replace('  verify_active_release_files "$expected_sha" "$expected_archive" || return 1',
+      '  verify_active_release_files "$expected_sha" "$expected_archive" || return 23'),
+    common.replace(composedWrapper, composedWrapper.replace('"$COMMAND_SECONDS"', '120')),
+    common.replace(composedWrapper, composedWrapper.replace('"$1" "$2"', '"$2" "$1"')),
+    common.replace('  compose_file="$app_dir/compose.staging.yml"\n  validate_staging_compose_contract',
+      '  true\n  compose_file="$app_dir/compose.staging.yml"\n  validate_staging_compose_contract'),
+    common.replace('verify_active_snapshot() {', 'changed_snapshot() {'), common + '\nverify_active_snapshot() {\n}\n']) {
+    assert.throws(() => buildSnapshotPrefix(changed));
+  }
+  const composedStatuses = 'compose-authority 0\nstore 0\nactive-files 0\n';
+  for (const caseName of ['prefix', 'full']) {
+    const child = await finiteChild([1, 2, 3].map((iteration) =>
+      `snapshot ${caseName} ${iteration} 10.00 10.25 0\n`).join(''));
+    const caseProof = { ...proof, readyCalls: caseName === 'full' ? 3 : 0 };
+    const oldTrace = caseName === 'full' ? fullTrace : prefixTrace;
+    const statuses = caseName === 'full' ? fullStatuses.replace(prefixStatuses, composedStatuses) : composedStatuses;
+    const trace = [1, 2, 3].map((iteration) => statuses.trimEnd().split('\n').map((line) => `${iteration} ${line}`).join('\n')).join('\n') + '\n';
+    const rows = readSnapshotObservation(child, caseName, caseProof, trace, common);
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].supervised_calls, caseName === 'full' ? 24 : 3);
+    assert.throws(() => readSnapshotObservation(child, caseName, caseProof, oldTrace, common));
+    assert.throws(() => readSnapshotObservation(child, caseName, caseProof, trace, legacyCommon));
+    for (const changed of [trace.replace('1 active-files 0\n', ''), `${trace}3 active-files 0\n`,
+      trace.replace('1 store 0\n1 active-files 0', '1 active-files 0\n1 store 0'),
+      trace.replace('1 active-files 0', '1 private 0'), trace.replace('1 active-files 0', '1 active-files 256'),
+      trace.trimEnd(), trace.repeat(10)]) {
+      assert.throws(() => readSnapshotObservation(child, caseName, caseProof, changed, common));
+    }
+    for (const status of [23, 124]) {
+      assert.throws(() => readSnapshotObservation({ ...child, status: 1 }, caseName, caseProof,
+        `1 active-files ${status}\nmalformed\n`, common), (error) => error.status === status);
+    }
   }
 });
 
@@ -171,6 +237,21 @@ test('real Bash status observer forwards exact arguments and preserves silently 
     assert.equal(compose.stdout, '');
     assert.equal(compose.stderr, '');
     assert.equal(await fs.readFile(path.join(root, 'supervised-statuses'), 'utf8'), '1 compose-contract 0\n');
+    for (const status of [0, 23, 124]) {
+      await fs.writeFile(path.join(root, 'supervised-statuses'), '', { mode: 0o600 });
+      const activeFiles = spawnSync(bash, ['--noprofile', '--norc', '-c', [
+        'run_bounded() { printf "%s\\n" "$@" > ./arguments; /bin/bash -c \'exit "$1"\' ci138 "$CI138_FINITE_STATUS"; }',
+        snapshotStatusObserver, 'iteration=1',
+        'run_bounded 60 node /installed/staging-runtime-authority.js verify-active-release-files /app /store sha /archive',
+      ].join('\n')], { cwd: root, env: { CI138_OBSERVATIONS: '.', CI138_FINITE_STATUS: String(status),
+        PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin' }, encoding: 'utf8', timeout: 5000 });
+      assert.equal(activeFiles.status, status);
+      assert.equal(activeFiles.stdout, '');
+      assert.equal(activeFiles.stderr, '');
+      assert.equal(await fs.readFile(path.join(root, 'arguments'), 'utf8'),
+        '60\nnode\n/installed/staging-runtime-authority.js\nverify-active-release-files\n/app\n/store\nsha\n/archive\n');
+      assert.equal(await fs.readFile(path.join(root, 'supervised-statuses'), 'utf8'), `1 active-files ${status}\n`);
+    }
   } finally {
     // Only finite settled Bash children exist in this test.
     assert.equal(path.dirname(root), os.tmpdir());

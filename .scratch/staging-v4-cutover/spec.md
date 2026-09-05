@@ -1176,3 +1176,97 @@ workflow changes, actual local flock/deploy/rollback, downloads, VPS mutations a
 No new general-purpose fixture framework or architecture rewrite. Root owns native results,
 independent reviews, checkpoint and publication. Prior whole-suite evidence is retained; this
 diagnostic-only slice does not repeat the long Windows suite.
+
+## Compose the measured active-release file checks
+
+### Problem Statement
+
+The verified local file prefix costs about 2.06–2.37 seconds per snapshot, with six separate
+supervised command admissions. Four adjacent file checks can share a single process while
+retaining their real filesystem work. This is a modest measured opportunity, not an assertion
+that the original native 120-second timeout will be resolved by it alone.
+
+### Solution and User Stories
+
+Use one fixed active-release-files verification operation for that four-check tail. Leave the
+two preceding authority checks and all following external runtime checks in their current places.
+
+1. As the owner, I want less process-launch overhead without dropping integrity checks.
+2. As the maintainer, I want the active marker checked before inspecting retained files.
+3. As the owner, I want the retained archive and its checksum to receive all existing proofs.
+4. As the maintainer, I want the separately supplied expected archive hashed afresh, not cached.
+5. As the owner, I want missing, extra, linked or modified application files still rejected.
+6. As the maintainer, I want authority-violation and recovery decisions to remain unchanged.
+7. As the owner, I want unsuccessful verification to stop before Docker or readiness work.
+8. As the maintainer, I want a real installed-chain comparison, not a process-count prediction.
+9. As the owner, I want the original tests, deadlines and owner-only deployment gate retained.
+
+### Implementation Decisions
+
+The fixed operation accepts only the app directory, retained release store, expected SHA and
+independent expected archive required by existing callers. It performs, in order: the existing
+canonical active-marker read and SHA comparison; the existing retained-pair verifier with its
+active role, exact archive/sidecar relationship, private metadata, content and archive checks;
+a fresh independent expected-archive digest comparison; the existing real active-tree verifier.
+Do not substitute one archive digest for another or reuse previous successful verification.
+Prefer existing real primitives. Any small bounded digest reader must preserve regular-file,
+fresh-byte and fail-closed semantics; no generic command batching interface or injected command.
+
+Keep the initial Compose/runtime/marker authority reproof and release-store identity reproof
+unchanged and outside the composition. They set authority_violation on failure; the four-check
+tail does not. All tail failures keep the existing shell mapping to 1, including timeout or
+signal outcomes from the enclosing unchanged supervisor. The aggregate uses the existing
+60-second command limit, never a larger sum. Docker, PostgreSQL, readiness, final marker/store
+checks and every other caller remain ordered and unchanged. No cached authority or hash proof.
+
+The existing fixed snapshot diagnostic may recognize exactly the old and the new source
+shapes so the same measured seam can compare before and after. It must bind the selected
+observation sequence to the verified installed source, require all actual inner statuses and
+state proofs, and preserve every old rejection case. Keep old-shape finite coverage and add
+new-shape coverage. This is a narrow source-shape evolution, not permission for arbitrary
+layouts, commands, environment inputs or success based on guessed command counts.
+
+### Testing Decisions
+
+Pre-agreed seams: the real file-verifier module/CLI on disposable canonical files, its public
+shell caller with finite supervised outcomes, and the fixed installed snapshot measurement.
+Follow RED then GREEN in small vertical slices. Test success and exact CLI arity; absent,
+malformed or mismatched active marker; retained archive/sidecar unsafe type/link/mode/owner,
+bytes and canonical archive contents; independently mismatched or replaced expected archive;
+tree missing/extra/changed/linked entries. Prove fresh checks on subsequent calls, first-failure
+order and that failure cannot run later external checks. Prove both initial authority failure
+flags and tail nonzero mappings (ordinary failure, 23, 124, signal) remain unchanged.
+Use real filesystem/archive primitives, not mocks of those internal collaborators.
+
+Retain all existing default tests and original 120-second assertions unchanged. If a diagnostic
+source-string assertion evolves, preserve its exact old-shape rejection coverage and add the
+new exact shape rather than accepting arbitrary text. Run focused Windows/Linux tests and the
+same fixed installed measurement after freeze. Root performs independent two-axis review,
+repository lint/check, a fresh full gate for production changes, and native acceptance after
+publication. Report measured before/after separately; no guaranteed native speedup claim.
+
+### Out of Scope
+
+Readiness/supervisor optimization, executable hash caching, new recovery protocols, host-lock
+changes, archive-format changes, timeout/attempt/guard relaxation, old default-test or workflow
+edits, generic batching/framework work, local actual-flock retries, dependencies, packaging,
+VPS mutation or deployment. Existing unrelated files and historical recovery artifacts remain
+untouched. A failed security/order equivalence means do not land the optimization.
+
+### Compatibility clarification — preserve all five caller mappings
+
+Inspection identified one implementation-coupled default assertion: the retained-pair caller
+mapping test extracts five literal legacy pair-call expressions from the shared shell source.
+The snapshot optimization intentionally replaces one of those five expressions with the
+composed active-files call. Do not preserve an obsolete call as dead code or perform the pair
+work twice merely to satisfy the source scanner.
+
+This one existing finite mapping test may recognize the four remaining pair-call expressions
+and the single real composed snapshot call. Keep its expected five common caller outcomes,
+all other scripts' exact counts/outcomes, all injected statuses, and every no-continuation
+assertion. Explicitly reject missing/extra composed call sites; the test must still exercise
+five actual common-script expressions, not a reduced count or a fabricated replacement.
+Add real-file pair failures at the composed seam in the new tests. No test is deleted or
+skipped and no timeout or failure assertion is relaxed. This exact migration supersedes only
+the blanket no-default-test-edit restriction for that source-call enumeration; all other
+default tests and the original real-flock scenario remain byte-identical.

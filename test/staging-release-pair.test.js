@@ -251,8 +251,22 @@ test('all existing release callers map pair failures to their fail-closed transa
     // Execute each unchanged call expression from the real scripts at the shell seam.
     // Surrounding deployment actions are outside this finite mapping test.
     const source = fs.readFileSync(path.resolve('scripts', file), 'utf8');
-    const calls = [...source.matchAll(/^\s*(verify_release_pair [^\r\n]+)$/gmu)]
-      .map((match) => match[1]);
+    const readCalls = (text) => {
+      const found = [...text.matchAll(/^\s*((?:verify_release_pair|verify_active_release_files) [^\r\n]+)$/gmu)]
+        .map((match) => match[1]);
+      const composed = found.filter((call) => call.startsWith('verify_active_release_files '));
+      assert.deepEqual(composed, file === 'staging-release-common.sh'
+        ? ['verify_active_release_files "$expected_sha" "$expected_archive" || return 1'] : []);
+      assert.equal(found.filter((call) => call.startsWith('verify_release_pair ')).length,
+        expectedStatuses.length - composed.length, file);
+      return found;
+    };
+    const calls = readCalls(source);
+    if (file === 'staging-release-common.sh') {
+      const composed = '  verify_active_release_files "$expected_sha" "$expected_archive" || return 1';
+      assert.throws(() => readCalls(source.replace(composed, '')));
+      assert.throws(() => readCalls(`${source}\n${composed}\n`));
+    }
     assert.equal(calls.length, expectedStatuses.length, file);
     for (const [index, call] of calls.entries()) {
       for (const status of [1, 124, 125, 137]) {

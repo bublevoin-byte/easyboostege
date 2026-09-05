@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { movePosixEntryNoReplace } from './posix-session-supervisor.js';
-import { validateReleaseArchive } from './staging-release-archive.js';
+import { ARCHIVE_LIMITS, validateReleaseArchive, verifyReleaseTree } from './staging-release-archive.js';
 
 const ENVIRONMENT_MAX_BYTES = 4 * 1024 * 1024;
 const DOCKER_INSPECTION_MAX_BYTES = 4 * 1024 * 1024;
@@ -835,6 +835,57 @@ export async function verifyRetainedReleasePair({ archivePath, expectedSha256, r
   verifyPrivateFile({ ...sidecar, authority: sidecarAuthority });
 }
 
+function expectedArchiveSha256(file) {
+  const role = 'expected release archive';
+  let before;
+  try { before = fs.lstatSync(file, { bigint: true }); } catch {
+    throw new Error(`${role} is missing or unreadable`);
+  }
+  if (!before.isFile() || before.isSymbolicLink()) throw new Error(`${role} must be a regular no-follow file`);
+  if (before.size > BigInt(ARCHIVE_LIMITS.maxCompressedBytes)) throw new Error(`${role} exceeds its byte bound`);
+  let descriptor;
+  try {
+    descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+      | (fs.constants.O_NONBLOCK ?? 0));
+    const opened = fs.fstatSync(descriptor, { bigint: true });
+    if (!sameMetadata(opened, before)) throw new Error(`${role} changed while opening`);
+    const digest = crypto.createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let offset = 0;
+    while (offset < Number(opened.size)) {
+      const count = fs.readSync(descriptor, buffer, 0,
+        Math.min(buffer.length, Number(opened.size) - offset), offset);
+      if (count < 1) throw new Error(`${role} ended during digest read`);
+      digest.update(buffer.subarray(0, count));
+      offset += count;
+    }
+    if (!sameMetadata(fs.fstatSync(descriptor, { bigint: true }), opened)
+        || !sameMetadata(fs.lstatSync(file, { bigint: true }), opened)) {
+      throw new Error(`${role} changed during digest read`);
+    }
+    return digest.digest('hex');
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+  }
+}
+
+export async function verifyActiveReleaseFiles({
+  appDirectory, releaseStore, expectedSha256, expectedArchive,
+}) {
+  const marker = readCanonicalShaFile({
+    file: path.join(appDirectory, '.release-sha256'), role: 'active release marker',
+  });
+  if (marker !== expectedSha256) throw new Error('active release marker does not match expected SHA-256');
+  await verifyRetainedReleasePair({
+    archivePath: path.join(releaseStore, `release-${expectedSha256}.tar.gz`),
+    expectedSha256, role: 'active',
+  });
+  if (expectedArchiveSha256(expectedArchive) !== expectedSha256) {
+    throw new Error('expected release archive does not match expected SHA-256');
+  }
+  await verifyReleaseTree({ archivePath: expectedArchive, directory: appDirectory });
+}
+
 export function readCutoverJournal({
   file, bridgeSha256, legacyMarkerSha256, legacyComposeSha256, legacyAppMode,
   legacyMarkerMode, legacyComposeMode, legacyAuthoritySha256, bundleSha256,
@@ -1236,6 +1287,15 @@ async function runCli() {
       throw new Error('Usage: staging-runtime-authority.js verify-release-pair ARCHIVE SHA ROLE');
     }
     await verifyRetainedReleasePair({ archivePath: args[0], expectedSha256: args[1], role: args[2] });
+    return;
+  }
+  if (command === 'verify-active-release-files') {
+    if (args.length !== 4) {
+      throw new Error('Usage: staging-runtime-authority.js verify-active-release-files APP STORE SHA ARCHIVE');
+    }
+    await verifyActiveReleaseFiles({
+      appDirectory: args[0], releaseStore: args[1], expectedSha256: args[2], expectedArchive: args[3],
+    });
     return;
   }
   if (command === 'capture-postgres-container' && args.length === 2) {
