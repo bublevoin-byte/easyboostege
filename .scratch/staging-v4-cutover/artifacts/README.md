@@ -13,6 +13,36 @@ Update14:41Omsk: ticket32 mandatory Windows gate completed0,3312tests/3184pass/1
 is still uncommitted pending scoped publication and new actual native/CI results. No artifact
 was created or installed; logical helper58b2de5f independently rechecked unchanged.
 
+Publication14:46Omsk: current published HEAD isd77870c419c67fbbafbfd00c5456b4c9fb39b12f,
+ordinary authorized-branch push/remoteSHA verified. Full gate, reviews and both secret scans
+passed before publication. Native13/run34022699779 and CI137/run34022699790 are running
+from this exact source; no new native acceptance yet. Logical helper58b2de5f unchanged.
+No release or helper archive exists for this commit; all archives below remain historical.
+
+Native result15:00Omsk: native13 full job101458077097 FAILED. Initial deploy and rollback
+both closed0, but recovery exited125at170159ms before300s, matching the separate CI136
+early-exit class. Full scenario1test/0pass/1fail,587050.482592ms; component5/5 and observer12/12
+passed. The original cause is not present in the existing truncated error field.
+Historical reduced recovery again verified-current after256441ms but retains its120s failure.
+CI137 is still running; there is no final canonical result or deploy clearance.
+No new archive, installer, source change or VPS action follows from these results.
+
+Update16:21Omsk: CI137 is terminalFAIL,3284tests/3213pass/4fail/67skip,PG51/51.
+Full flock again exits125 before recovery (175694ms), plus three separate100ms host-lock
+release/retention failures. No build/browser release acceptance. Owner approved ticket33
+test-only bounded initial-error diagnostic; implementation underway, not yet committed.
+
+Update16:37Omsk: ticket33 source frozen750c320, focused33/28pass/5skip/0fail, independent
+Spec0/Standards0. First local full attempt diagnostic33 was stopped after the verified
+Windows taskkill permission refusal; its original logs are preserved, not a passing result.
+Same-source full gate diagnostic33-authorized/session53156 is running with the required
+execution permission. No new commit/archive/upload/install or deployment clearance.
+
+Update17:36Omsk: authorized full gate completed0,3317tests/3189pass/128skip/0fail,
+3518227.7257ms, all frozen hashes unchanged. Lint/check and independent reviews passed.
+Ticket33 is ready for scoped diagnostic publication after secret scans, not for deployment.
+No new release/helper archive was created; preserve every historical artifact below.
+
 Current candidate note, 2026-09-06 06:38 Omsk: published HEAD is0f953438da136e6b03796338c50880d6252c6100,
 logical helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
 No archive/package/upload/installation exists for this candidate. Full pinned Windows gate

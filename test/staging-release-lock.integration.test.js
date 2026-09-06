@@ -276,6 +276,16 @@ async function lockLifecycleEvidence(file, handle) {
     while (Buffer.byteLength(tail) > 1_024) tail = tail.slice(1);
     return tail;
   }
+  function outputHead(value) {
+    let head = '';
+    let bytes = 0;
+    for (const character of value) {
+      bytes += Buffer.byteLength(character);
+      if (bytes > 1_024) break;
+      head += character;
+    }
+    return head;
+  }
   const [lastPhase, upCount, tree] = await Promise.all([
     handle.phaseFile ? readValue(path.basename(handle.phaseFile), (value) => lockFixturePhases.has(value)) : 'unavailable',
     readValue('up-count', (value) => /^\d{1,6}$/u.test(value)),
@@ -285,6 +295,8 @@ async function lockLifecycleEvidence(file, handle) {
   return `[DEBUG-ci123-lock] ${JSON.stringify({
     elapsedMs: Math.round(performance.now() - handle.startedAt), lastPhase, upCount, tree,
     stdout: outputTail(handle.output.stdout), stderr: outputTail(handle.output.stderr),
+    stderrHead: outputHead(handle.output.stderr),
+    stderrBytes: Buffer.byteLength(handle.output.stderr),
   })}`;
 }
 
@@ -847,6 +859,78 @@ test('lock barrier failure reports missing or invalid evidence without masking e
     assert.equal(childIsLive(handle.child), false);
     await assert.rejects(fs.access(root), { code: 'ENOENT' });
     assert.equal(combineCleanupFailures(failure, cleanupErrors), failure);
+  }
+});
+
+test('lock barrier early exit retains the initial stderr reason and bounded output', async (t) => {
+  const cases = [{
+    name: 'long output after the initial reason',
+    stderr: `initial-reason\n${'e'.repeat(12_000)}stderr-tail`,
+    stderrBytes: 12_026,
+    stderrHead: `initial-reason\n${'e'.repeat(1_009)}`,
+    stderrTail: `${'e'.repeat(1_013)}stderr-tail`,
+    stdout: `${'o'.repeat(12_000)}stdout-tail`,
+    stdoutTail: `${'o'.repeat(1_013)}stdout-tail`,
+  }, {
+    name: 'short output',
+    stderr: 'short-reason\n',
+    stderrBytes: 13,
+    stderrHead: 'short-reason\n',
+    stderrTail: 'short-reason\n',
+    stdout: 'short-output\n',
+    stdoutTail: 'short-output\n',
+  }, {
+    name: 'empty output',
+    stderr: '', stderrBytes: 0, stderrHead: '', stderrTail: '', stdout: '', stdoutTail: '',
+  }, {
+    name: 'multibyte output at the byte boundary',
+    stderr: `${'é界😀'.repeat(400)}stderr-tail`,
+    stderrBytes: 3_611,
+    stderrHead: `${'é界😀'.repeat(113)}é界`,
+    stderrTail: `😀${'é界😀'.repeat(112)}stderr-tail`,
+    stdout: `${'é界😀'.repeat(400)}stdout-tail`,
+    stdoutTail: `😀${'é界😀'.repeat(112)}stdout-tail`,
+  }];
+  for (const entry of cases) {
+    await t.test(entry.name, async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-lock-early-exit-'));
+      let handle;
+      let failure;
+      let cleanupErrors;
+      try {
+        handle = start(process.execPath, ['-e', `
+          process.stdout.write(${JSON.stringify(entry.stdout)});
+          process.stderr.write(${JSON.stringify(entry.stderr)});
+          process.exitCode = 125;
+        `], { ...process.env, BARRIER_DIR: root, BLOCK_AT: 'recovery' });
+        await assert.rejects(waitForFile(path.join(root, 'recovery'), handle, 3_000), (error) => {
+          failure = error;
+          assert.match(error.message, /Process exited before recovery barrier\nstatus=125 signal=none/u);
+          return true;
+        });
+        const result = await handle.done;
+        assert.equal(result.status, 125);
+        assert.equal(result.signal, null);
+        const evidenceLine = failure.message.split('\n').find((line) => line.startsWith('[DEBUG-ci123-lock] '));
+        assert.ok(evidenceLine, 'the original early-exit failure must include its lifecycle diagnostic');
+        const evidence = JSON.parse(evidenceLine.slice('[DEBUG-ci123-lock] '.length));
+        assert.equal(evidence.stderrHead, entry.stderrHead);
+        assert.equal(evidence.stderrBytes, entry.stderrBytes);
+        assert.equal(evidence.stderr, entry.stderrTail);
+        assert.equal(evidence.stdout, entry.stdoutTail);
+        for (const value of [evidence.stderrHead, evidence.stderr, evidence.stdout]) {
+          assert.ok(Buffer.byteLength(value) <= 1_024);
+        }
+      } finally {
+        cleanupErrors = await cleanupLockIntegrationResources({
+          barriers: root, handles: { recovering: handle }, root,
+        });
+      }
+      assert.deepEqual(cleanupErrors, []);
+      assert.equal(childIsLive(handle.child), false);
+      await assert.rejects(fs.access(root), { code: 'ENOENT' });
+      assert.equal(combineCleanupFailures(failure, cleanupErrors), failure);
+    });
   }
 });
 

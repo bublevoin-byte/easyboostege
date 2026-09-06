@@ -1365,3 +1365,55 @@ inspect it read-only while the bounded patch is implemented, without changing it
 Production code/deadlines, other tests' criteria, retries/skips, workflow changes, new diagnostic
 frameworks, dependency installation, live state, packaging, upload and deploy. Do not widen the
 patch to address exit125 without a separately grounded in-scope repair decision.
+
+## Owner-approved early-exit diagnostic — 2026-09-06
+
+### Problem Statement
+
+The owner explicitly replied «Разрешаю» to a separate diagnostic change to the test,
+without changing the server, timers or protective checks. Native13 exits125 before the
+recovery barrier at170159ms (CI136 similarly133523ms). The test currently reports only the
+last1024bytes of stderr, occupied by a recovery-handoff tail rather than the initial message.
+This permission is for observing the cause, not a guessed repair of the production supervisor.
+
+### Solution and User Stories
+
+1. As the owner, I want the initial error retained even when a long handoff follows it.
+2. As the maintainer, I want the existing output tail retained for comparison.
+3. As the maintainer, I want byte counts to make omitted output explicit.
+4. As the owner, I want diagnostics to preserve the original failed result and every timeout.
+5. As the owner, I want finite local evidence distinguished from the actual Linux cause.
+6. As the owner, I want no server or production-source change hidden in diagnostic work.
+
+### Implementation Decisions
+
+Extend only the existing lock-test lifecycle report with a bounded stderr head (at most
+1024UTF8bytes) and total stderr byte count. Preserve the existing stderr and stdout tail
+fields and the established debug prefix. No full environment or unrestricted stream dump,
+new logging framework, production hook, timer, retry or exception-suppression change.
+The diagnostic is read only on the existing failure/evidence path; child execution, signal
+delivery, lock behavior and cleanup must remain identical.
+
+### Testing Decisions
+
+Use the existing real finite-child observation seam: a real Node child emits a known initial
+message followed by a long synthetic tail and exits125 before a missing barrier. Assert the
+original early-exit failure/status, visible initial message, retained tail, truthful byte count
+and UTF8byte bounds through the emitted diagnostic. Exercise short/empty and multibyte output
+without mocking internal collaborators or weakening existing tests. Red before green for the
+diagnostic omission, not a claim to reproduce or repair the production exit125 itself.
+
+The original Linux scenario is already red in two actual runs, but its fast minimal cause
+loop does not exist yet; this diagnostic sharpens that loop before any production hypothesis.
+The reduced recovery passes final-state proof, so it is not substituted for that failing seam.
+All four300s barriers, default120s, finite waits, status75/1/70, descendant checks and cleanup
+criteria stay unchanged. Review against published d77870c; run focused contracts, independent
+Standards/Spec reviews, and mandatory lint/check/test before authorized-branch publication.
+Read the resulting actual Linux and CI evidence without turning a diagnostic pass into
+deployment clearance.
+
+### Out of Scope
+
+Production source and limits, workflow changes, weakening/skipping tests, dependency changes,
+new release archives, SSH, installation and deployment. If the stderr head still lacks the
+underlying reason, report that boundary honestly rather than assuming a supervisor cause.

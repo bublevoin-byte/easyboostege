@@ -1,6 +1,6 @@
 # 32 — Consistent owner-approved observation in the full lock scenario
 
-Status: in-progress
+Status: done
 Blocked by: None — ticket31 change published; owner explicitly approved the remaining three waits.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-scenario-observation-budgets--2026-09-06
 
@@ -33,7 +33,7 @@ killed-build, retaining every proof and production limit. The owner explicitly r
 - [x] Focused contracts/syntax/lint pass and source-bound consumers remain compatible.
 - [x] Fresh independent Standards and Spec reviews have no unresolved findings.
 - [x] Mandatory pinned full lint/check/test gate passes on frozen sources.
-- [ ] One scoped commit/publication; actual native and canonical CI outcomes recorded.
+- [x] One scoped commit/publication; actual native and canonical CI outcomes recorded.
 - [x] No deploy-readiness claim unless required acceptance passes.
 
 ## Comments
@@ -117,3 +117,36 @@ all seven frozen hashes verified unchanged after completion. Session57303 is clo
 Logical production helper independently rechecked as58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
 Root now prepares one scoped commit and previously authorized prototype-branch publication.
 No new native acceptance or deployment claim; early CI136 exit125 remains unresolved evidence.
+
+Published asd77870c419c67fbbafbfd00c5456b4c9fb39b12f by ordinary non-force push to the
+authorized prototype/aisy-today-visual-v1 branch; remote exactSHA verified. Candidate scan
+1600unique/848DockerCOPY inputs and history402commits passed BEFORE publication. Seven
+explicit files committed; only source change is3args. No source changes after the successful gate.
+New CI137/run34022699790/job101458077169 and native13/run34022699779 started fromd77870c.
+Native full job101458077097; historical reduced rollback101458077217/recovery101458077237.
+All current outcomes pending at14:46Omsk. No installer/archive/VPS mutation or deploy.
+
+### Native result — 2026-09-06 15:00 Omsk
+
+Native13 full job101458077097 failed after10m22s. Component5/5 and observer12/12 passed.
+The full scenario took586974.165276ms (TAP587050.482592ms),1test/0pass/1fail/no skips.
+Deploy build78962ms/closed0at225700ms, rollback tree118931ms/closed0at189098ms.
+Recovery exited125/no signal at170159ms, up-complete/upCount1/treepresent/stdout30,
+before its300s limit. Recovery barrier and killed-build never reached.
+The full raw log has no primary reason outside the truncated1024byte recovery-handoff tail.
+This patch is implemented and published, but does not resolve this independent early exit.
+No further timeout/production/diagnostic change is part of this ticket.
+
+Reduced historical recovery retains its120021ms timing failure, then reaches recovery at
+215984ms and closes expected1at256441ms with independently verified-current state.
+Reduced rollback job101458077217 succeeded; detailed counts were not extracted.
+CanonicalCI137 is still running, last observed test2621; its final outcome remains pending.
+Ticket remains in-progress for that evidence, not accepted as deploy-ready.
+
+Final evidence read2026-09-06 16:21Omsk: CI137 failed (40m48s),3284tests/3213pass/4fail/
+67skip/0cancel,2366953.634608ms, PG51/51. The full flock recovery exited125at175694ms before
+300s; deploy and rollback passed, final barrier not reached. Three separate unchanged100ms
+host-lock release/retention failures occurred in database-operation-lock, postgres-restore-
+recovery and production-restore-recovery tests. Full details are in the checkpoint.
+The scoped observation-policy ticket is done; deployment acceptance and early125 repair are
+NOT done. Owner-approved diagnostic ticket33 now collects the missing initial error.

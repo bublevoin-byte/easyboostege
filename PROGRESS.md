@@ -288,8 +288,9 @@ Premium; внутренний Base может сохраниться тольк�
 | 28 | Измерить стоимость 60 проверок готовности перед восстановлением | done; local failed-readiness38–39s vs ready0.96s, actual60/59 and every inner status verified; Windows10/10/Linux10/10, Spec0/Standards0; no production change |
 | 29 | Измерить повторные проверки снимка перед переключением версии | done; final full snapshot 8.37–9.74s / file-prefix 2.06–2.37s, all inner statuses and state verified; Windows9/9, Linux9/9, Spec0 / Standards0 hard +1 nonblocking heuristic; production unchanged |
 | 30 | Объединить четыре измеренные проверки файлов без ослабления защиты | published a1ae985; prefix1.04–1.07s/full6.95–7.27s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native rollback passed, recovery120s failed with later restored-state proof; CI135 sole full-flock scenario+cleanup failure; native acceptance pending ticket31 |
-| 31 | Дать тесту согласованные пять минут для наблюдения восстановления | published0f95343; только recovery wait120→300s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native12 отказал раньше на rollback/tree120010ms, recovery не достигнуто; CI136 running, PG51/51; needs-info для более широкого решения |
-| 32 | Одинаковое ожидание пяти минут на четырёх этапах одного теста | implemented local; ровно3args300s; focused28/23pass/5skip/0fail, Spec0/Standards0; full Windows3312/3184pass/128skip/0fail; publication/native pending; production unchanged |
+| 31 | Дать тесту согласованные пять минут для наблюдения восстановления | published0f95343; только recovery wait120→300s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native12 rollback/tree120010ms; CI136 завершён:3216pass/1fail/67skip, PG51/51; отдельный recovery exit125at133523ms |
+| 32 | Одинаковое ожидание пяти минут на четырёх этапах одного теста | done/publishedd77870c; Windows3312/3184pass/128skip/0fail; native13 recovery exit125at170159ms; CI1373213pass/4fail/67skip (early125at175694ms и3отказа100ms); полная приёмка не пройдена |
+| 33 | Сохранить начало ошибки служебного процесса в журнале теста | implemented; focused33/28pass/5skip/0fail, Spec0/Standards0; source750c320; full Windows3317/3189pass/128skip/0fail завершён0; публикация/native pending, production и прежние таймеры неизменны |
 
 Актуальное продолжение 2026-09-06 13:36 Омск: владелец разрешил остальные три ожидания300s.
 Ticket32/spec записаны, bounded implementation начинается. CI136 уже завершён с ошибкой:
@@ -311,6 +312,26 @@ Read-only разбор125: журнал хранит только хвост1024
 3584932.0659ms; все семь замороженных исходников неизменны, session57303 закрыта0.
 Logical helper58b2de5f повторно проверен и неизменен. Следующий шаг — scoped commit/push
 в согласованную prototype-ветку и фактические Linux-результаты. Допуска к деплою пока нет.
+
+14:46 Омск: commitd77870c опубликован обычным push в prototype/aisy-today-visual-v1,
+remoteSHA подтверждён. Проверки1600unique files/848COPY и history402commits пройдены до push.
+Native13/run34022699779/fulljob101458077097 и CI137/run34022699790/job101458077169 идут
+от точного коммита. Исторические reduced120s rollback/recovery остаются отдельными сравнениями.
+Сервер не менялся, новых архивов нет; ожидаются реальные результаты нового Linux-сценария.
+
+16:37 Омск: диагностика33 готова, независимо проверена; исходник заморожен. Первый полный
+запуск36787 остановлен после подтверждённого отказа песочницы в taskkill собственного
+тестового процесса. Тот же тест без изменения исходника: restricted1fail / authorized1pass.
+Неуспешный неполный журнал сохранён, дерево остановленного запуска проверено как отсутствующее.
+Новый обязательный полный gate53156/runner40380 идёт вне этого ограничения, Node22.23.2,
+concurrency2. Lint0/8195ms; check/test ожидаются. Это ещё не зелёная приёмка и не исправление
+Linux recovery125. Никаких изменений VPS, архивов или новых таймеров.
+
+17:36 Омск: полный правильный запуск53156 завершён0:3317tests/3189pass/128skip/0fail,
+3518227.7257ms. Lint0/8195ms/check0/22777ms; семь frozenSHA неизменны. Новая регрессия
+прошла четыре случая и родительский тест; реальный flock по-прежнему требует Linux.
+Следующий шаг — секрет-сканы, один scoped commit/push и фактическая проверка native/CI.
+Это разрешение опубликовать диагностику для проверки, не готовность к установке на сервер.
 
 Актуально на 2026-09-06 05:20 Омск: код a1ae985 опубликован в prototype/aisy-today-visual-v1;
 logical helper58b2de5f не упакован и не установлен. CI135/run33988906525 завершился с ошибкой:

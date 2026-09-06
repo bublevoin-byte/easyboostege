@@ -2284,3 +2284,150 @@ Fresh independent Spec0/Standards0. Helper digest read-only rechecked:
 Root prepares one seven-file scoped commit on prototype/aisy-today-visual-v1 and authorized
 publication; no commit/push yet. Existing artifacts/untracked work preserved, no deployment.
 CI136 early125 remains independent unresolved evidence; new native acceptance must be observed.
+
+### 2026-09-06 14:46 Omsk — ticket32 published; native13 and CI137 running
+
+Commitd77870c419c67fbbafbfd00c5456b4c9fb39b12f published non-force only to authorized
+prototype/aisy-today-visual-v1 in bublevoin-byte/easyboostege; exact remoteSHA verified.
+Seven scoped files committed, unrelated untracked work preserved. Source remains frozen
+e8e7acfc9afc87ae542052309c6d8e227e945fe9b182bdbad49fc4d458cf969f; production58b2de5f unchanged.
+Candidate scan1600unique/848COPY passed; history402commits passed BEFORE push, session29239
+closed0. Mandatory local gate57303 closed0 beforecommit. No local test process remains.
+
+CI137/run34022699790/job101458077169 and native13/run34022699779/fulljob101458077097
+observed RUNNING from exactd77870c. Reduced historical jobsrollback101458077217 and
+recovery101458077237 keep original120s; do not mistake their results for300s acceptance.
+Agent-owned tab3 reused forCI137; tab8 reused from oldrawlog fornative13. Original usertabs
+untouched. No rerun/cancel/newautomation/goal or deployment. Current outcomes still pending.
+Evidence notes now local unstaged; code/index otherwise clean. No new package/archive/upload,
+SSH/install/recovery/cutover. Preserve all historical artifacts and owner-only live boundaries.
+
+### 2026-09-06 15:00 Omsk — native13 confirms separate early recovery exit125
+
+The published d77870c source is unchanged. Full native13/run34022699779/job101458077097
+is terminalFAIL (10m22s): scenario586974.165276ms, TAP587050.482592ms,
+1test/0pass/1fail/0skip/0cancel. Bounded component5/5,11799.886525ms and finite observer12/12,
+1057.582894ms passed. Runner Ubuntu24.04.4/westus, Node22.23.2.
+Deploy build78962ms and clean exit0at225700ms; rollback/tree118931ms and clean exit0at189098ms.
+Recovery process exited125/no signal at170159ms BEFORE the300s observation limit:
+up-complete/upCount1/treepresent/stdout30. No recovery barrier or killed-build reached.
+This matches the separate early-exit class in CI136 (133523ms), not a300s timeout.
+The full raw job log was inspected: there is no initial cause outside the existing
+last1024byte stderr field, which contains only the retained recovery handoff tail.
+Do not infer a specific ROLLOVER/session/cleanup failure from that tail.
+
+Historical reduced recovery13/job101458077237 still fails its original120s criterion
+at120021ms; late barrier215984ms, closed expected1at256441ms, expectedEvidence true,
+finalState verified-current, proofFailureStage null, helperRecoveredAsExpected true.
+Reduced rollback13/job101458077217 terminalSUCCESS (3m24s); detailed timing/contracts
+totals were not extracted, so none are claimed here.
+
+CI137/run34022699790/job101458077169 remains RUNNING (latest observed test2621).
+No final canonical total or build/browser acceptance yet. Do not cancel/rerun it.
+Only the agreed three test arguments were implemented/published. No further timeout,
+production source or diagnostic modification has been made. The next needed work is a
+separately scoped diagnostic that preserves the initial reason for early125, with all
+failure assertions and production protections unchanged; not another observation increase.
+Current evidence is saved in four local unstaged documentation files; code/index unchanged.
+No local test/worker remains, no new package, installer, SSH or live deploy.
+
+### 2026-09-06 16:21 Omsk — owner approves ticket33; CI137 final evidence
+
+Owner explicitly approved separate test-only initial-error diagnostics, with server, timers
+and protective checks unchanged. Ticket33/spec section created; fresh worker early_exit_diag33
+owns only integration test + ticket evidence. Root owns full gate/reviews/publication/docs.
+Read-only compatibility assessment confirms captured strings already exist; add bounded
+stderrHead and stderrBytes in the existing diagnostic, not production hooks or stream dumps.
+Bytes describe captured decoded UTF8text, not malformed raw pipe bytes. Existing slices stop
+before waitForFile and need no modification. Canonical scenario must stay byte-identical.
+
+CI137/run34022699790/job101458077169 is terminalFAIL (40m48s), exact sourced77870c:
+3284tests/3213pass/4fail/67skip/0cancel,2366953.634608ms. PG51/51,23517.481925ms;
+lint/check passed, later release build/browser gates did not run. Four failures:
+- database-operation-lock.test.js2140/2161: host lock release100ms timeout (155.250069ms).
+- postgres-restore-recovery.test.js384/406: expected injected publication failure, got
+  host lock retention100ms timeout (140.557933ms).
+- production-restore-recovery.test.js1092/1116: host lock retention100ms (468.184954ms).
+- full flock614395.681289ms: recovery process125/no signal at175694ms, up-complete/
+  upCount1/treepresent/stdout30; same truncated handoff tail, no primary reason available.
+  Deploy build90346ms/closed0at250473ms; rollback tree116006ms/closed0at185485ms.
+  Recovery barrier/killed-build not reached. Original300s budget was not exhausted.
+Three100ms failures are recorded separately and NOT weakened or patched under ticket33.
+Read-only triage ci137_other_failures checks their unchanged source and injected budgets.
+
+Prior ticket32 observation-only change is complete with native/CI outcomes now recorded,
+but deployment acceptance remains blocked. No guessed exit125 fix, extra timeout, workflow,
+archive, SSH, installer or live action. Production helper remains58b2de5f, unpublished as an
+artifact. All dirty/untracked work from the previous turn is preserved. No commit/push yet
+for ticket33. CUA agent raw tab10 contains completed CI137; never persist its signed URL.
+
+Read-only follow-up: CI137's three100ms test files and host/database lock + production
+restore recovery runtime files have identical blobs at0f95343 andd77870c. Each100ms budget
+is explicitly supplied by its test; release/retainHostOperationLock have no100ms default.
+Production caller defaults are2000ms. This is scope/provenance evidence, not a demonstrated
+cause or a flaky-test dismissal. No tests or runtime code in those paths were changed/run.
+
+### 2026-09-06 16:37 Omsk — ticket33 frozen and reviewed; correct local gate context
+
+Fresh worker completed only84 additive integration-test lines: bounded Unicode stderrHead,
+captured stderrBytes and real finite-child regression with long/short/empty/mixed UTF8 cases.
+RED missing field, GREEN2/2; RED naive character slice, final GREEN5/5 (407.5064ms).
+Combined focused33tests/28pass/5existing Linux skips/0fail,3242.9607ms; syntax/scopedlint/diff
+passed. Independent review33_spec0, review33_standards0hard/0heuristic. Canonical scenario,
+wait/lifecycle/factory/fixture/installer extraction slices byte-identical to d77870c.
+Source54768bytes/SHA750c32065e18f30032fea82bd42dcabd7150e5a4a76bb626ce73c74910f45f7e.
+All production/workflow/timer/assertion sources unchanged; no remaining source work for33.
+
+Root initially started full gate20260906-diagnostic33/session36787/runner42972 under the
+wrong restricted execution context. Lint0/8387ms/check0/22809ms,574JS/165handlers/106names.
+Unit recorded only not ok1549 by the subsequent stop: unchanged Windows Bash timeout test
+postgres-restore-supervisor.test.js226/240,1124.7196ms, taskkill1/access denied, uncertainty
+kept explicit. Its finite descendant lasts8000ms; no live/server process is involved.
+Read-only agentdiag33_windows_gate confirmed unchanged test/runtime blobs and historical
+identical restriction failures versus authorized successes, including scenario32. Runner
+checks Node/PATH/concurrency/hash but does not enforce the permission context itself.
+
+Permission-only focused comparison, pinned22.23.2, exact unchanged test:
+restricted1fail/1205.8174ms (case1121.5383ms), authorized1pass/1277.4392ms (case1193.6284ms).
+This isolates the permission boundary for this local failure; no production cause inferred.
+Root checked exact runner42972 command/executable/creation2026-09-06T10:26:21.5131510Z,
+then taskkill targeted only that owned tree. Some transient child errors were reported;
+subsequent authorized read-only CIM proved every snapshotted/reported PID absent, including
+43324/29164/37540/33548/34084. Do not retry numeric kills. Session36787 closed1 by operator
+stop, NOT full-suite completion; preserve its logs. No files or artifacts were deleted.
+
+All seven source hashes rechecked unchanged before starting new full mandatory gate with
+approved execution outside the known own-child termination restriction. SAME unchanged
+debug/run-pinned-windows-gate.mjs, Node/Bash22.23.2, concurrency2, exclusive new label
+20260906-diagnostic33-authorized, session53156/runner40380. Lint0/8195ms, check/test pending.
+Logs artifacts/windows-{lint,check,unit}-20260906-diagnostic33-authorized.log. Poll this
+session, never restart using its label or modify frozen source while it runs. No commit/push
+yet; full gate must pass before scoped publication. Three CI137100ms failures remain separate
+evidence, unchanged and unresolved. No new release, SSH, install/recover/deploy or goal.
+
+Authorized gate follow-up: check0/22777ms; previously failing own-descendant test1549
+PASS1163.7404ms in this complete run. Unit continues through2628 with no recorded failures.
+Logical helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035 rechecked.
+IMPORTANT for continuation: session53156/runner40380 is the active authorized gate; never
+restart it under default restriction. Full Windows process tests require the approved
+require_escalated execution context; the runner itself does not enforce that context.
+Read-only error-map agent completed; normal supervisor complete() can resolve125 while
+printing only authority, not primaryFailure. Future stderrHead must be interpreted from
+actual output, not assumed to contain a cause. No further source changes or tests launched.
+
+### 2026-09-06 17:36 Omsk — ticket33 full mandatory Windows gate passed
+
+Authorized session53156 CLOSED0; no repeated gate needed. Lint0/8195ms/check0/22777ms,
+574JS/165handlers/106names. Unit3317tests/3189pass/128platformskip/0fail/0cancel/0todo,
+TAP3518227.7257ms, runner3518524ms, all seven frozen hashes unchanged. New diagnostic
+regression passed its four cases plus parent317.6597ms in the full suite. Real canonical
+Linux flock stays skipped on Windows; actual native evidence is still required.
+Source remains750c32065e18f30032fea82bd42dcabd7150e5a4a76bb626ce73c74910f45f7e,
+helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035, reviews0/0.
+Earlier restricted attempt36787 remains stopped/incomplete/failure, not relabeled green.
+
+Root prepares exactly seven paths: integration test, spec, issues32/33, PROGRESS, checkpoint,
+artifactREADME. Index was empty; unrelated untracked work stays excluded. Next candidate
+scan, scoped commit, history scan BEFORE ordinary authorized prototype-branch push; then
+observe new actual native/CI from exact newSHA. No commit/push yet for33, no source changes
+after reviews, no release packaging, SSH, installation, recovery or live deployment.
