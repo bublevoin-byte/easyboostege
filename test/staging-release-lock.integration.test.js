@@ -959,7 +959,7 @@ exit 0
 
     building = start('bash', deployArgs, { ...environment, BLOCK_AT: 'build' });
     t.diagnostic('[DEBUG-ci123-lock] deploy-start elapsed_ms=0');
-    await waitForFile(path.join(barriers, 'build'), building);
+    await waitForFile(path.join(barriers, 'build'), building, 300_000);
     t.diagnostic(`[DEBUG-ci123-lock] deploy-build-barrier elapsed_ms=${Math.round(performance.now() - building.startedAt)}`);
     const blockedRollback = spawnSync('bash', [installedRollback, current.sha,
       'immutable-archive-v4', bundleDigest], {
@@ -978,7 +978,7 @@ exit 0
       ...environment, BLOCK_AT: 'tree',
     });
     t.diagnostic('[DEBUG-ci123-lock] rollback-start elapsed_ms=0');
-    await waitForFile(path.join(barriers, 'tree'), activating);
+    await waitForFile(path.join(barriers, 'tree'), activating, 300_000);
     t.diagnostic(`[DEBUG-ci123-lock] rollback-tree-barrier elapsed_ms=${Math.round(performance.now() - activating.startedAt)}`);
     const blockedDeploy = spawnSync('bash', deployArgs, {
       env: environment, encoding: 'utf8', timeout: 10_000,
@@ -1015,7 +1015,7 @@ exit 0
     await fs.rm(path.join(barriers, 'release-build'), { force: true });
     killed = start('bash', deployArgs, { ...environment, BLOCK_AT: 'build' });
     t.diagnostic('[DEBUG-ci123-lock] killed-build-start elapsed_ms=0');
-    await waitForFile(path.join(barriers, 'build'), killed);
+    await waitForFile(path.join(barriers, 'build'), killed, 300_000);
     t.diagnostic(`[DEBUG-ci123-lock] killed-build-barrier elapsed_ms=${Math.round(performance.now() - killed.startedAt)}`);
     const blockedBuildPid = Number(await fs.readFile(path.join(barriers, 'build-pid'), 'utf8'));
     await assert.rejects(fs.access(path.join(barriers, 'inherited-lock-fd')), { code: 'ENOENT' });

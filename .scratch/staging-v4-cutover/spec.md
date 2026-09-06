@@ -1318,3 +1318,50 @@ workaround is permitted. Independent Standards and Spec reviews use published a1
 Production code, new performance optimization, other timeout budgets, dependencies, pipeline
 rewrites, new release archives, VPS mutation and deployment. If a source-bound diagnostic
 cannot consume this exact change without further edits, report it before expanding scope.
+
+## Owner-approved scenario observation budgets — 2026-09-06
+
+### Problem Statement
+
+The recovery-only300s change is published, but native12 stopped at the earlier rollback/tree
+120010ms barrier. The owner now explicitly permits the proposed five-minute observation for
+the other three barriers in the same full integration scenario. Separately, completed CI136
+reached recovery but its process exited125 after133523ms, before the300s limit. The new
+observation policy must not be presented as a fix for that early-exit failure.
+
+### Solution and User Stories
+
+1. As the owner, I want all four barriers in the one real-flock scenario observed for up to300s.
+2. As the owner, I want the same competing-operation, restored-state and cleanup proofs retained.
+3. As the maintainer, I want the default and finite-test budgets to remain unchanged.
+4. As the owner, I want early process failures reported without waiting for or suppressing them.
+5. As the owner, I want publication and CI evidence distinguished from installation or deployment.
+
+### Implementation Decisions
+
+Use the existing explicit timeout argument at the initial-build, rollback/tree and killed-build
+waits, each300000ms; retain the already explicit recovery300000ms. Only these three arguments
+and at most one brief scope/rationale comment change. No constant abstraction or refactoring.
+Keep the generic120000ms default, finite observer budgets, immediate early-exit detection,
+every lock/status/identity/order/cleanup assertion, and all production/workflow limits intact.
+This owner decision supersedes only the earlier recovery-only restriction for these three
+additional observation calls. Baseline is published0f953438da136e6b03796338c50880d6252c6100.
+
+### Testing Decisions
+
+The existing real-flock scenario is the agreed behavioral seam, with native12's original
+120010ms rollback failure retained as baseline. This is an explicitly approved acceptance
+budget change, not new product behavior; no tautological timeout test or fake-clock substitute.
+Run the changed file and existing native observer contracts with pinned Node22.23.2, syntax,
+scoped lint and source-consumer compatibility inspection. Fresh independent Standards/Spec
+reviews then mandatory lint/check/test once on frozen sources before commit/publication to
+the already authorized prototype branch. Obtain actual full native and canonical CI outcomes.
+Historical reduced diagnostics keep120s and are separate comparators, not300s acceptance.
+The known CI136 early exit125 remains an unresolved independent acceptance blocker; root may
+inspect it read-only while the bounded patch is implemented, without changing its assertion.
+
+### Out of Scope
+
+Production code/deadlines, other tests' criteria, retries/skips, workflow changes, new diagnostic
+frameworks, dependency installation, live state, packaging, upload and deploy. Do not widen the
+patch to address exit125 without a separately grounded in-scope repair decision.

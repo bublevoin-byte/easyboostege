@@ -288,7 +288,29 @@ Premium; внутренний Base может сохраниться тольк�
 | 28 | Измерить стоимость 60 проверок готовности перед восстановлением | done; local failed-readiness38–39s vs ready0.96s, actual60/59 and every inner status verified; Windows10/10/Linux10/10, Spec0/Standards0; no production change |
 | 29 | Измерить повторные проверки снимка перед переключением версии | done; final full snapshot 8.37–9.74s / file-prefix 2.06–2.37s, all inner statuses and state verified; Windows9/9, Linux9/9, Spec0 / Standards0 hard +1 nonblocking heuristic; production unchanged |
 | 30 | Объединить четыре измеренные проверки файлов без ослабления защиты | published a1ae985; prefix1.04–1.07s/full6.95–7.27s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native rollback passed, recovery120s failed with later restored-state proof; CI135 sole full-flock scenario+cleanup failure; native acceptance pending ticket31 |
-| 31 | Дать тесту согласованные пять минут для наблюдения восстановления | in progress; только recovery wait120→300s; Spec0/Standards0; свежий Windows3312/3184pass/128skip/0fail; source frozen; commit/publication/native pending |
+| 31 | Дать тесту согласованные пять минут для наблюдения восстановления | published0f95343; только recovery wait120→300s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native12 отказал раньше на rollback/tree120010ms, recovery не достигнуто; CI136 running, PG51/51; needs-info для более широкого решения |
+| 32 | Одинаковое ожидание пяти минут на четырёх этапах одного теста | implemented local; ровно3args300s; focused28/23pass/5skip/0fail, Spec0/Standards0; full Windows3312/3184pass/128skip/0fail; publication/native pending; production unchanged |
+
+Актуальное продолжение 2026-09-06 13:36 Омск: владелец разрешил остальные три ожидания300s.
+Ticket32/spec записаны, bounded implementation начинается. CI136 уже завершён с ошибкой:
+3284tests/3216pass/1fail/67skip/0cancel,1963355.518849ms, PG51/51. На этот раз rollback прошёл,
+но recovery-процесс сам завершился125 через133523ms (up-complete/upCount1/treepresent),
+до300s; длинное ожидание не исправляет этот отдельный случай. Root изучает причину read-only.
+Продакшен и сервер не изменяются, допуск к деплою не получен. Исторические статусы ниже
+относятся к моментам наблюдения и не заменяют этот завершённый результат CI136.
+
+13:42 Омск: ticket32 заморожен, SHAe8e7acfc…cf969f; обе независимые проверки без замечаний.
+Обязательный полный Windows gate20260906-scenario32 идёт, session57303/runner38752,
+Node22.23.2 parent/Bash, concurrency2. Lint0/11620ms/check0/24579ms; unit pending. Общий
+код ожидания, конечные проверки и все production/workflow источники сохранены.
+Read-only разбор125: журнал хранит только хвост1024байт, а supervisor сводит несколько
+разных неподтверждённых состояний к125. Точная первопричина по этому выводу не установлена;
+дополнительных изменений кода не делал. Сервер и архивы не затронуты.
+
+14:41 Омск: полный gate ticket32 завершён0. Unit3312tests/3184pass/128skip/0fail/0cancel,
+3584932.0659ms; все семь замороженных исходников неизменны, session57303 закрыта0.
+Logical helper58b2de5f повторно проверен и неизменен. Следующий шаг — scoped commit/push
+в согласованную prototype-ветку и фактические Linux-результаты. Допуска к деплою пока нет.
 
 Актуально на 2026-09-06 05:20 Омск: код a1ae985 опубликован в prototype/aisy-today-visual-v1;
 logical helper58b2de5f не упакован и не установлен. CI135/run33988906525 завершился с ошибкой:
@@ -309,6 +331,23 @@ lint0/check0/unit3312tests/3184pass/128skip/0fail/0cancel,3293251.0168ms. Исх
 Дополнительный, неизменённый CI126 Windows observer отдельно дал4rows вместо3; он не читает
 изменённый recovery wait, ошибка сохранена и не скрывается. Следующий шаг — scoped commit
 и публикация в согласованную prototype-ветку для реальной Linux-проверки; без деплоя.
+
+06:22 Омск: commit0f95343 опубликован обычным push только в prototype/aisy-today-visual-v1,
+remoteSHA подтверждён. Native12/run34001040543 и CI136/run34001040542 запущены, результаты
+ожидаются. Logical helper58b2de5f не изменился, нового архива/установки/деплоя нет.
+
+06:38 Омск: native12 завершён. Полный job101399836091 отказал на прежнем ожидании
+rollback/tree120010ms (строка981, config-json-complete/upCountmissing/treeabsent, пустые
+потоки); изменённое recovery и killed-build не достигнуты. Scenario397732.795208ms,
+1test/0pass/1fail; deploy build97698ms/closed0at268891ms. Отдельный откат успешен:
+contracts11/11, tree75433ms/closed0at118899ms. Историческая диагностика recovery сохраняет
+свой120s отказ, но подтверждает прежнее состояние: barrier217776ms/closed1at260969ms,
+finalStateverified-current; contracts38/38. Observer полного native12 прошёл12/12.
+CI136/job101399836223 на06:37 ещё выполняется: PG51/51, lint/check пройдены, окончательного
+результата unit и следующих gates нет. Разрешённая правка завершена и опубликована.
+Предложение на следующее решение владельца: единые явные300s для четырёх ожиданий барьеров
+только этого integration-сценария, с сохранением generic120s, всех проверок и production
+deadlines. Это расширение пока НЕ разрешено и НЕ реализовано. Деплой не выполнялся.
 
 Предыдущий полный итог: CI134 завершился за 36m33s, 3263 tests / 3197 pass / 1 fail / 65 skip; PostgreSQL 51/51.
 Единственный отказ — исходное ожидание rollback/tree 120011ms на строке 981,

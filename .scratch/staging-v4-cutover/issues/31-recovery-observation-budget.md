@@ -1,7 +1,7 @@
 # 31 — Owner-approved recovery observation budget
 
-Status: ready-for-agent
-Blocked by: None — owner explicitly approved the isolated test-budget decision
+Status: in-progress
+Blocked by: Recovery-only code published; broader observation decision now approved under ticket32. Native acceptance remains outstanding; completed CI136 additionally has an early recovery exit125.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-recovery-observation-budget--2026-09-06
 
 ## What to build
@@ -31,8 +31,8 @@ then execute all the original lock, restoration and cleanup assertions. The owne
 - [ ] Relevant finite observer contracts and syntax checks pass; source-bound consumers checked.
 - [x] Independent Standards and Spec reviews report no unresolved findings.
 - [x] Mandatory npm lint/check/test gate passes on the frozen changed source.
-- [ ] One scoped commit on the existing authorized branch; exact native outcomes recorded.
-- [ ] No deployment-readiness claim unless full native acceptance actually passes.
+- [x] One scoped commit on the existing authorized branch; exact native outcomes recorded.
+- [x] No deployment-readiness claim unless full native acceptance actually passes.
 
 ## Baseline evidence
 
@@ -120,3 +120,48 @@ Full gate completed0 at2026-09-06 06:18Omsk:3312tests/3184pass/128platformskip/0
 574JavaScript files and165inline handlers/106names. The earlier separate CI126 diagnostic
 failure remains recorded; it is not part of this successful mandatory default-test run.
 Root is preparing the single scoped commit/publication; native acceptance is still pending.
+
+Published as0f953438da136e6b03796338c50880d6252c6100 by ordinary non-force push to the authorized
+prototype/aisy-today-visual-v1 branch; exact remote SHA verified. Candidate secret scan1599
+unique files/848COPY inputs passed; history scan401commits passed (its completion was read
+after publication). Production logical helper remains58b2de5f unchanged; no archive/deploy.
+Native12/run34001040543 and CI136/run34001040542 started from this exact commit. Full native
+job101399836091, reduced rollback101399836030, historical120s recovery101399836005;
+canonical CI job101399836223. All outcomes still pending at06:22Omsk.
+
+## Native outcome and next authority boundary — 2026-09-06 06:38 Omsk
+
+Native12/run34001040543 is terminal. Full job101399836091 failed in the unchanged earlier
+rollback/tree wait at line981:120010ms, phaseconfig-json-complete, upCountmissing, treeabsent,
+empty stdout/stderr. Deploy build97698ms/closed0at268891ms. Scenario397732.795208ms;
+TAP1test/0pass/1fail/0skip/0cancel,397797.340607ms. The changed recovery wait was never reached,
+nor was the killed-build phase. This reproduces an earlier known timing boundary rather than
+demonstrating a defect in the new300s recovery call. Observer contracts12/12 passed,1052.487274ms.
+
+Reduced rollback job101399836030 succeeded: contracts11/11,23922.815996ms; tree75433ms,
+helper closed0at118899ms, helperCompletedCleanlytrue. The same-phase rewrite contract that
+failed separately on Windows passed here; its earlier Windows failure remains recorded above.
+Historical reduced recovery job101399836005 retains120s and correctly failed its timing
+criterion at120010ms; contracts38/38 passed,24400.414718ms. Late recovery217776ms, helper
+closed expected1at260969ms, expectedEvidence true, finalStateverified-current, proofFailureStage
+null, helperRecoveredAsExpectedtrue. This is restored-state evidence, not canonical300s acceptance.
+
+CanonicalCI136/run34001040542/job101399836223 was still RUNNING at06:37Omsk. PG51/51 passed,
+16011.618634ms, temporary PG resources removed; lint/check passed, unit last observed near2653.
+No final unit totals or later build/browser/quality results available. Do not infer its result
+from the separate native failure, or reuse CI135 totals. No cancellation or manual rerun.
+
+Proposed, NOT approved or implemented: a consistent explicit300000ms observation budget for
+the four barrier waits in this one canonical real-flock scenario (initial build, rollback/tree,
+recovery, killed-build), leaving generic120000ms, finite observer tests, every assertion and
+all production/workflow deadlines unchanged. This is broader than the owner's current
+recovery-only permission. Do not edit additional waits before an explicit decision. A larger
+test wait does not guarantee later assertions or acceptable production latency.
+No new ticket32, archive, install, SSH, recovery or deploy. Code work is complete; native
+acceptance is not. Local test processes are finished; only GitHub CI136 continues independently.
+
+Continuation2026-09-06 13:42Omsk supersedes the pending-CI/owner-decision notes above.
+The owner approved the other three waits; ticket32 carries that exact new scope. CI136 finished
+FAIL33m55s:3284/3216pass/1fail/67skip/0cancel,1963355.518849ms,PG51/51. Sole flock failure is
+early recovery exit125at133523ms before300s, after successful deploy/rollback. This is not
+resolved by longer observation; full details and current gate are recorded in ticket32.

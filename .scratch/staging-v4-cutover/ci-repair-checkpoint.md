@@ -2176,3 +2176,111 @@ Independent Spec0/Standards0. Existing separate CI126 Windows observer4vs3 failu
 explicitly recorded, not relabelled green; affected canonical integration focus10pass/1skip.
 No native300s acceptance yet. Root now prepares one scoped commit on the authorized prototype
 branch. No package/archive/install/deploy or live-state mutation. Other untracked work preserved.
+
+### 2026-09-06 06:22 Omsk — ticket31 published, native12 and CI136 running
+
+Commit0f953438da136e6b03796338c50880d6252c6100, ordinary non-force push only to the previously
+authorized prototype/aisy-today-visual-v1 branch in bublevoin-byte/easyboostege; exact remoteSHA
+verified. Seven explicit scoped files staged/committed; all unrelated untracked files preserved.
+Candidate scan1599unique/848COPY passed. History scan401commits passed; completion was read
+after push, not a pre-push completion assertion. Full mandatory gate was green before commit.
+Source e359e912…44f574 frozen; production logical helper58b2de5f unchanged. No new archive.
+
+Native12/run34001040543: full job101399836091, reducedrollback101399836030,
+historical120s recovery101399836005. CanonicalCI136/run34001040542/job101399836223.
+Both workflows observed running from exact0f95343, no manual rerun/cancellation or deploy.
+Browser tab2 reused for native full job, agent-created tab3 reused for canonicalCI136;
+user-owned old raw tab1 untouched. Native and full CI acceptance still pending.
+
+### 2026-09-06 06:38 Omsk — ticket31 published; native12 terminal, broader decision pending
+
+HEAD0f953438da136e6b03796338c50880d6252c6100; recovery source raw SHA remains
+e359e9128be473f96f916765b1715aadbd425c9855e2a5cd7a2421d13a44f574. No further code change.
+Native12/run34001040543 full job101399836091 failed the unchanged earlier rollback/tree wait
+at line981:120010ms,config-json-complete/upCountmissing/treeabsent,empty stdout/stderr.
+Deploy build97698ms,closed0at268891ms; scenario397732.795208ms, overall397797.340607ms,
+1test/0pass/1fail/0skip/0cancel. Recovery300s and killed-build phases were never reached.
+Observer12/12 passed1052.487274ms. Component step succeeded; exact new component count/duration
+not read, so no borrowed counts recorded. This is an earlier known timing boundary, not proof
+of a new production defect caused by the recovery-only test argument.
+
+Reduced rollback job101399836030 SUCCESS:11/11 contracts23922.815996ms, tree75433ms,
+helperclosed0at118899ms,helperCompletedCleanlytrue. The separate Windows4vs3 row failure
+remains historical failure evidence even though the corresponding native contract passed.
+Historical reduced recovery job101399836005 FAIL:38/38 contracts24400.414718ms; original
+120010ms timeout,config-json-complete/upCountmissing/recoveryabsent/staleTreepresent,
+stdout3/stderr0. Late barrier217776ms,helperclosed1at260969ms,expectedEvidence true,
+finalStateverified-current,proofFailureStage null,helperRecoveredAsExpectedtrue. Timing
+failure retained; restored-state proof is not canonical300s acceptance. Raw logs read through
+settlement. Temporary fixtures remain scoped to disposed GitHub VMs, no VPS cleanup.
+
+CanonicalCI136/run34001040542/job101399836223 still RUNNING at06:37Omsk. PG51/51,
+16011.618634ms, temporary PG cleanup observed; lint/check passed. Unit last observed near2653,
+no final totals or later build/browser/quality results. No cancel/rerun, automation or new goal.
+
+Ticket31 is needs-info: approved code implemented, reviewed, local-gated and published;
+native acceptance incomplete. Proposed next owner choice (NOT approved/implemented): explicit
+300000ms for all four barrier waits in this one canonical scenario, preserving generic120000ms,
+finite diagnostics, every assertion and all production/workflow limits. Do not start ticket32
+or change any other timeout without explicit permission. Increasing an observation budget
+does not guarantee later assertions or production latency. On continuation first read CI136's
+actual outcome; do not repeat the frozen successful Windows gate merely to recover context.
+
+Post-publication evidence updated locally in issue31, PROGRESS and artifact README; index
+empty, unrelated untracked work preserved, this checkpoint append-only. Local test/review
+processes finished; only CI136 continues independently. No new archive, upload, SSH, installer,
+recover, metadata bridge, cutover or deploy. Preserve all old artifacts and exact owner authority.
+
+### 2026-09-06 13:36 Omsk — owner approved the other three scenario waits
+
+User explicitly permits the proposed300s observation at initial-build, rollback/tree and
+killed-build in the same canonical scenario; recovery already300s. Spec addendum and ticket32
+created before source edits. No generic/finite/production/workflow budget change authorized.
+Fresh bounded worker will own three arguments; root owns evidence/reviews/full gate/publication.
+
+CI136 is now terminalFAIL33m55s, run34001040542/job101399836223/source0f95343. Raw log read:
+3284tests/3216pass/1fail/67skip/0cancel,1963355.518849ms; PG51/51,16011.618634ms. Sole flock
+failure442404.609615ms is NOT the rollback timeout: recovery process exited125/no signal at
+133523ms,up-complete/upCount1/treepresent,stdout30. Its bounded stderr includes only the tail
+of recovery handoff, no initial underlying cause. StackwaitForFile244/scenario1000. Deploy
+build56544ms/closed168189ms; rollbacktree85374ms/closed138369ms; recovery barrier/killed-build
+not reached. Lint/check passed, subsequent release/build/browser gates did not run.
+Node22.23.2 confirmed; audit production3moderate, overall install3moderate1high retained.
+No dependency change. Wider observation does not fix this early-exit failure; root inspects
+it read-only in parallel, without suppressing the assertion or broadening production repairs.
+No VPS action, archive, push or new gate yet. Prior dirty documentation/untracked work preserved.
+
+### 2026-09-06 13:42 Omsk — ticket32 frozen; full mandatory gate running
+
+Worker scenario_budget32 finished exact3add/3delete in canonical wait args962/981/1018.
+FrozenSHAe8e7acfc9afc87ae542052309c6d8e227e945fe9b182bdbad49fc4d458cf969f. Recovery/comment,
+generic120s, finite waits, assertions, production/workflows/diagnostics unchanged. Focused
+Windows Node/Bash22.23.2 once28/23pass/5skip/0fail/0cancel4157.9141ms; syntax/scopedlint pass.
+Four source-consumer factory/installer slices unchanged and syntax compiled. Fresh independent
+review32_spec0findings; review32_standards0hard/0heuristic, same frozenSHA. All agents complete.
+
+Mandatory gate20260906-scenario32 session57303/runner38752 remains RUNNING, pinned22.23.2,
+concurrency2, unchanged debug/run-pinned-windows-gate.mjs. Approved execution outside known
+own-child termination restriction. Lint0/11620ms/check0/24579ms,574JS/165handlers/106names.
+Unit pending near1560. Seven hashes checked unchanged after each phase; no commit/push yet.
+Logs artifacts/windows-{lint,check,unit}-20260906-scenario32.log are exclusive new files.
+
+Readonly source inspection explains evidence limitation, NOT cause ofCI136: lockLifecycleEvidence
+emits stderr's last1024bytes; runStagingTransaction's multiple fail-closed125 paths may resolve
+status/reportRecoveryRequired without exposing primaryFailure. Existing retained-authority tail
+does not discriminate rollover, status proof or settlement failure. No added probe, security
+relaxation or production change. Only actual new native evidence can establish this patch's
+outcome; do not silently label early125 as another120s observation failure.
+On continuation poll current57303/log before new actions; do not rerun frozen gate or alter
+source while it runs. VPS remains owner-only, no archive/upload/install/recover/deploy.
+
+### 2026-09-06 14:41 Omsk — ticket32 mandatory local gate green
+
+Session57303 closed0. Windows3312tests/3184pass/128platformskip/0fail/0cancel/0todo,
+TAP3584932.0659ms,runner3585269ms. Lint0/11620ms/check0/24579ms,574JS/165handlers/106names.
+All seven frozen hashes unchanged including sourcee8e7acfc9afc87ae542052309c6d8e227e945fe9b182bdbad49fc4d458cf969f.
+Fresh independent Spec0/Standards0. Helper digest read-only rechecked:
+58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035, unchanged production.
+Root prepares one seven-file scoped commit on prototype/aisy-today-visual-v1 and authorized
+publication; no commit/push yet. Existing artifacts/untracked work preserved, no deployment.
+CI136 early125 remains independent unresolved evidence; new native acceptance must be observed.

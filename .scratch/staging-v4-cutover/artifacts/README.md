@@ -1,6 +1,19 @@
 # Verified staging bridge artifact
 
-Current candidate note, 2026-09-06: published HEAD is a1ae9854be4a1c91ca37a473008ad14d9bbfcefd,
+Latest status2026-09-06 13:42Omsk: published HEAD remains0f95343; ticket32's three additional
+explicit300s barrier arguments are local and frozen, e8e7acfc9afc87ae542052309c6d8e227e945fe9b182bdbad49fc4d458cf969f.
+Focused28/23pass/5skip/0fail, independent Spec0/Standards0. Mandatory Windows gate runs,
+lint/check passed, unit pending. Production helper58b2de5f remains unchanged and unpackaged.
+CI136 is terminalFAIL, not running:3284/3216pass/1fail/67skip,PG51/51. The full scenario reached
+recovery but exited125at133523ms before300s. No new source is cleared for install or deploy.
+All earlier running/pending notes below are historical observations only.
+
+Update14:41Omsk: ticket32 mandatory Windows gate completed0,3312tests/3184pass/128skip/
+0fail/0cancel,3584932.0659ms; all frozen inputs unchanged, lint/check0, reviews0/0. Source
+is still uncommitted pending scoped publication and new actual native/CI results. No artifact
+was created or installed; logical helper58b2de5f independently rechecked unchanged.
+
+Current candidate note, 2026-09-06 06:38 Omsk: published HEAD is0f953438da136e6b03796338c50880d6252c6100,
 logical helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
 No archive/package/upload/installation exists for this candidate. Full pinned Windows gate
 3312tests/3184pass/128skip/0fail/0cancel passed unchanged. Native11 reduced rollback succeeds,
@@ -14,7 +27,15 @@ The owner explicitly approved the recovery-only test observation120→300s on202
 ticket31 is in progress, production limits and every other assertion remain unchanged.
 Ticket31 local freeze e359e9128be473f96f916765b1715aadbd425c9855e2a5cd7a2421d13a44f574:
 full Windows3312/3184pass/128skip/0fail/0cancel passed at2026-09-06 06:18Omsk, lint/check0,
-independent reviews0/0. Native acceptance of the new300s observation remains pending publication.
+independent reviews0/0. Published ticket31 is0f953438da136e6b03796338c50880d6252c6100,
+production helper unchanged. Native12/run34001040543 is terminal: full job101399836091 failed
+at the unchanged earlier rollback/tree120010ms wait; changed recovery was never reached.
+Reduced rollback succeeded (tree75433ms, closed0at118899ms); historical120s recovery retained
+its timing failure but proved verified-current at260969ms (late recovery217776ms).
+CanonicalCI136/run34001040542/job101399836223 still runs as of06:37Omsk: PG51/51, lint/check
+passed, final unit and later gates unavailable. New300s canonical acceptance is not established.
+Ticket31 implementation/publication complete; any wider scenario-only timeout change needs
+new owner approval. No package or installation created; this source is NOT cleared for deploy.
 Every archive below remains historical. Preserve the old VPS archive and exact recovery JSON;
 do not execute the old handoff or upload debug/ci132-baseline-15906c9*.tar test-source exports.
 
