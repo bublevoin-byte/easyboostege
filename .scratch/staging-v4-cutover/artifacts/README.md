@@ -267,3 +267,24 @@ helper bundle/application archive has been produced or uploaded for this candida
 Independent source reviews passed; full local gate20260906-diagnostic34-authorized is still
 running at this note. Actual native cause confirmation remains pending publication. Preserve
 all historical archives and the old VPSb407 input/e085 recovery authority without substitution.
+
+## Repair35 in progress — no replacement archive
+
+Diagnostic34 is now published as9bfaf7d. Its full CI139 and native15 failed with the same
+confirmed command-record capacity cause. The local diagnostic-only gate was operator-stopped
+under the owner's narrow exception; it was not a successful full run. The digest above is
+historical diagnostic34 metadata, not the current behavioral helper digest.
+
+Repair35 changes helper source and has completed the local frozen gates, including interrupted
+command recovery. Native and full canonical CI acceptance is still pending. No replacement
+helper/application archive, upload or installation has occurred. Derive archive digests only
+from the final accepted source; preserve every previous
+archive and the old VPSb407/e085 recovery input. No historical handoff is newly executable.
+
+The final worker freeze for repair35 has logical helper digest
+`b716ba327977043a6f0d3382b31e3812a5cf936495c641541aa96dbfd6e36774`, calculated with
+pinned Windows Node22.23.2 after the exact-reservation correction. This is source metadata
+only: focused tests, final1026 real commands and full Windows lint/check/unit pass, but
+native/canonical CI gates have not completed. The full Windows suite has 3326 tests,
+3189 pass / 137 environment-platform skips / 0 fail, with unchanged frozen inputs.
+No archive checksum, installed-helper version or deployment clearance is implied.

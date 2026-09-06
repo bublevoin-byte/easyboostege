@@ -1,6 +1,6 @@
 # 34 — Expose the first staging command disposal cause safely
 
-Status: in-progress
+Status: done
 Blocked by: None — owner approved production-helper repair locally and in CI after ticket33.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-controller-disposal-repair--2026-09-06
 
@@ -34,11 +34,11 @@ completion of this diagnostic ticket does not mean deployment is repaired.
 - [x] CLI diagnostic omission regression is RED then GREEN through a real finite child and filesystem.
 - [x] First-cause chain is bounded and emits only allowed names/codes and known source locations.
 - [x] No raw nested messages/stacks, arbitrary paths, arguments, environment or authority values leak in the new CLI diagnostic.
-- [ ] Actual native/CI first cause is captured and handed to ticket35; no guessed lifecycle repair.
+- [x] Actual native/CI first cause is captured and handed to ticket35; no guessed lifecycle repair.
 - [x] Existing timers, statuses, ownership and recovery assertions remain intact.
 - [x] Targeted tests, lint/check and independent reviews pass on frozen source; owner-approved diagnostic-only publication exception applies (see below).
-- [ ] Full CI outcome and actual native causal evidence are recorded; interrupted local unit run is not a pass.
-- [ ] Scoped commit/publication and actual native/CI evidence recorded truthfully.
+- [x] Full CI outcome and actual native causal evidence are recorded; interrupted local unit run is not a pass.
+- [x] Scoped commit/publication and actual native/CI evidence recorded truthfully.
 
 ## Learned decomposition
 
@@ -234,3 +234,58 @@ All three frozen source/test/debug hashes still match the reviewed candidate.
 
 Next is exact candidate secret scan, scoped commit, history scan and ordinary authorized
 prototype-branch push, then parallel native/canonical CI. No archive or live action permitted.
+
+### Published diagnostic candidate
+
+Commit9bfaf7d7d7221753d6e0fcd18d32967295d99040 (parent8a3edde), exactly12 scoped paths.
+Source/test hashes still8f633820/63005fd7. Candidate scan1605unique passed; history404commits
+passed before ordinary non-force push. Remote prototype/aisy-today-visual-v1 SHA verified.
+CI139/run34036950859/job101496645847 and native15/run34036950895/fulljob101496645993
+are running from9bfaf7d. Reduced rollback job101496646029 and recovery job101496645876 are
+separate comparisons, not full acceptance. First native cause and all final outcomes pending.
+No new archive, helper installation or live operation. Do not mark deployment repaired.
+
+### Actual native15 first cause captured
+
+Fulljob101496645993 on exact9bfaf7d completed with1test/0pass/1fail,577254.100249ms scenario,
+577329.488795ms TAP. Component5/5 and observer12/12 pass. Deploy exits0 at222338ms; rollback
+exits0 at185381ms. Recovery exits125/no signal at167494ms,up-complete/count1/treepresent,
+stderr2480bytes. The complete raw log was opened through GitHub's normal View raw logs UI;
+no signed URL or recovery authority is persisted here.
+
+All three original disposal records are Error/code null/source posix-session-supervisor.js:2266:11.
+Root verified that exact published throw site is `POSIX session tombstone reservation namespace
+is exhausted`. This matches the real1025-command reproduction and satisfies ticket35's causal
+dependency. The failure is no longer merely a suspected capacity issue. No lifecycle fix is
+claimed. Canonical CI139 remains running and will be collected alongside repair35.
+
+Native15 reduced comparisons on the same commit, read from terminal job UIs:
+- rollback job101496646029 succeeds3m19s: barrier101742ms, helper0/no signal at162920ms;
+  equivalence checks pass, fixture retained for dedicated-VM lifecycle.
+- recovery job101496645876 fails4m31s solely against its unchanged120s observation bound:
+  deadline120022ms, late recovery barrier196390ms, expected helper1/no signal at235677ms,
+  verified-current/expectedEvidence/helperRecoveredAsExpected true. This comparison deliberately
+  starts with fresh supervisor control roots. It is not full acceptance and no timer is changed.
+The isolated comparison can finish recovery; accumulation in the full shared-root sequence
+remains the confirmed repair target, not an unproven universal single-command defect.
+
+### Canonical CI139 terminal result — diagnostic ticket complete, repair35 active
+
+Run34036950859/job101496645847 on exact9bfaf7d failed35m25s. PostgreSQL51/51,0fail/skip,
+15606.276536ms with migrations001–058 and disposable cleanup. Pinned Node22.23.2 confirmed;
+the separate GitHub Action runtime deprecation warning does not change the project runtime.
+Production dependency audit passes its high-severity gate but reports3moderate vulnerabilities;
+no dependency update is part of this repair. Lint/check pass (568tracked JS,165handlers/106names).
+
+Canonical unit3290tests/3222pass/1fail/67skip/0cancel,2058567.408774ms. Sole failed test2788
+is unchanged real Linux flock scenario,463531.530168ms. Deploy0/177252ms and rollback0/148917ms
+precede recovery125/no signal at134947ms, up-complete/count1/treepresent,stderr2480bytes.
+All three original cause records again point to posix-session-supervisor.js:2266:11, confirming
+namespace exhaustion independently of native15. Later release-wrapper build/artifact/browser/
+performance/history steps and subsequent mobile/Firefox/WebKit/quality jobs were not reached.
+No full release acceptance is claimed. Raw journal opened via normal GitHub View raw logs UI;
+only bounded nonsecret outcomes retained here, no signed URL or authority JSON.
+
+Ticket34 is done as diagnostic delivery in commit9bfaf7d: first native/CI cause is known and
+handed to fresh worker35. Lifecycle repair35 has a genuine5-second RED and is in implementation;
+no new repair commit, archive, install or deploy yet. Continue work, not a pause checkpoint.

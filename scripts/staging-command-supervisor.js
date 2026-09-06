@@ -9,6 +9,8 @@ import {
   createPosixSessionInvocation,
 } from './posix-session-supervisor.js';
 
+export const STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT = 'EASYBOOST_STAGING_COMMAND_CONTROL_ROOT';
+
 const TERM_GRACE_MS = 5_000;
 const PARENT_POLL_MS = 100;
 const PROCESS_GROUP_POLL_MS = 25;
@@ -285,7 +287,12 @@ export function runSupervisedCommand({
               controlKey: `staging-command:${parentPid}:${parentStartTime}:${JSON.stringify(
                 [command, args],
               )}`,
-              controlRoot: posixControlRoot,
+              // Directory routing conveys no maintenance authority. Only the
+              // owning transaction can reclaim this root after settlement.
+              controlRoot: posixControlRoot
+                ?? (processObject.env ?? process.env)[STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT],
+              retainRecoveryControlKey:
+                (processObject.env ?? process.env)[STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT] !== undefined,
             })
             : undefined);
         invocation = posixSessionInvocation(

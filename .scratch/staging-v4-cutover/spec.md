@@ -1508,3 +1508,91 @@ exception durably. It covers CLI-observation ticket34, not lifecycle-repair tick
 Under this permission, root stopped the identified owned local34 unit process tree and
 verified known descendants absent, preserving logs and fixtures. The partial run is neither
 a pass nor an application failure. No production code/protection was changed to accelerate it.
+
+### Confirmed native first cause for lifecycle repair35
+
+Native15 on9bfaf7d has now exposed the same namespace exhaustion reached by the real1025-command
+reproduction. All three original disposal records identify the frozen POSIX supervisor's2266:11
+throw site: tombstone reservation namespace exhausted. This supersedes the earlier hypothesis
+qualification, not the requirement for safe authority. Recovery exits125/no signal at167494ms,
+afterup-complete withcount1/treepresent. Unchanged full scenario fails; deployment is not repaired.
+
+Repair35 must prevent completed-command accumulation at the existing genuine maintenance or
+retirement boundary. Preserve fixed capacity/concurrency reservations, exact root/source/claim
+identity, no-replace durability, absence proof and retained unresolved recovery evidence.
+No quota increase, blind capability inheritance, pathname deletion or sweep during concurrent use.
+First minimize the real public-command regression to a fast, deterministic RED-capable test;
+then make the smallest cause-backed change, rerun the long1025-command reproduction and unchanged
+full native scenario. Existing owner permission covers this work; full behavioral gates remain.
+
+### Validated maintenance boundary for35
+
+The installed-helper fd8 lease is install-root scoped, but the historical default command
+root is shared. More importantly, SIGKILL can release that lease while the outer wrapper and
+leaf commands are still settling: fd8 is not passed in wrapper stdio. Therefore neither a
+global nor merely installation-scoped entry sweep proves quiescence. Do not implement either.
+
+Use an operation-scoped leaf-command root tied to the existing outer transaction identity.
+Routing metadata may identify that root for the actual leaf CLI, but conveys no reclamation
+authority and must not forward maintenance capabilities. Different transactions/installations
+must not share it. Establish and validate exact root identity through existing ownership
+contracts; preserve explicit legacy recovery roots/authority and retained abandoned evidence.
+Reclaim only this operation's completed leaf records at its existing proven-settlement boundary
+(wrapper closed, writer egress ended, whole session absent, successful disarm), using the real
+maintenance lease. No entry sweep and no deletion based solely on a supplied pathname.
+
+This is a bounded repair of the observed cross-transaction accumulation, not a general rewrite
+of supervisors or a quota relaxation. Keep the1024 per-root capacity and concurrency tests.
+The historical unscoped1025-command/no-maintenance loop must still refuse unsafe reclamation;
+the positive long regression must use genuine operation ownership across multiple transactions
+and exceed1024 total completed commands, then the unchanged full native scenario must pass.
+
+Leaf-scope ownership must survive a crash through validated association with retained outer
+transaction evidence; a pathname or only an in-memory dev/ino is insufficient for explicit
+recovery. Keep the outer authority until leaf reclamation succeeds. In explicit recovery,
+preserve any newly acquired deadline/session handoff before attempting leaf cleanup, and
+tolerate a leaf scope already absent after completed cleanup. Binding a maintenance root can
+itself replay deletion records, so defer that binding until the same absence boundary.
+Preserve legacy incomplete-settlement recovery; do not impose a new universal DISARMED
+precondition on that existing recovery path merely because normal completion requires it.
+
+The minimal implementation retains the verified empty routing directory for reuse by the same
+deterministic outer key; it reclaims retired leaf payloads, not that directory's identity.
+Therefore cleanup replay must accept already-reclaimed payloads/an empty bound root, while
+external removal/replacement of the bound root remains a refusal. There is no new directory
+retirement protocol. One empty root per distinct outer key remains within the existing global
+namespace bound, not one retained entry per successful leaf command and not unlimited capacity.
+The optional exact root binding belongs in the existing durable outer control record; legacy
+records without it remain valid. This avoids unknown sidecar records and a second owner protocol.
+
+### Crash-recovery completion within the same35 boundary
+
+The independent real fd8/SIGKILL overlap diagnostic confirms distinct operation roots prevent
+transaction B from changing A's live leaf evidence. After all captured A processes disappear,
+however, completed-only cleanup correctly refuses the unretired leaf controller. This is a
+recoverability gap to close before publication, not a reason to sweep arbitrary residual entries.
+
+Normal completion remains completed-retirement-only. Explicit outer recovery, after its existing
+absence proofs, may recover interrupted owned leaf controllers through the existing public POSIX
+recovery contract. Each leaf must independently prove its own original session absent; a newly
+held fd8 lock or outer absence alone is insufficient. Preserve exact private control identity,
+validated original key/directory association, existing claims and resumable retirement. If the
+original leaf key is needed after a crash, retain it only in the existing private control record;
+do not log its command arguments or create a new authority protocol. Unknown, foreign, replaced,
+unproven or irrecoverable legacy evidence remains a refusal with outer handoffs retained.
+
+Removing the optional outer binding must not downgrade a nonempty scoped root to legacy success.
+Genuine old controls without scoped evidence remain compatible. The real binding-loss regression
+and real interrupted-leaf recovery must pass before the frozen review and full behavioral gates.
+
+A durable reservation-only leaf retirement is existing recoverable evidence: replay that exact
+reservation before moving its still-present source elsewhere. Do not replace it with a new slot
+and strand the original. A deadline already retired by the existing early-deadline recovery path
+must be reported as absent if subsequent leaf cleanup refuses; retain the actual session handoff.
+
+Scope limitation: an interruption before a new leaf's original key/control record is published
+can leave an unbound empty or publication prefix. This repair does not invent ownership/key
+material or automatically delete that unproven prefix. Preserve it and report recovery required
+for explicit inspection. Passing the ready-controller crash case does not claim automatic
+recovery of every possible instruction-boundary crash. A new publication/authority protocol
+to handle such prefixes is outside this capacity/lifecycle repair.

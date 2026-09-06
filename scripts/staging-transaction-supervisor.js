@@ -26,8 +26,12 @@ import {
   createPosixSessionInvocation,
   observePosixSessionWriterEgress,
   recoverPosixSessionControl,
+  recoverPosixSessionCommandControls,
+  readPosixSessionCommandControlRoot,
   resumePosixSessionRecoveryHandoff,
+  sweepPosixSessionRetainedEvidence,
 } from './posix-session-supervisor.js';
+import { STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT } from './staging-command-supervisor.js';
 import {
   STAGING_QUIESCENT_MAINTENANCE_ENVIRONMENT,
   bindStagingQuiescentMaintenanceRoot,
@@ -78,7 +82,28 @@ function prepareQuiescentMaintenance(environment, roots) {
     fs.mkdirSync(root, { mode: 0o700, recursive: true });
     bindings.set(root, bindStagingQuiescentMaintenanceRoot(lockProof, root));
   }
-  return Object.freeze({ bindings, environment: sanitizedEnvironment });
+  return Object.freeze({
+    bindings,
+    environment: sanitizedEnvironment,
+    reclaimCommandControls(controlDirectory, association) {
+      const binding = readPosixSessionCommandControlRoot(controlDirectory, association);
+      if (binding === undefined) return;
+      // bind() can resume a deletion transaction. It belongs here, after the
+      // caller's session-absence proof, never at fresh transaction entry.
+      const maintenance = bindStagingQuiescentMaintenanceRoot(lockProof, binding.path);
+      if (association?.recoveryProof !== undefined) {
+        recoverPosixSessionCommandControls({
+          controlRoot: binding.path,
+          ...quiescentOptions(maintenance),
+        });
+      }
+      sweepPosixSessionRetainedEvidence({
+        controlRoot: binding.path,
+        completedRetirementsOnly: true,
+        ...quiescentOptions(maintenance),
+      });
+    },
+  });
 }
 
 function quiescentOptions(binding) {
@@ -712,8 +737,9 @@ export function recoverStagingTransaction({
     }
   }
   let sessionRecoveryStarted = false;
+  let deadlineRecoveredBeforeSession = false;
   const deadlineRecoveryFailure = (cause) => transactionRecoveryFailure(cause, {
-    deadlineDirectory,
+    deadlineDirectory: deadlineRecoveredBeforeSession ? null : deadlineDirectory,
     deadlinePublicationAuthority: resolvedDeadlinePublication,
     deadlineRecoveryHandoff: resolvedDeadlineHandoff,
     deadlineRetirementAuthority: resolvedDeadlineRetirement,
@@ -780,7 +806,6 @@ export function recoverStagingTransaction({
   }
 
   let deadline;
-  let deadlineRecoveredBeforeSession = false;
   if (deadlineRetirementDeferred && resolvedDeadlineHandoff !== undefined) {
     try {
       deadline = resumeDeadlineRecovery(resolvedDeadlineHandoff, deadlineMaintenance);
@@ -848,6 +873,14 @@ export function recoverStagingTransaction({
     } catch (cause) {
       throw deadlineRecoveryFailure(cause);
     }
+    resolvedDeadlineHandoff = deadline?.recoveryHandoff;
+  }
+  try {
+    maintenance.reclaimCommandControls?.(sessionDirectory, { recoveryProof: proven.recoveryProof });
+  } catch (cause) {
+    throw deadlineRecoveryFailure(cause);
+  }
+  if (!deadlineRecoveredBeforeSession) {
     completeResolvedDeadlineRecovery(deadline);
     if (deadlineRetirementDeferred) {
       cleanupResolvedDeadlineRetirement();
@@ -978,6 +1011,7 @@ export function runStagingTransaction({
       controlKey: `staging-transaction:${controlKey}`,
       controlRoot: resolvedSessionRoot,
       ...sessionMaintenance,
+      ...(maintenance.reclaimCommandControls === undefined ? {} : { createCommandControlRoot: true }),
     });
     startupStage = 'deadline-mailbox';
     deadlineMailbox = createDeadlineMailbox({
@@ -1005,6 +1039,9 @@ export function runStagingTransaction({
       settlementBound,
       {
         ...maintenance.environment,
+        ...(posixSessionControl.specification.commandControlRoot === undefined ? {} : {
+          [STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT]: posixSessionControl.specification.commandControlRoot.path,
+        }),
         [STAGING_DEADLINE_CONTROL_ENVIRONMENT]: deadlineMailbox.environmentValue,
       },
       posixSessionControl,
@@ -1333,6 +1370,23 @@ export function runStagingTransaction({
         complete(125);
         return;
       }
+      const disarmed = deadlineController.state() === 'DISARMED';
+      if (posixSessionControl.specification.commandControlRoot !== undefined
+          && (primaryFailure || deadlineExpired || !disarmed)) {
+        recoveryNeeded = true;
+        complete(125);
+        return;
+      }
+      if (!primaryFailure && !deadlineExpired && disarmed) {
+        try {
+          maintenance.reclaimCommandControls?.(posixSessionControl.specification.controlDirectory, {
+            expectedBinding: posixSessionControl.specification.commandControlRoot,
+          });
+        } catch (error) {
+          complete(125, { failure: error, failureRole: 'session' });
+          return;
+        }
+      }
       try {
         sessionRetirementAuthority = exactRetirementAuthority(posixSessionControl.dispose({
           recoveryScope: deadlineMailbox.specification.controlDirectory,
@@ -1347,7 +1401,6 @@ export function runStagingTransaction({
         complete(125, { failure: error, failureRole: 'session' });
         return;
       }
-      const disarmed = deadlineController.state() === 'DISARMED';
       if (primaryFailure || deadlineExpired || !disarmed) {
         recoveryNeeded = true;
         complete(125);

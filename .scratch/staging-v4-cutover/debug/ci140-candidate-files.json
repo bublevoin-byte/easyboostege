@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/artifacts/README.md",
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci140-candidate-files.json",
+    ".scratch/staging-v4-cutover/debug/ci140-crash-isolation.mjs",
+    ".scratch/staging-v4-cutover/issues/34-controller-disposal-repair.md",
+    ".scratch/staging-v4-cutover/issues/35-controller-lifecycle-repair.md",
+    ".scratch/staging-v4-cutover/spec.md",
+    "PROGRESS.md",
+    "scripts/posix-session-supervisor.js",
+    "scripts/staging-command-supervisor.js",
+    "scripts/staging-transaction-supervisor.js",
+    "test/staging-controller-lifecycle.test.js"
+  ]
+}

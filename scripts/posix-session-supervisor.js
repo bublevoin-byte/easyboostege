@@ -2103,6 +2103,7 @@ function assertPosixTombstoneQuota(root) {
 
 export function sweepPosixSessionRetainedEvidence({
   controlRoot,
+  completedRetirementsOnly = false,
   quiescentMaintenanceAuthority,
   reclaimRetainedEvidence,
   noReplacePlatform = process.platform,
@@ -2118,6 +2119,20 @@ export function sweepPosixSessionRetainedEvidence({
     root, quiescentMaintenanceAuthority, reclaimRetainedEvidence,
     'POSIX session retained-evidence sweep lease',
   );
+  if (completedRetirementsOnly) {
+    // A settled transaction may reclaim only completed leaf retirements. An
+    // active controller, publication residue or interrupted reservation keeps
+    // the transaction's recovery authority alive for explicit inspection.
+    for (const name of fs.readdirSync(root)) {
+      if (!posixTombstoneSlotName(name)) {
+        throw new Error('POSIX session completed-retirement sweep has unresolved evidence');
+      }
+      const slot = measurePosixTombstoneSlot(path.join(root, name));
+      if (slot.record.purpose !== 'retire' || !slot.payloadIdentity) {
+        throw new Error('POSIX session completed-retirement sweep has incomplete evidence');
+      }
+    }
+  }
   for (const token of POSIX_SESSION_TOMBSTONE_SLOT_TOKENS) {
     const container = path.join(
       root, `.easyboost-staging-quarantine-slot.${token}.tombstone`,
@@ -3206,6 +3221,8 @@ function revalidateOwnedControlRoot(controlRoot, expected, label) {
 export function createPosixSessionControl({
   controlKey,
   controlRoot = path.join(os.tmpdir(), 'easyboost-posix-session-controls'),
+  createCommandControlRoot = false,
+  retainRecoveryControlKey = false,
   inspectSession = inspectPosixSession,
   noReplacePlatform = process.platform,
   quiescentMaintenanceAuthority,
@@ -3229,19 +3246,49 @@ export function createPosixSessionControl({
   const paths = controlPaths(directory);
   const controlToken = randomBytes(32).toString('hex');
   const proofToken = randomBytes(32).toString('hex');
-  const specification = Object.freeze({
-    ...paths,
-    controlDirectory: directory,
-    controlProtocol: POSIX_SESSION_CONTROL_PROTOCOL,
-    controlToken,
-    proofProtocol: POSIX_SESSION_PROOF_PROTOCOL,
-    proofToken,
-  });
+  let specification;
+  let commandControlRoot;
   try {
+    if (createCommandControlRoot) {
+      const commandRoot = path.join(controlRoot, `.staging-command-controls.${path.basename(directory)}`);
+      const identity = establishOwnedControlRoot(commandRoot, 'POSIX session command control root');
+      // An existing empty scope is reusable after a completed operation. Never
+      // mint a new durable binding to retained, previously unbound contents.
+      if (fs.readdirSync(commandRoot).length !== 0) {
+        throw new Error('POSIX session command control root retains unresolved evidence');
+      }
+      commandControlRoot = Object.freeze({
+        path: commandRoot, dev: String(identity.dev), ino: String(identity.ino),
+      });
+    }
+    specification = Object.freeze({
+      ...paths,
+      ...(commandControlRoot === undefined ? {} : { commandControlRoot }),
+      ...(retainRecoveryControlKey ? { recoveryControlKey: controlKey } : {}),
+      controlDirectory: directory,
+      controlProtocol: POSIX_SESSION_CONTROL_PROTOCOL,
+      controlToken,
+      proofProtocol: POSIX_SESSION_PROOF_PROTOCOL,
+      proofToken,
+    });
     revalidateOwnedControlRoot(controlRoot, rootIdentity, 'POSIX session control root');
     syncControlRoot(controlRoot);
     revalidateOwnedControlRoot(controlRoot, rootIdentity, 'POSIX session control root');
+    if (commandControlRoot) {
+      revalidateOwnedControlRoot(commandControlRoot.path, commandControlRoot,
+        'POSIX session command control root');
+      if (fs.readdirSync(commandControlRoot.path).length !== 0) {
+        throw new Error('POSIX session command control root changed before binding');
+      }
+    }
     writeControlRecord(paths.controlFile, canonicalJson(specification));
+    if (commandControlRoot) {
+      revalidateOwnedControlRoot(commandControlRoot.path, commandControlRoot,
+        'POSIX session command control root');
+      if (fs.readdirSync(commandControlRoot.path).length !== 0) {
+        throw new Error('POSIX session command control root changed during binding');
+      }
+    }
     const startupClaim = readStartupClaim(specification);
     if (startupClaim.state !== 'missing') {
       throw startupClaim.error
@@ -3321,6 +3368,9 @@ export function createPosixSessionControl({
       }
       if (proof.state === 'absent') exactSettlementProven = true;
       if (!removalComplete) {
+        if (commandControlRoot) {
+          assertPosixSessionCommandControlsRetired(directory, { expectedBinding: commandControlRoot });
+        }
         assertNoPosixPublicationResidue(controlRoot, directory);
         const rootIdentity = safeOwnedRecoveryDirectory(controlRoot, 'POSIX session control root');
         const directoryIdentity = safeOwnedRecoveryDirectory(
@@ -3461,6 +3511,8 @@ function exactRecoveredPosixControl(value, directory) {
     'killArmedPath', 'killRequestPath', 'proofPath', 'proofProtocol', 'proofToken', 'readyPath',
     'startupClaimPath', 'statusPath', 'termAckPath', 'termRequestPath',
   ];
+  if (value?.commandControlRoot !== undefined) expectedKeys.push('commandControlRoot');
+  if (value?.recoveryControlKey !== undefined) expectedKeys.push('recoveryControlKey');
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(expectedKeys.sort())
       || value.controlDirectory !== directory
@@ -3472,7 +3524,171 @@ function exactRecoveredPosixControl(value, directory) {
   for (const [name, expected] of Object.entries(paths)) {
     if (value[name] !== expected) throw new Error('POSIX session recovery control paths are invalid');
   }
+  if (value.recoveryControlKey !== undefined
+      && controlDirectoryName(value.recoveryControlKey) !== path.basename(directory)) {
+    throw new Error('POSIX session recovery control key does not match its directory');
+  }
+  if (value.commandControlRoot !== undefined) {
+    const binding = value.commandControlRoot;
+    if (!binding || JSON.stringify(Object.keys(binding).sort()) !== JSON.stringify(['dev', 'ino', 'path'])
+        || binding.path !== path.join(path.dirname(directory),
+          `.staging-command-controls.${path.basename(directory)}`)
+        || !UNSIGNED_DECIMAL.test(binding.dev ?? '') || !UNSIGNED_DECIMAL.test(binding.ino ?? '')) {
+      throw new Error('POSIX session command control root binding is invalid');
+    }
+  }
   return Object.freeze({ ...value });
+}
+
+export function readPosixSessionCommandControlRoot(controlDirectory, {
+  expectedBinding,
+  recoveryProof,
+} = {}) {
+  const legacyBinding = () => {
+    const candidate = path.join(path.dirname(controlDirectory),
+      `.staging-command-controls.${path.basename(controlDirectory)}`);
+    if (!posixPathIsAbsent(candidate)) {
+      safeOwnedRecoveryDirectory(candidate, 'POSIX session unbound command control root');
+      if (fs.readdirSync(candidate).length !== 0) {
+        throw new Error('POSIX session command control evidence has lost its binding');
+      }
+    }
+    return undefined;
+  };
+  const assertRecoveryBinding = () => {
+    if (recoveryProof === undefined) return;
+    const authority = RECOVERY_PROOFS.get(recoveryProof);
+    if (!authority || authority.consumed || authority.controlDirectory !== controlDirectory) {
+      throw new Error('POSIX session command control recovery proof is invalid');
+    }
+    const names = authority.retirementClaim === undefined ? []
+      : exactPosixRecoveryBatonNames(controlDirectory, { claim: authority.retirementClaim });
+    if (recoveryDirectoryFingerprint(controlDirectory, { ignoreNames: names }) !== authority.fingerprint) {
+      throw new Error('POSIX session command control recovery binding changed');
+    }
+  };
+  assertRecoveryBinding();
+  const file = path.join(controlDirectory, 'control.json');
+  const observed = readExactJson(file, (record) => {
+    exactRecoveredPosixControl(record, controlDirectory);
+    return true;
+  });
+  if (observed.state === 'missing' && expectedBinding === undefined) return legacyBinding();
+  if (observed.state !== 'present') {
+    throw observed.error ?? new Error('POSIX session command control binding is missing');
+  }
+  const binding = observed.record.commandControlRoot;
+  if (expectedBinding !== undefined && canonicalJson(binding) !== canonicalJson(expectedBinding)) {
+    throw new Error('POSIX session command control binding changed');
+  }
+  assertRecoveryBinding();
+  if (binding === undefined) return legacyBinding();
+  const identity = safeOwnedRecoveryDirectory(binding.path, 'POSIX session command control root');
+  if (!sameFileIdentity(binding, identity)) {
+    throw new Error('POSIX session command control root identity changed');
+  }
+  return Object.freeze({ ...binding });
+}
+
+function assertPosixSessionCommandControlsRetired(controlDirectory, options) {
+  const binding = readPosixSessionCommandControlRoot(controlDirectory, options);
+  if (binding && fs.readdirSync(binding.path).length !== 0) {
+    throw recoveryRequired(controlDirectory,
+      new Error('POSIX session command controls require explicit recovery'));
+  }
+}
+
+export function recoverPosixSessionCommandControls({
+  controlRoot,
+  quiescentMaintenanceAuthority,
+  reclaimRetainedEvidence,
+} = {}) {
+  assertLivePosixQuiescentMaintenance(
+    controlRoot, quiescentMaintenanceAuthority, reclaimRetainedEvidence,
+    'POSIX session command recovery lease',
+  );
+  const options = { controlRoot, quiescentMaintenanceAuthority, reclaimRetainedEvidence };
+  const controls = [];
+  const reserved = new Map();
+  for (const name of fs.readdirSync(controlRoot)) {
+    if (posixTombstoneSlotName(name)) {
+      const tombstone = path.join(controlRoot, name);
+      const slot = measurePosixTombstoneSlot(tombstone);
+      if (slot.record.purpose !== 'retire' || !TOKEN.test(slot.record.sourceName ?? '')) {
+        throw new Error('POSIX session command recovery has unresolved publication evidence');
+      }
+      if (!slot.payloadIdentity) {
+        if (reserved.has(slot.record.sourceName)) {
+          throw new Error('POSIX session command retirement reservation is ambiguous');
+        }
+        reserved.set(slot.record.sourceName, { slot, tombstone });
+      }
+      continue;
+    }
+    if (!TOKEN.test(name)) throw new Error('POSIX session command recovery has foreign evidence');
+    const directory = path.join(controlRoot, name);
+    safeOwnedRecoveryDirectory(directory, 'POSIX session command recovery directory');
+    const record = readExactJson(path.join(directory, 'control.json'), (value) => {
+      exactRecoveredPosixControl(value, directory);
+      return typeof value.recoveryControlKey === 'string';
+    });
+    if (record.state !== 'present') {
+      throw record.error ?? new Error('POSIX session command recovery key is missing');
+    }
+    const chain = collectPosixRecoveryBatonChain(directory, { expectedScope: null });
+    const allowed = new Set([
+      ...Object.values(controlPaths(directory)).map((file) => path.basename(file)),
+      ...(chain?.names ?? []),
+    ]);
+    if (fs.readdirSync(directory).some((entry) => !allowed.has(entry))) {
+      throw new Error('POSIX session command recovery contains an unknown record');
+    }
+    const fingerprint = recoveryDirectoryFingerprint(directory, { ignoreNames: chain?.names ?? [] });
+    if (chain && fingerprint !== chain.recoveryState.fingerprint) {
+      throw new Error('POSIX session command recovery claimed evidence changed');
+    }
+    controls.push({ chain, controlKey: record.record.recoveryControlKey, directory });
+  }
+  // Preflight EVERY source before replaying anything. A durable reservation
+  // already records the original retirement's absence proof and exact source;
+  // adopting a new baton first would change its payload and allocate a new slot.
+  for (const [name, { slot }] of reserved) {
+    const source = controls.find(({ directory }) => path.basename(directory) === name);
+    if (!source?.chain) throw new Error('POSIX session command retirement has no exact source claim');
+    const identity = safeOwnedRecoveryDirectory(source.directory, 'POSIX session reserved command source');
+    const measured = measurePosixTombstonePayload(source.directory);
+    if (!sameFileIdentity(identity, { dev: slot.record.sourceDev, ino: slot.record.sourceIno })
+        || measured.bytes !== slot.reserved.bytes || measured.entries !== slot.reserved.entries) {
+      throw new Error('POSIX session command retirement source changed after reservation');
+    }
+  }
+  for (const [name, { slot, tombstone }] of reserved) {
+    cleanupPosixSessionRetirementTombstone({
+      controlDirectory: path.join(controlRoot, name),
+      reservationOwner: slot.record.owner,
+      sourceDev: slot.record.sourceDev,
+      sourceIno: slot.record.sourceIno,
+      tombstone,
+    }, { ...options, requireReclaimedRetirement: true });
+  }
+  for (const { controlKey, directory } of controls) {
+    if (reserved.has(path.basename(directory))) continue;
+    // Controllers have left the proved outer session. Each detached leaf
+    // wrapper still needs its OWN absence proof before its namespace retires.
+    const chain = collectPosixRecoveryBatonChain(directory, { expectedScope: null });
+    const recovered = chain === null
+      ? recoverPosixSessionControl({ ...options, controlKey, permitIncompleteRetirement: true, retire: false })
+      : resumePosixSessionRecoveryHandoff(
+        currentPosixSessionRecoveryHandoff(controlKey, controlRoot, directory, { expectedScope: null }),
+        options,
+      );
+    if (recovered?.state !== 'absent' && recovered?.absence !== 'absent') {
+      throw new Error('POSIX session command recovery cannot prove its leaf absent');
+    }
+    completePosixSessionRecovery(recovered.recoveryProof, {
+      ...options, controlKey, requireReclaimedRetirement: true,
+    });
+  }
 }
 
 function exactRecoveryProof(record, event, token) {
@@ -4097,6 +4313,7 @@ export function completePosixSessionRecovery(proof, {
     throw new Error('POSIX session recovery handoff is invalid');
   }
   try {
+    assertPosixSessionCommandControlsRetired(authority.controlDirectory, { recoveryProof: proof });
     assertNoPosixPublicationResidue(authority.controlRoot, authority.controlDirectory);
     const recovery = {
       claim: authority.retirementClaim,
@@ -4207,6 +4424,7 @@ function retirePosixRecoveryNamespace({
   root,
   syncControlRoot,
 } = {}) {
+  assertPosixSessionCommandControlsRetired(directory, { recoveryProof });
   assertNoPosixPublicationResidue(root, directory);
   const batonNames = exactPosixRecoveryBatonNames(directory, recovery);
   revalidatePosixRetirementClaim({

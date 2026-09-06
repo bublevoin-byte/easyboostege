@@ -2670,3 +2670,212 @@ not an archive or installed generation. Exact scoped secret scan passed1601track
 Pending scoped12-path commit/history scan/non-force push, then native and full canonical CI.
 No archive, upload, helper install, SSH, live recovery or deploy. Do not restart the waived
 local diagnostic suite merely to advance34; do run full gates for actual behavioral repair35.
+
+### Diagnostic34 published — actual native/canonical runs active
+
+Commit9bfaf7d7d7221753d6e0fcd18d32967295d99040 published non-force only to the authorized
+prototype/aisy-today-visual-v1 branch; exact remote SHA verified after push.12scoped paths,
+source/test hashes unchanged. Candidate secret scan1605unique/848DockerCOPY passed, history
+404commits passed before push (session63770 closed0). Old gate67789 is closed1/operator-stop,
+not a completed unit gate. No active local test or package/install/deploy process remains.
+
+Actual browser-confirmed checks on9bfaf7d are running in parallel:
+- CI139: https://github.com/bublevoin-byte/easyboostege/actions/runs/34036950859/job/101496645847
+- native15 full: https://github.com/bublevoin-byte/easyboostege/actions/runs/34036950895/job/101496645993
+- native15 reduced rollback job101496646029; reduced recovery job101496645876.
+
+Root reused existing CI tab3 and native tab8 (repair34CiTab/repair34NativeTab); no new tab
+was opened and no signed raw URL persisted. Next: capture native original cause, unblock35
+with a fresh worker and continue actual repair while canonical CI finishes. Answer status
+questions without ending work. No new authority is needed for that existing repair scope.
+
+### Native15 confirms namespace exhaustion; lifecycle repair35 unblocked
+
+Actual9bfaf7d native15 fulljob101496645993 completed1test/0pass/1fail, scenario577254.100249ms.
+Component5/5 and observer12/12 pass. Deploy0/222338ms and rollback0/185381ms precede recovery
+125/no signal at167494ms (up-complete/count1/treepresent,stderr2480bytes). Complete raw-log
+original cause records all identify posix-session-supervisor.js:2266:11 (Error/code null).
+Exact source verification maps this to tombstone reservation namespace exhaustion, the same
+failure as the real1025-command reproduction. No raw authority or signed URL retained here.
+
+Ticket35/spec updated before implementation: minimize correct-seam RED, repair safe retirement/
+maintenance only, preserve capacity/authority/concurrency and all existing assertions. Fresh
+worker next; root collects CI139 final outcome in parallel. New code is not yet repaired or
+accepted. Existing owner permission covers internal work; no live/server/deploy action.
+
+Native15 reduced jobs also terminal: rollback101496646029 PASS/barrier101742ms/helper0at162920ms;
+recovery101496645876 FAIL unchanged120sbound at120022ms, but fresh-root latebarrier196390ms and
+expected helper1at235677ms with verified-current proof. Those are comparisons, not full native
+acceptance. Worker controller_lifecycle35 running; readonly repair34_retirement_contract helps
+validate safe maintenance scope. Root owns docs/reviews/gates; no other source editor.
+
+### Repair35 safe-scope decision before behavioral code
+
+Existing fd8 install lock is not inherited by the outer wrapper; transaction SIGKILL releases
+it before old leaf retirement finishes. Thus rejected both global and install-scoped entry
+sweeps. Approved bounded operation-scoped leaf routing, no reclamation capability forwarding,
+and completed-only cleanup after proven whole-operation settlement under genuine maintenance.
+Explicit recovery must retain durable outer/leaf association and new handoffs until cleanup
+succeeds; maintenance binding itself replays deletions and therefore also waits for absence.
+Legacy roots/authority and incomplete recovery stay supported. Spec records these constraints.
+Worker owns command/transaction/POSIX helper sources plus additive lifecycle regression;
+read-only reviewer checks recovery ordering. No behavioral edits or passing regression claimed
+at this entry. CI139 still running, reduced/native15 outcomes recorded above; live untouched.
+
+### CI139 terminal; diagnostic34 done, real repair35 still running
+
+CI139/run34036950859/job101496645847 on9bfaf7d failed35m25s. Node22.23.2 verified; PG51/51,
+0fail/skip,15606.276536ms, migrations001–058 and disposable cleanup. Lint/check passed568JS,
+165handlers/106names. Production audit passed high gate with3moderate vulnerabilities unchanged.
+Unit3290total/3222pass/1fail/67skip/0cancel,2058567.408774ms. Sole fail2788 unchanged native
+flock scenario463531.530168ms: deploy0/177252ms,rollback0/148917ms,recovery125/no signal134947ms,
+up-complete/count1/treepresent,stderr2480bytes. All3first-originalcauses2266:11 namespaceexhaustion.
+Build/artifact/browser/performance/history remainder and later mobile/Firefox/WebKit/quality
+were not reached. Actual raw log opened through normalGitHubUI in newtab13; never persist its
+signedURL/authority. repair34CiRawFinal is the bound CUA handle; no need to reload expired links.
+
+Diagnostic34 marked done (commit9bfaf7d, observable cause captured, not repaired deployment).
+Fresh worker controller_lifecycle35 got realfastRED4997.7ms with unchanged helpermodules,
+realfd8Pythonflock→execNode and canonicalcompletedfilesystem replay. CachedLinux22.23.1,
+offlineuid1000ephemeralcontainer overlay,readonlyrepo/runtime. Earlier tmpfs directory-size
+refusal was a differentfixturefailure, nottargetRED. Exactcommand/evidence in ticket35.
+Worker now implements; root retains allgates and nofinalstop at this diagnostic milestone.
+No active remotejobs needpolling; no archive/live action. Sources not frozen/reviewed35 yet.
+
+### Repair35 capacity proof and genuine crash-recovery gap
+
+Worker's prior snapshot passed1026 real supervised commands across342+684 in311482.537ms,
+without filesystem replay. Source snapshot POSIX0cd81f18bf6006ea46b3bf1cb09b9d1e441be21a3fe407d8318f5de34053ab67,
+command84f85a4f776f1a0396e8ad5fde886cd030a99329a5f0cc9dc722250d52297f85,
+transactiona051bc535426f44219a11a233681dc17ed7c0e5755ace4e517dc46f984dcc9f5.
+This is prior-candidate diagnostic evidence, not final acceptance. The worker's long container
+auto-removed after completion. Exact-binding-hardened3 Linux regressions passed55.5s and
+two affected Windows files/ESLint passed; final source still changes, so rerun frozen gates.
+
+Independent crash test on POSIX990bd482b9f65a690d2a47afdcbbc5380b2c5af0daee8afbbf4405929b0e9594,
+command84f85a4f776f1a0396e8ad5fde886cd030a99329a5f0cc9dc722250d52297f85,
+transaction944bca15e130ebf1fcea405e65f323dc4ce65277a083bd9e77bd4370134bd69c
+took1516ms: actual fd8 ownerA SIGKILL, captured original processes held stopped; B acquired
+new genuine fd8, used distinct root and returned0. A root inode/bytes/startup claim unchanged
+while original controller/target alive. After resume all6 captured process identities absent,
+public leaf inspection absent, but explicit recoverA failed125 because completed-retirement
+sweep found an unretired leaf. Both outer handoffs and leaf evidence remained. This is a real
+recoverability gap; worker35 integrates existing public leaf recovery after outer absence.
+Private diagnostic ci140-crash-isolation.mjs; retained stopped container easyboost-ci140-crash-isolation-02,
+fixture /tmp/easyboost-ci140-crash-CxvX80. Preliminary container-01/fixture-w7MeFR lacked actual
+overlap and is not counted as a valid isolation test. No diagnostic fixture deleted.
+
+Worker also captured genuine binding-loss RED827ms: live failure125 retained evidence, but
+explicit recovery incorrectly returned0 after commandControlRoot was removed from control.json.
+No-downgrade guard made the same test GREEN737ms, preserving both outer records and leaf bytes.
+Final test hash is not yet frozen. Root updates spec/status without touching worker-owned source
+or ticket evidence. Continue implementation/reviews/full gates; no new approval needed, no live action.
+
+### Repair35 genuine interrupted-leaf recovery now locally passes
+
+Root adapted the independent diagnostic to use default public runSupervisedCommand control
+creation and environment routing, not a supplied test controller; it now requires recoverA0.
+Offline diagnostic03 passed1575ms: A fd8 owner SIGKILL; B0 with distinct root, A root/claim
+unchanged while original controller/target alive; six captured processes absent, public leaf
+absence proof, then explicit recoverA0/recoveredtrue and empty owned leaf root. Source hashes:
+POSIXd029a8028c438e743f361de48c8b0f83dcedd70064dd1c6f6b388277401c9718,
+command52e2501d0cbb679415867c2084bfc95880ba8687b616a803e9658d783e1cdb8e,
+transactione49cfb83b8bb7495f094b07160ebb8552b6dc482517162734a6ba82fcd141e71.
+Container easyboost-ci140-crash-isolation-03 is stopped/retained with fixture
+/tmp/easyboost-ci140-crash-MxjP7Z. This remains Linux22.23.1 local evidence, not native acceptance.
+
+Worker also captured a267ms real RED for preexisting unbound nonempty scoped-root adoption;
+refusal must happen before any trusted outer binding is published. Fix and affected legacy
+recovery ordering checks remain before source freeze. No full35 gate/commit/push yet.
+
+### Repair35 first frozen review — not accepted
+
+Frozen raw SHA256: POSIX94d883e576b67dffe0ba01f10ad5387c99006e698a14cbaaed805abb4f231a06,
+command52e2501d0cbb679415867c2084bfc95880ba8687b616a803e9658d783e1cdb8e,
+transactione76a27fb1b0405c3e5640fd54fae4c75cabf6b4541a665f0e26ca1aaa92191ed,
+testd7b4f020867bef46c51754100d8fae729045185c99031a2d2df2400f323a494b,
+diagnosticf7c726bba7570b1b889e826e89c6016f24b52147e3be1bddaf599ec5a809d499.
+Linux7/7 passed30752ms (capacity25886ms, real CLI crash1655ms), Windows4files219tests
+passed (dot reporter), scoped ESLint/syntax575/inline165handlers106names/diffcheck passed.
+Root candidate secret scan1608unique/12explicit/848DockerCOPY passed. No full35 gate started.
+
+Separate readonly reviews: Standards0hard/0actionableheuristic; Spec1P1. Valid reservation-only
+leaf retirement must replay its existing slot before moving its source into another slot, or
+the original slot becomes stranded. Also real branch-refusal RED644ms confirms already-retired
+deadline is incorrectly reported nonnull. Root authorized those two existing-contract fixes
+together, followed by focused tests/re-review/finalfreeze. Reviewer hashes were stable during
+their reads; worker added branch-refusal test after initialfreeze, so that newtest is NOT covered
+by the earlier review hash. Production frozen bytes stayed unchanged until reviews completed.
+
+Earliest unbound/keyless leaf prefix remains a documented fail-closed limitation requiring
+explicit inspection; no hash preimage, new authority/publication protocol or guessed deletion
+is authorized. It is not represented as fully automatic recovery. Pending final accepted
+candidate, long1026 proof and mandatory full behavioral gates. Server/archives untouched.
+
+### Repair35 final worker freeze; root long proof active
+
+Combined corrections now pass real focused tests. Reservation-only RED569.905319ms reached
+explicit recovery125 rather than0 using real /usr/bin/false no-replace failure; GREEN611.058795ms.
+Unknown-entry refusal verifies the entire source/slot byte+inode snapshot remains unchanged.
+Already-retired deadline error reports null and preserves session handoff; paired test GREEN582ms.
+Final8Linux tests pass53086.43316ms with0skip; four affected Windows files pass exit0.
+Scoped ESLint/nodecheck/diffcheck pass. All worker sessions closed before root long run.
+
+Finalrawhashes: POSIXe26df040275c368e82a255d011270a56a8a41d88b3fd805b1ef6726cee961a45,
+command52e2501d0cbb679415867c2084bfc95880ba8687b616a803e9658d783e1cdb8e,
+transaction7507acdc051d0ca8a1665852b1c6e278d6dcf01efdc820e4ac766e3492764711,
+test51c696f96767eb6fbb9b67bf8031d096c70a8f10c432ddedec62645e1d9d30e6.
+Independent diagnostic unchangedf7c726bba7570b1b889e826e89c6016f24b52147e3be1bddaf599ec5a809d499.
+Root rechecked hashes unchanged after start. Logical helper b716ba327977043a6f0d3382b31e3812a5cf936495c641541aa96dbfd6e36774
+is source metadata only, no archive. Standards re-review0hard/0heuristic; Spec re-review pending.
+
+Root long-session63732 now runs1026 real commands (342+684), offline cachedLinux22.23.1,
+container easyboost-ci140-controller-long-final with --rm/uid1000/readonlyrepo+runtime and540s
+outer lifetime. No full Windows35 gate has started yet; wait for stable final review/long result
+then run pinned lint/check/test once on this final candidate. No commit/push/server action.
+
+Final Spec re-review nowPASS0, previousP1 resolved; Standards0hard/0heuristic. Both verified
+the same final e26/52/7507/51c/f7c726 hashes before/after read. Ticket35 focused/review checklist
+updated (not done; no commit/fullgate/native acceptance). Long63732 still running with no final
+output as of15:08UTC. Automatic deploy workflow only triggers main/production-hardening or
+explicit dispatch, not the authorized prototype branch; no dispatch/merge is in scope.
+
+### Final1026 diagnostic PASS; mandatory Windows35 gate running
+
+Long63732 closed0:1026 actual commands across342+684,1selectedtest/1pass/0fail/0skip,
+282491.355549ms test/282655.620944ms runner. Final e26/52/7507/51c hashes rechecked unchanged.
+The --rm offline container completed and removed itself; no retained diagnostic03 evidence
+or unrelated files were removed. This Linux22.23.1 result remains local proof, not native CI.
+
+Root started mandatory pinned full Windows gate20260906-lifecycle35-final outside the known
+taskkill restriction. Session53450, owned runnerPID20152 (verify identity anew before any
+future stop; never reuse this PID blindly). Node22.23.2,zlib1.3.1-e00f703; GitBash resolves
+the same Node; normalized PATH; concurrency2. Runner froze the final helpers/test/diagnostic,
+unchanged native/restore tests and CI workflows plus its own script. All hashes match.
+Full lint0/12930ms and check0/27516ms, unchangedtrue; unit currently running. Exclusive logs:
+artifacts/windows-{lint,check,unit}-20260906-lifecycle35-final.log under this feature directory.
+Do not label the unfinished suite successful or publish this behavioral repair early.
+Next after fullPASS: final candidate scan/diffcheck, one12-path commit/historyscan/nonforcepush
+to already-authorized prototype branch; then actual native and full canonical CI. No server action.
+
+Read-only duration check of the previous completed Windows33 authorized log:3317total,
+3189pass/128skip/0fail,3518227.7257ms (~58.6min). Slowest top-level case2621 took379.2s;
+other deploy/rollback refusal cases took2–4min each. Thus extended silence in current unit
+stage is expected, not evidence of a hang. Current35 log reached installation cases2615;
+no not-ok records observed then. Do not stop/restart the owned full gate merely for slowness.
+
+### Repair35 full Windows gate PASS — publication next
+
+Gate20260906-lifecycle35-final completed normally; session53450 closed0. Full lint0/12930ms,
+check0/27516ms (575JS;165handlers/106names), unit0/4102042ms wall. TAP:3326tests/3189pass/
+137environment-platformskip/0fail/0cancelled/0todo,4101647.783ms. The full behavioral gate
+was not waived. Frozen inputs unchangedtrue after every stage; final source hashes remain
+e26/52/7507/51c/f7c726 as recorded above. Linux native22.23.2 is still a separate next gate.
+
+Readonly independent prepublication check confirms exact12-path manifest,9tracked changes+
+3newfiles,emptyindex; no tracked changes outside manifest. Existing checkpoint prefix is
+unchanged (append-only); unrelated untracked evidence is excluded. Candidate secret scan
+PASS1608unique/1605tracked+12explicit/848DockerCOPY; diffcheckPASS. Remote preflight found
+authorized branch still at9bfaf7d7d7221753d6e0fcd18d32967295d99040; no other branch push,
+merge or deployment is authorized. Next: exact scoped commit, historyscan, normal prototype
+push, then collect actual native/full canonical outcomes. No server or archive action.
