@@ -1417,3 +1417,94 @@ deployment clearance.
 Production source and limits, workflow changes, weakening/skipping tests, dependency changes,
 new release archives, SSH, installation and deployment. If the stderr head still lacks the
 underlying reason, report that boundary honestly rather than assuming a supervisor cause.
+
+## Owner-approved controller disposal repair — 2026-09-06
+
+### Problem Statement
+
+Owner explicitly approved repairing this service mechanism locally and in CI, without live
+server actions. Native14 and CI138 reproduce recovery exit125 before300s; the initial stderr
+reports controller disposal failure after session absence was established. Production CLI
+omits the nested error, so the low-level cause is not known. Diagnostic33 is complete but
+does not repair deployment. The owner subsequently requested a clear scope and time estimate;
+no extra feature or waiver of deployment acceptance was requested.
+
+### Solution and User Stories
+
+1. As the owner, I want one evidence-backed repair that permits safe installation/recovery.
+2. As the maintainer, I want a short real-command reproduction before another full CI cycle.
+3. As the maintainer, I want the first disposal failure, not a secondary cleanup failure.
+4. As the owner, I want completed sessions retired without losing necessary recovery evidence.
+5. As the owner, I want conflicting/foreign/unproven resources to remain protected.
+6. As the owner, I want timers and existing tests kept intact, not weakened for green status.
+7. As the owner, I want real native and canonical acceptance, not Windows skips as proof.
+8. As the owner, I want the existing UI, database and live server left unchanged during repair.
+
+### Implementation Decisions
+
+Start from the existing supervised-command public API and its real owned POSIX controller,
+spawning a finite actual command in a private disposable control root. Read the retained
+nested error through the API before modifying the CLI. If the simple case passes, restore
+only relevant repeated-command/inherited-authority context until the failure is reproduced.
+The prior full scenario is an actual red loop, but too slow for cause isolation; do not
+substitute the known Docker Desktop flock PID0 refusal for the native failure.
+
+Modify the smallest production-helper boundary supported by a red regression. A bounded,
+nonsecret causal diagnostic is within this repair permission if the actual first cause cannot
+be captured otherwise. No arbitrary command arguments, environment, controller tokens or
+recovery-authority values in new logs. No broad error-framework/architecture rewrite.
+Publish reviewed source only to the already authorized prototype branch for CI; no new
+live archive, installation, SSH, recovery command or deployment.
+
+### Evidence-led decomposition of the repair
+
+The bounded real-command experiment now reproduces disposal failure on command1025, with
+session absence proved and first cause `POSIX session tombstone reservation namespace is
+exhausted`. The preceding1000 commands and a20-pair actual fd9/sanitized-chain comparison
+pass. This proves a capacity mechanism, not that it caused native14/CI138, whose CLI omitted
+the nested error. No quota increase, guessed lifecycle fix or automatic evidence deletion follows.
+
+Ticket34 therefore delivers safe causal visibility plus actual native confirmation. Its CLI
+catch adds a bounded first-cause chain using allowed error names/codes and line/column within
+known supervisor source basenames only. No raw nested messages/stacks, arbitrary arguments,
+environment or authority values. Prefer the original aggregate branch over secondary retries;
+bound traversal and output, preserving the original top-level message, status and lifecycle.
+Use a real finite CLI child and filesystem refusal for RED/GREEN of diagnostic omission,
+explicitly not a reproduction of the still-unobserved native inner cause.
+
+Ticket35 then uses a new implementation worker to repair the cause actually confirmed in CI,
+with a correct-seam regression and unchanged native acceptance. The owner's existing repair
+permission covers this decomposition; no new approval is needed merely for the internal step.
+One ticket/worker/commit remains the implementation boundary. Neither diagnostic success nor
+Windows platform skips constitute repaired deployment or a new release candidate.
+
+### Testing Decisions
+
+Use the real supervised-command/controller API plus the unchanged full native flock scenario
+as the agreed seams. A finite no-op command and disposable real filesystem are preferred to
+internal-control mocks. Keep a narrow failing regression before the minimal fix, prove the
+original failure class (or state honestly when a candidate does not reproduce it), and retain
+all ownership, no-replace, process-settlement, status and recovery proofs. Targeted tests first;
+independent Spec/Standards review then mandatory pinned full lint/check/test on frozen source
+before commit. Full Windows process tests require approved outside-restriction execution;
+do not repeat ticket33's restricted-taskkill mistake. Actual native/canonical outcomes needed.
+
+### Out of Scope
+
+Product/UI features, VK settings, dependency installation/update, arbitrary deadline changes,
+test deletion/skips/retries to manufacture success, live/server operations and public-readiness
+claims. Methodical AI validation and operational release acceptance remain separate.
+
+### Owner-approved diagnostic publication acceleration — 2026-09-06
+
+While asking that work continue through status questions, the owner explicitly approved a
+narrow process exception: diagnostic-only changes can be committed/published to the already
+authorized separate branch after focused tests and independent review, before the full local
+suite finishes. Pinned lint/check still apply. Full CI is mandatory and its outcome must be
+recorded honestly; this is not a waiver of release acceptance. Behavioral fixes, timers,
+protection/recovery changes and deployment keep all complete checks. AGENTS.md records this
+exception durably. It covers CLI-observation ticket34, not lifecycle-repair ticket35.
+
+Under this permission, root stopped the identified owned local34 unit process tree and
+verified known descendants absent, preserving logs and fixtures. The partial run is neither
+a pass nor an application failure. No production code/protection was changed to accelerate it.

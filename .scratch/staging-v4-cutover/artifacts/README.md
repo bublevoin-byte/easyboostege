@@ -43,6 +43,26 @@ Update17:36Omsk: authorized full gate completed0,3317tests/3189pass/128skip/0fai
 Ticket33 is ready for scoped diagnostic publication after secret scans, not for deployment.
 No new release/helper archive was created; preserve every historical artifact below.
 
+Publication17:42Omsk: published source8a3edded97931c4047031330261fe31d7eebec8d, exact remote
+SHA verified; seven scoped files only. Candidate1601unique/848COPY and history403 passed.
+Native14/run34030912128 and CI138/run34030912103 are running from this source. There is
+still no new helper/application archive or deployment clearance; logical58b2de5f unchanged.
+
+Native14 result17:54Omsk: full job101480112830 FAIL/10m12s, recovery early125at167732ms.
+The new stderrHead/2147byte count exposes command-controller disposal errors before the
+first workspace-recovery guard fails. Nested disposal causes are not emitted by the CLI;
+no exact low-level cause or production repair is claimed. CI138 is still running.
+No artifact generation, installation or live mutation follows from this diagnostic result.
+
+Final diagnostic33 status18:24Omsk: CI138/run34030912103/job101480112677 terminalFAIL,
+3289tests/3221pass/1fail/67skip/0cancel,2375324.146119ms; PG51/51,16250.886965ms.
+Sole failure is full flock recovery early125at171504ms; parsed raw stderrHead/2147byte
+count repeats native14's controller-disposal failure class, not its missing nested cause.
+New finite-child diagnostic5/5 passed; ticket33 is done for observation only. The canonical
+gate did not reach build/artifact/browser stages. No new archive or deployment clearance.
+Current published source remains8a3edde; logical helper58b2de5f unchanged and unpackaged.
+Next production-helper repair scope requires owner approval. No live/server action taken.
+
 Current candidate note, 2026-09-06 06:38 Omsk: published HEAD is0f953438da136e6b03796338c50880d6252c6100,
 logical helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
 No archive/package/upload/installation exists for this candidate. Full pinned Windows gate
@@ -235,3 +255,15 @@ application archive has been built, frozen, uploaded or installed. The final new
 archive source and CI results must be derived after the repair's gates, not copied from this
 historical inventory. Keep all old archives and exact recovery authority, especially the VPS
 b407 input. Owner handoff0898f55 remains non-executable historical documentation.
+
+## Diagnostic34 working candidate — not an installable release
+
+The bounded CLI cause diagnostic changes working helper bytes. Current logical helper digest
+is `5e32cdbc1386e1b399ea07f6aca7ed5131467d3341c598713fede7872b30c6e0`, computed with pinned
+Node22.23.2 using `node scripts/staging-helper-bundle.js digest scripts`. This is not an
+archive checksum, installed-helper observation or deployment clearance. No replacement
+helper bundle/application archive has been produced or uploaded for this candidate.
+
+Independent source reviews passed; full local gate20260906-diagnostic34-authorized is still
+running at this note. Actual native cause confirmation remains pending publication. Preserve
+all historical archives and the old VPSb407 input/e085 recovery authority without substitution.

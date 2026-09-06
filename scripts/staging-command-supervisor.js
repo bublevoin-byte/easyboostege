@@ -600,6 +600,42 @@ export function runSupervisedCommand({
   });
 }
 
+function controllerDisposalDiagnostic(error) {
+  let cause;
+  // Follow only the original failure. A second disposal attempt may fail on its
+  // own retained claim and must not replace the first cause in the diagnostic.
+  for (let depth = 0, current = error; current && depth < 8; depth += 1) {
+    if (current.message === 'bounded staging POSIX session controller disposal failed') {
+      cause = current.cause;
+      break;
+    }
+    current = current.errors?.[0] ?? current.cause;
+  }
+  if (!cause) return undefined;
+  const names = new Set(['Error', 'AggregateError', 'TypeError', 'RangeError', 'SyntaxError']);
+  const codes = new Set([
+    'EACCES', 'EPERM', 'ENOENT', 'EEXIST', 'ENOTDIR', 'EISDIR', 'EINVAL', 'ENOSPC',
+    'EDQUOT', 'EROFS', 'EIO', 'EMFILE', 'ENFILE', 'ENOMEM', 'ENAMETOOLONG', 'ELOOP',
+    'EBUSY', 'EXDEV', 'ENOSYS', 'ENOTSUP', 'EBADF', 'ESTALE',
+    'POSIX_SESSION_RETIREMENT_CLAIM_REQUIRED', 'POSIX_SESSION_PUBLICATION_CLEANUP_REQUIRED',
+    'POSIX_SESSION_ENTRY_HANDOFF_RETAINED',
+  ]);
+  const diagnostic = [];
+  for (let depth = 0; cause && depth < 4; depth += 1) {
+    // Emit only known basenames and bounded source coordinates from a frame.
+    // Raw messages/stacks can contain paths, arguments or recovery tokens.
+    const frame = /\n\s+at [^\n]*[\\/](posix-session-supervisor\.js|staging-command-supervisor\.js):([1-9][0-9]{0,5}):([1-9][0-9]{0,5})\)?(?:\n|$)/u
+      .exec(typeof cause.stack === 'string' ? cause.stack.slice(0, 16_384) : '');
+    diagnostic.push({
+      name: names.has(cause.name) ? cause.name : 'Error',
+      code: codes.has(cause.code) ? cause.code : null,
+      source: frame ? `${frame[1]}:${frame[2]}:${frame[3]}` : null,
+    });
+    cause = cause.errors?.[0] ?? cause.cause;
+  }
+  return diagnostic;
+}
+
 async function runCli() {
   const milliseconds = process.argv[2] === '--milliseconds';
   const valueIndex = milliseconds ? 3 : 2;
@@ -661,6 +697,8 @@ async function runCli() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runCli().catch((error) => {
     console.error(error.message);
+    const diagnostic = controllerDisposalDiagnostic(error);
+    if (diagnostic) console.error('[staging-command-disposal-cause]', JSON.stringify(diagnostic));
     process.exitCode = error?.childSettlementUnproven === true ? 125 : 127;
   });
 }

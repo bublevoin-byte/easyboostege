@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/artifacts/README.md",
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci139-candidate-files.json",
+    ".scratch/staging-v4-cutover/debug/ci139-controller-disposal.mjs",
+    ".scratch/staging-v4-cutover/issues/33-early-exit-diagnostic.md",
+    ".scratch/staging-v4-cutover/issues/34-controller-disposal-repair.md",
+    ".scratch/staging-v4-cutover/issues/35-controller-lifecycle-repair.md",
+    ".scratch/staging-v4-cutover/spec.md",
+    "AGENTS.md",
+    "PROGRESS.md",
+    "scripts/staging-command-supervisor.js",
+    "test/staging-command-supervisor.test.js"
+  ]
+}

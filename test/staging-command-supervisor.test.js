@@ -61,6 +61,68 @@ test('supervisor propagates a bounded successful command result', () => {
   assert.equal(result.stdout, 'ready');
 });
 
+test('CLI exposes the first real disposal cause without disclosing command or authority values', {
+  skip: process.platform !== 'linux' ? 'requires Linux POSIX sessions and directory permissions'
+    : process.getuid() === 0 ? 'requires an unprivileged UID for the real permission-denial fixture' : false,
+}, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-disposal-cause-'));
+  const controlRoot = path.join(root, 'easyboost-posix-session-controls');
+  const privateArgument = 'private-disposal-argument-do-not-log';
+  const privateEnvironment = 'private-disposal-environment-do-not-log';
+  const privateAuthority = '7e'.repeat(32);
+  const retainedName = `.foreign.retire.${'a'.repeat(64)}.tombstone`;
+  let disposalSettled = false;
+  const targetSource = [
+    "const fs = require('node:fs');",
+    "const os = require('node:os');",
+    "const path = require('node:path');",
+    // A real unreadable retained entry denies retirement quota inspection,
+    // while the real wrapper can still publish every settlement proof.
+    `fs.mkdirSync(path.join(os.tmpdir(), 'easyboost-posix-session-controls', ${JSON.stringify(retainedName)}), { mode: 0o000 });`,
+  ].join('\n');
+  try {
+    const result = spawnSync(process.execPath, [
+      supervisor, '5', String(process.pid), '--', process.execPath, '-e', targetSource,
+      privateArgument, privateAuthority,
+    ], {
+      encoding: 'utf8', timeout: 10_000,
+      env: { ...process.env, TMPDIR: root, EASYBOOST_TEST_PRIVATE: privateEnvironment },
+    });
+    disposalSettled = result.status === 127 && result.signal === null
+      && result.stderr.startsWith('bounded staging POSIX session controller disposal failed;');
+    assert.equal(result.status, 127, result.stderr);
+    assert.equal(result.signal, null);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr,
+      /^bounded staging POSIX session controller disposal failed; owned-session controller disposal failed\n/u);
+    const line = result.stderr.split('\n')
+      .find((entry) => entry.startsWith('[staging-command-disposal-cause] '));
+    assert.ok(line, 'the first disposal error must remain visible through the CLI');
+    assert.ok(Buffer.byteLength(line, 'utf8') <= 1_024);
+    const causes = JSON.parse(line.slice('[staging-command-disposal-cause] '.length));
+    assert.equal(causes[0].name, 'Error');
+    assert.equal(causes[0].code, 'EACCES', 'report the original evidence read failure, not the retry claim conflict');
+    assert.match(causes[0].source, /^posix-session-supervisor\.js:[1-9][0-9]*:[1-9][0-9]*$/u);
+    for (const cause of causes) {
+      assert.deepEqual(Object.keys(cause).sort(), ['code', 'name', 'source']);
+    }
+    for (const privateValue of [privateArgument, privateEnvironment, privateAuthority, root, targetSource]) {
+      assert.equal(result.stderr.includes(privateValue), false);
+    }
+    assert.doesNotMatch(result.stderr, /[0-9a-f]{64}/u);
+    // A disclosure-only change must keep the failure's actual retained evidence.
+    const names = await fs.readdir(controlRoot);
+    assert.ok(names.some((name) => /^[0-9a-f]{64}$/u.test(name)));
+  } finally {
+    // Disposal errors are reachable only after exact absence proof. If this
+    // child times out or fails elsewhere, retain its evidence for recovery.
+    if (disposalSettled) {
+      await fs.chmod(path.join(controlRoot, retainedName), 0o700).catch(() => {});
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test('legacy milliseconds CLI remains compatible for its direct parent caller', () => {
   const result = spawnSync(process.execPath, [
     supervisor, '--milliseconds', '5000', String(process.pid), '100', '--',

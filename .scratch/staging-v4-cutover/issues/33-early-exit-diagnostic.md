@@ -1,6 +1,6 @@
 # 33 — Retain the initial reason for a failed lock-test child
 
-Status: in-progress
+Status: done — approved test-only diagnostic; deployment repair is NOT accepted.
 Blocked by: None — owner explicitly approved this separate diagnostic after native13.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-early-exit-diagnostic--2026-09-06
 
@@ -32,8 +32,8 @@ Existing stdout/stderr tails, original failure and every acceptance criterion st
 - [x] Existing timer/lock/order/signal/cleanup checks and production/workflow files unchanged.
 - [x] Focused red/green, syntax/lint and source-consumer compatibility are recorded.
 - [x] Fresh independent Standards and Spec reviews have no unresolved findings.
-- [ ] Mandatory pinned full lint/check/test passes before one scoped commit/publication.
-- [ ] Actual native/CI diagnostic results recorded without a deployment-ready claim.
+- [x] Mandatory pinned full lint/check/test passes before one scoped commit/publication.
+- [x] Actual native/CI diagnostic results recorded without a deployment-ready claim.
 
 ## Comments
 
@@ -127,3 +127,75 @@ Linux flock retains its genuine platform skip here; no Linux outcome is inferred
 Independent reviews remain0/0 on the same source. Logical helper58b2de5f unchanged.
 Next is one scoped commit/publication after secret scans, then actual native/CI evidence.
 Publication and the final DoD remain pending at this pre-commit note. No server action.
+
+### Publication — 2026-09-06 17:42 Omsk
+
+Commit8a3edded97931c4047031330261fe31d7eebec8d published non-force only to the approved
+prototype/aisy-today-visual-v1 branch of bublevoin-byte/easyboostege. Remote full SHA verified.
+Exactly seven paths committed; all unrelated untracked work excluded. Candidate secret scan
+1601tracked/92explicit/1601unique/848DockerCOPY passed. History403commits passed before push.
+Source750c320 remains unchanged on disk. No archive, helper install or live operation.
+
+CI138/run34030912103/job101480112677 and native14/run34030912128/fulljob101480112830
+are running from exact8a3edde. Historical reduced jobs rollback101480112774 and
+recovery101480112837 remain separate unchanged120s comparisons. Actual new final results
+are pending; diagnostic publication is not evidence that recovery125 has been repaired.
+
+### Native14 result — 2026-09-06 17:54 Omsk
+
+Full job101480112830 terminalFAIL/10m12s: 1test/0pass/1fail/0skip/0cancel,
+scenario579225.823439ms, TAP579302.942288ms. Deploy build77888ms/closed0at223295ms;
+rollback tree117197ms/closed0at186145ms. Recovery early125/no signal at167732ms,
+up-complete/upCount1/treepresent/stdout30, before300s. Recovery barrier/killed-build not reached.
+
+The new head works on the real failure; stderrBytes2147. It reveals, in order:
+- twice: bounded staging POSIX session controller disposal failed; owned-session controller disposal failed;
+- primary deploy status1; recovery failed at: verify private staging workspace before recovery;
+- bounded staging command could not start: spawn error;
+- another identical disposal message; recovery-required marker could not be persisted;
+- fail-closed notice and retained-authority handoff. Old stderr tail remains intact.
+
+Read-only source mapping independently reviewed by diag33_native14_disposal and root:
+command-supervisor395–420 proves absence before the first disposal throw, then fail() retries
+disposal and throws again. CLI663–664 prints only error.message, dropping nested cause/errors.
+Common481–490/1302–1303 maps any nonzero bounded workspace verification to authority violation;
+this does NOT prove actual directory identity/owner drift. Spawn error317 covers control
+creation/invocation/spawn/markWrapperSpawned, NOT specifically resource exhaustion.
+The missing next evidence is the first disposal exception's nested cause/code/location tied
+to its command. No guessed production fix or additional logging has been implemented.
+
+Reduced rollback14 job101480112774 SUCCESS/2m57s, tree86973ms, closed0at137653ms.
+Reduced recovery14 job101480112837 FAIL/4m37s under its unchanged120s criterion (120014ms),
+late barrier201145ms, closed expected1at241585ms, verified-current/all final evidence true.
+These are separate comparisons, not full-scenario acceptance. CI138 remains running.
+
+### CI138 complete and diagnostic scope closed — 2026-09-06 18:24 Omsk
+
+Exact published 8a3edded97931c4047031330261fe31d7eebec8d, run34030912103/job101480112677,
+terminal FAIL in40m46s. Full raw job log read through its final totals and exit1:
+3289tests /3221pass /1fail /67skip /0cancel /0todo,2375324.146119ms.
+PostgreSQL integration51/51,0fail/0skip/0cancel,16250.886965ms. Lint/check passed;
+unit failure stopped the && release gate before build/artifact/browser/history stages.
+The new diagnostic regression passed all four cases plus parent (ok2786).
+
+The sole failure is test2787 (not ok), real Linux flock scenario,589777.16224ms.
+Deploy build79373ms/closed0at227462ms; rollback tree118515ms/closed0at188794ms.
+Recovery exited125/no signal at171504ms, up-complete/upCount1/treepresent/stdout30,
+before300s and before its recovery barrier. The complete diagnostic JSON parses; it has
+stderrBytes2147 and the same first six messages as native14, including two initial
+controller-disposal failures, failed first workspace-recovery guard, generic spawn error,
+another disposal failure and failed recovery-marker persistence. The inner disposal cause
+was never printed by the production CLI; reading the full raw log cannot reconstruct it.
+No low-level cause, corrupt workspace, process exhaustion or live-server equivalence is proven.
+
+CI137's three additional100ms failures did not recur in CI138. This observation is not a
+repair or proof that those historical failures were harmless. Production dependency audit
+passed its high threshold with3moderate advisories; npm ci reported4total (3moderate/1high).
+No dependency update was made under this diagnostic authorization.
+
+Ticket33's requested observation-only change is complete, tested, reviewed and published.
+The wider staging repair/deployment remains blocked by the full recovery failure. Next
+scope needs the first disposal exception's nested cause/code/location with a safe command
+label, then an evidence-backed repair and unchanged full acceptance. That requires separate
+owner approval for the production-helper seam; no ticket34 or guessed fix was created.
+No active local gate or remote workflow remains, no new archive, SSH or live action.

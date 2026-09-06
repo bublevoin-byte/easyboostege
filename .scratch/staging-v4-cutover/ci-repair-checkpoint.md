@@ -2431,3 +2431,242 @@ artifactREADME. Index was empty; unrelated untracked work stays excluded. Next c
 scan, scoped commit, history scan BEFORE ordinary authorized prototype-branch push; then
 observe new actual native/CI from exact newSHA. No commit/push yet for33, no source changes
 after reviews, no release packaging, SSH, installation, recovery or live deployment.
+
+### 2026-09-06 17:42 Omsk — ticket33 published; native14 and CI138 running
+
+Commit8a3edded97931c4047031330261fe31d7eebec8d published by ordinary non-force push only to
+authorized prototype/aisy-today-visual-v1 in bublevoin-byte/easyboostege. Exact remoteSHA
+verified. Seven scoped files,500add/4delete (source84add/0delete); unrelated untracked work
+preserved. Candidate scan1601tracked+92explicit/1601unique/848DockerCOPY passed; history
+scan403commits passed BEFORE push, session17555 CLOSED0. Gate53156 already completed0
+before commit; never rerun it. Working integration SHA750c320 independently rechecked.
+
+CI138/run34030912103/job101480112677 and native14/run34030912128/fulljob101480112830
+observed RUNNING from exact newSHA, confirmed by their commit links. CI PostgreSQL stage
+completed25s but exact totals not read yet; canonical main gate now running. Native reduced
+rollbackjob101480112774/recoveryjob101480112837 remain separate historical120s criteria.
+No rerun/cancel/workflow edit. Agent-owned browser tab3 reused for CI138, tab8 for native14;
+new bindings diag33CiTab/diag33NativeTab. Old raw usertab9 and other historical tabs untouched.
+Tab10 is old CI137 raw and may be reused if needed; do not preserve or reload signed URLs.
+
+Source/index were clean after commit; four evidence documents now gain local unstaged
+publication notes. Ticket33 stays in-progress until actual native/CI evidence is recorded.
+No guessed production repair, new observation budget, archive/upload/install, SSH or live
+server action. Helper58b2de5f still source-only; preserve old VPSb407 archive and e085
+recovery authority. Read-only native outcome and canonical CI monitoring are next.
+
+### 2026-09-06 17:54 Omsk — native14 reveals controller disposal failure, CI138 pending
+
+Full native14/run34030912128/job101480112830 terminalFAIL/10m12s; exact source8a3edde.
+1test/0pass/1fail/0skip/0cancel, scenario579225.823439ms, TAP579302.942288ms.
+Deploy build77888ms/closed0at223295ms; rollback tree117197ms/closed0at186145ms.
+Recovery process125/no signal at167732ms, up-complete/count1/treepresent/stdout30.
+No recovery barrier or killed-build reached,300s observation budget not exhausted.
+New bounded head is present and truthful stderrBytes2147; original tail unchanged.
+Head first two lines each say: bounded staging POSIX session controller disposal failed;
+owned-session controller disposal failed. Then primary deploy status1 / recovery failed at
+verify private staging workspace before recovery; bounded staging command could not start:
+spawn error; another disposal message; recovery-required marker could not be persisted;
+fail-closed notice and retained-authority handoff. Do not copy synthetic fixture generation
+5f357f34 or archived7078c6 into any live helper/release identity; production stays58b2de5f.
+
+Read-only agentdiag33_native14_disposal and root source checks narrowed the causal boundary:
+command-supervisor395–420 first proves session absence, then dispose throws, then fail()
+retries disposal and it throws again. This is NOT proof of a surviving process. CLI663–664
+prints only error.message, dropping nested cause/AggregateError.errors. The recovery label
+comes from common1302–1303 first guard; common481–490 turns any bounded nonzero verification
+into authority_violation. Therefore actual workspace metadata drift is not established.
+The spawn317 catch spans control creation/invocation/spawn/markWrapperSpawned; EAGAIN/ENOMEM
+or process exhaustion is not established. Disposal3305–3391 in posix-session-supervisor has
+several publication/identity/claim/tombstone/fsync failure boundaries; the first nested cause
+is required to distinguish them. No extra instrumentation, production fix or timer change.
+
+Reduced rollback14/job101480112774 SUCCESS/2m57s: tree86973ms, closed0at137653ms,
+helperCompletedCleanlytrue. Reduced recovery14/job101480112837 FAIL/4m37s: original120s
+criterion failed120014ms; late barrier201145ms, closed expected1at241585ms, expectedEvidence
+true/finalState verified-current/proofFailureStage null/helperRecoveredAsExpectedtrue.
+Component/observer steps in full native completed23s/1s; exact TAP counts not extracted,
+so do not reuse their previous run's counts. Native full failure/timings and reduced events
+were read from rendered complete log sections; no new raw tab needed. Agent tab10 now shows
+reduced rollback14 (binding diag33ReducedTab); tab8 full native14, tab3 CI138.
+
+CI138/run34030912103/job101480112677 still running; PostgreSQL step completed25s, exact
+totals not yet visible in virtualized partial log. Do not infer them. Continue to its real
+terminal outcome/full log. Four local documentation files carry these unstaged facts; source,
+index and publishedSHA unchanged. No local gate/process active, all agents finished. No
+release/archive/SSH/install/recovery/live action; task33 is diagnostic, not repair acceptance.
+
+### 2026-09-06 18:24 Omsk — CI138 complete, ticket33 diagnostic done; repair still blocked
+
+CI138/run34030912103/job101480112677 on8a3edded97931c4047031330261fe31d7eebec8d is
+terminalFAIL/40m46s. Full raw job read through final exit1, not the virtualized UI fragment.
+Unit3289tests/3221pass/1fail/67skip/0cancel/0todo,2375324.146119ms. PG51/51 with
+0fail/0skip/0cancel,16250.886965ms; lint/check passed (568tracked JS/165handlers/106names).
+Because the canonical gate chains with &&, post-unit build/artifact/browser/history stages
+did not run. No complete canonical release acceptance is claimed. Audit high threshold
+passed with3moderate production advisories; npmci4total (3moderate/1high), unchanged.
+
+Only failure2787: real Linux flock,589777.16224ms. Deploy build79373ms/closed0at227462ms;
+rollback tree118515ms/closed0at188794ms. Recovery exited125/no signal at171504ms,
+up-complete/count1/treepresent/stdout30, before300s; recovery barrier/killed-build not reached.
+New diagnostic parent2786 and its four finite-child cases passed. Raw diagnostic JSON parsed
+successfully:2147stderrBytes, bounded head reproduces native14's first six messages exactly:
+two controller-disposal failures, first workspace-recovery guard failure, generic spawn
+error, another disposal failure and recovery-marker persistence failure. First cause/code
+inside dispose remains unprinted by CLI; full raw log cannot recover never-emitted data.
+CI137's three100ms failures did not recur; no causal fix or harmless-flake claim follows.
+Synthetic CI fixture helpere59de83a/archive d7078c6 are NOT live release/helper identities.
+
+Ticket33 is done for its approved test-only diagnostic, NOT for deployment repair. Missing
+next evidence: first disposal nested cause/code/location tied to a nonsecret command label;
+then evidence-backed repair and the unchanged full gate. Production-helper modification is
+beyond ticket33; request owner approval before implementation. Do not create ticket34 or
+weaken waits/proof/cleanup speculatively. No new release, archive, upload, install/recover,
+SSH or live deployment. Old VPS b407 archive/e085 authority and untracked files preserved.
+
+All local sessions and observed CI/native workflows are terminal, all agents finished.
+Published/source SHA remains8a3edde; integration source750c320 and helper58b2de5f unchanged.
+Four local evidence documents carry unstaged post-publication results; index/source clean.
+No further full gate is needed merely to preserve these notes. Stable CI job URL:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34030912103/job/101480112677
+Agent tab11 now contains CI138 raw log (diag33CiRaw); do not persist/reload its signed URL.
+Other existing user tabs untouched. No background monitor or goal was created.
+
+### 2026-09-06 18:39 Omsk — owner approved local/CI repair34; no live authority
+
+Owner replied «разрешаю» to repairing this service mechanism locally/in CI without live
+server actions. Then asked for scope/ETA and accountability for the week-long deployment
+delay; this is an additional status question, not a cancellation. Root explained diagnostic
+progress is not a fixed deployed UI, noted the expensive hour-local +40min-CI feedback loop,
+and reread the authoritative production TZ readiness/open criteria (historical percentages
+are not current acceptance). Planning estimate given explicitly low-confidence/conditional:
+1–3 working days current repair/retry, several hours deploy after green, about1–2 weeks
+public experimental launch if repair/VK prerequisites permit, including7days new-candidate
+soak. No promised completion date. Real VK/device/PWA/alerts/secrets/second-host restore and
+strict methodological AI validation remain distinct operational/release work, not this repair.
+
+Main read autopilot/diagnosing-bugs/to-spec/to-tickets/implement/tdd+refs/code-review and
+root/intermediate/server AGENTS/tracker/domain instructions this turn. CONTEXT absent at
+all three roots; existing ADRs read, none changes disposal contract. Spec appended and
+ticket34 written before implementation. Fresh worker controller_repair34 owns its code,
+tests/debug repro and ticket only; root owns docs/gate/reviews/publication. Read-only seam
+agent finished: existing real runSupervisedCommand with supplied actual controller can
+expose rejection errors[0].cause, but minimal no-op is not yet proven red. Contract-inventory
+agent repair34_retirement_contract is independent read-only. No guessed source repair yet.
+
+Docker was stopped: default Docker daemon pipe absent; elevated WSL lists onlydocker-desktop.
+Root launched the existing C:/Program Files/Docker/Docker/Docker Desktop.exe via Start-Process
+-WindowStyle Hidden. Now Linux Docker28.0.1 available. Cached images44f22c911346 (Python/Bash),
+39c9d2a20465 (Node22.23.1) and93aa428db0ae (PG17) only; no downloads/install/server contact.
+Existing extracted22.23.1runtime in exact temp path from CI124 remains available, mounts
+read-only with repo, new isolated /tmp tmpfs/uid1000/networknone. This diagnostic runtime is
+NOT CI22.23.2 acceptance. Never retry original full flock locally (known fdinfoPID0 refusal).
+No full gate, commit/push, archive, helper install, live recovery or deploy started for34.
+
+### 2026-09-06 18:55 Omsk — real capacity failure isolated; causal diagnostic34 and repair35 separated
+
+Worker ran real public supervised commands with actual POSIX controllers in the isolated
+cached Linux22.23.1 diagnostic container: one command passed229ms,100 repeated commands
+passed14122ms retaining100 entries;20 fd9-authorized outer/nested chain pairs passed42979ms
+retaining40 entries. A bounded1025-command same-root loop failed at188406ms, proof absent,
+rootEntries1026. First errors[0].cause is tombstone reservation namespace exhaustion; the
+second disposal retry reports retirement/publication cleanup authority and a conflicting
+handoff destination. This proves that capacity failure mechanism, NOT the still-unprinted
+actual native14/CI138 cause. No quota or lifecycle change is justified merely by this match.
+
+Root narrowed ticket34 to bounded CLI causal observation and actual native confirmation,
+and created35 blocked on34 for a fresh worker's cause-backed repair. Spec/PROGRESS updated;
+existing owner repair permission covers both, with no new product or live authority.
+The diagnostic emits only allowed error names/codes and known source basenames/coordinates,
+not raw nested messages, arguments, environment, stacks or recovery authority. Worker has
+an actual CLI filesystem diagnostic-omission RED then GREEN at214ms each; this is not the
+native failure's regression or a completed repair. Source/test changes are uncommitted.
+
+Initial focused container run had wrong PATH/BASH_ENV and no init reaper. Worker correcting
+only isolated container setup, not tests/production timers; focused verification is pending
+at this note. Root raised genuine non-root permission-fixture and proof-aware cleanup review
+items. Worker instructed to finish bounded verification and freeze, without further long
+experiments, full suite or publication during the owner's scope/ETA question.
+
+The user-facing status must distinguish code, installed candidate and user-launch acceptance.
+Latest completed canonical CI138 remains3221pass/1fail/67skip, failing installation/recovery;
+build/artifact/browser stages were not reached. Historical production TZ percentages cannot
+be claimed as current readiness. Planning ranges remain conditional and low-confidence, not
+a promise: repair1–3 working days, deployment several hours after green and owner execution,
+device/auth/operational checks plus required new-candidate7day soak before public experimental
+launch. Existing real VK prerequisites and owner-only operational checks are separate work.
+No new full gate/commit/push, release archive or live operation has occurred. HEAD8a3edde.
+
+#### Focused diagnostic candidate frozen for the scope/status handoff
+
+Worker reports no active sessions or containers. Corrected isolated Linux focused file:
+34pass/1Windows-onlyskip in13.09s; pinned Windows22.23.2 focused file29pass/6POSIXskips
+in1.26s. Final amended real CLI regression passed214ms; syntax/scoped ESLint passed.
+Final test explicitly requires unprivileged Linux for real EACCES, and only removes its
+private fixture after status127/no signal and the disposal wrapper establish absence.
+Unknown/timeout/other failures retain evidence. Existing tests/production lifecycle unchanged.
+
+Root verified exact on-disk SHA256 and git diff --check:
+- scripts/staging-command-supervisor.js:8f633820ae9aa4feb0f3e9379116465172584506cd5ce600ffb4774e30376ca6
+- test/staging-command-supervisor.test.js:63005fd72a64e60d6a5076e2af4b428a5469c17807b2a38a134ef9968bbb2aa1
+- debug/ci139-controller-disposal.mjs:acffafcc43c6bb24375a41fc39be82bfd1dc12226a5d05ae81a24660af59616d
+- unchanged full lock scenario:750c32065e18f30032fea82bd42dcabd7150e5a4a76bb626ce73c74910f45f7e
+
+No independent reviews or full gate have run on34; do not commit until both are complete.
+Next work: review the frozen diagnostic34, mandatory authorized pinned Windows full gate,
+scoped branch publication and actual native causal confirmation; then fresh worker35 for
+the matched cause and unchanged full acceptance. Neither34 nor overall repair is done.
+Root is returning the requested self-contained scope/ETA explanation, not running another
+hour-long gate inside that status answer. Existing repair permission persists; no new
+internal-step approval is required on continuation. No server action or release was made.
+
+### 2026-09-06 19:07 Omsk — owner requests continuation through status questions; full34 gate running
+
+Owner asked why work stopped, then asked how to speed up and explicitly said not to stop
+while answering. Root acknowledged that ending the prior status answer stopped active work
+despite no requested pause. Continue the already-authorized repair, answer questions in
+commentary, and do not treat a diagnostic milestone or another status question as completion.
+Live/server deployment remains owner-only; no new authority is inferred.
+
+Fresh independent reviewers review34_standards and review34_spec completed: Standards0hard/
+0heuristic, Spec0actionable, frozen hashes confirmed. Review details and isolated debug-harness
+qualification are in ticket34. Root added explicit ci139-candidate-files.json for the scoped
+secret scan; no unrelated untracked files will be published.
+
+Mandatory pinned full Windows gate is ACTIVE session67789, runnerPID12600 (historical identity
+must be revalidated before any later signal), label20260906-diagnostic34-authorized.
+Outside-restriction execution approved for genuine owned-process cleanup. Node22.23.2,
+zlib1.3.1-e00f703, Git Bash resolves pinnedNode, concurrency2. Lint0/15224ms and check0/23526ms;
+unit phase now running. Eight code/runner/workflow hashes frozen and unchanged after both
+completed phases. Do not rerun or alter source while this gate is active. Local logs:
+artifacts/windows-{lint,check,unit}-20260906-diagnostic34-authorized.log.
+
+No fullgate result, commit/push, new nativeCI or live action yet. Workflow inspection confirms
+the diagnostic and canonical CI will both trigger from the eventual scoped source push, in
+parallel; no manual dispatch or workflow weakening is needed. Next: collect fullgate outcome,
+exact scoped scans/commit/push, then actual native firstcause and freshworker35 repair.
+
+### 2026-09-06 19:38 Omsk — owner approved diagnostic-only fast path; publish34 without waiting on local unit
+
+In response to the explicit narrow question, owner replied «разрешаю»: diagnostics-only
+changes may be published to the separately authorized branch after focused tests and review
+without waiting for the full local suite. Full CI remains mandatory; behavior/timeout/
+protection/recovery fixes and deployment keep all complete checks. Root recorded this
+exception in AGENTS.md and spec/ticket34; it does not apply to lifecycle repair35.
+
+Root verified gate PID12600's pinned executable, exact label/arguments and creation instant
+2026-09-06T13:06:05.296588UTC, then taskkill /T stopped only that owned test tree. Two
+already-exiting descendants reported unsupported termination; a subsequent read-only check
+found all34 previously observed/current killed IDs absent, including those two. No unrelated
+process or files were removed. Private fixture evidence/logs preserved. Session67789 CLOSED1
+by operator stop under the new exception; local unit is INCOMPLETE, never counted as pass or
+an application test failure. Last emitted top-level result2631 passed; no emitted not-ok.
+Lint0/15224ms and check0/23526ms are complete. Final source/test/debug hashes unchanged.
+
+Frozen candidate reviews remain Standards0hard/0heuristic and Spec0. Current helper logical
+digest5e32cdbc1386e1b399ea07f6aca7ed5131467d3341c598713fede7872b30c6e0 is source metadata,
+not an archive or installed generation. Exact scoped secret scan passed1601tracked+12explicit,
+1605unique/848DockerCOPY; diffcheck passed. Index empty, HEAD8a3edde, authorized branch unchanged.
+Pending scoped12-path commit/history scan/non-force push, then native and full canonical CI.
+No archive, upload, helper install, SSH, live recovery or deploy. Do not restart the waived
+local diagnostic suite merely to advance34; do run full gates for actual behavioral repair35.
