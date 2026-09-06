@@ -1,5 +1,54 @@
 # Verified staging bridge artifact
 
+Current candidate note, 2026-09-06: published HEAD is a1ae9854be4a1c91ca37a473008ad14d9bbfcefd,
+logical helper58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
+No archive/package/upload/installation exists for this candidate. Full pinned Windows gate
+3312tests/3184pass/128skip/0fail/0cancel passed unchanged. Native11 reduced rollback succeeds,
+tree91988ms/closed0at147055ms. Reduced recovery proves the prior state at237423ms but fails
+its original120024ms timing assertion. Full native scenario fails recovery120013ms after
+clean deploy/rollback; later assertions were not reached. Canonical CI135/run33988906525
+finished with3284tests/3216pass/1fail/67skip/0cancel, PG51/51. Sole failure is the real-flock
+scenario and its cleanup (AggregateError; nested causes absent from TAP). Later build/browser
+gates did not run. This source is NOT cleared for installation.
+The owner explicitly approved the recovery-only test observation120→300s on2026-09-06;
+ticket31 is in progress, production limits and every other assertion remain unchanged.
+Ticket31 local freeze e359e9128be473f96f916765b1715aadbd425c9855e2a5cd7a2421d13a44f574:
+full Windows3312/3184pass/128skip/0fail/0cancel passed at2026-09-06 06:18Omsk, lint/check0,
+independent reviews0/0. Native acceptance of the new300s observation remains pending publication.
+Every archive below remains historical. Preserve the old VPS archive and exact recovery JSON;
+do not execute the old handoff or upload debug/ci132-baseline-15906c9*.tar test-source exports.
+
+Historical candidate note, 2026-09-05 (superseded above): published ticket23 is4e3b02c, logical helper
+798ec4c8d5f62dd953ecfed04ceffcca41fea68adf5dd1a9ec888c21d332f71b. No archive, upload or
+installation exists for it. Full Windows3286/3163pass/122skip/1restricted-taskkill refusal;
+unchanged affected supervisor file33/33 outside restriction. Native6 reduced rollback succeeds,
+and full original rollback tree111700ms passes, but its next recovery barrier fails120010ms.
+CanonicalCI132 failed recovery120017ms after rollbacktree103269ms passed
+(3192pass/1fail/65skip, PG51/51). Native9 reduced rollbacktree97084ms passes; helperclosed0at155524ms.
+Reduced recovery closes expected helper1at208624ms but independent final proof remains not-proven:
+exact first rejection temporary-release-absence, original120002ms timeout retained.
+Published ea00224 corrects exact0400/0600 modes; published8b1b69d identifies the first rejected proof.
+Publishedc166375 ticket27 corrects the fake Docker image-ls defect; native10 independently
+verifies current restored state and every final proof at263014ms, but original120012ms timeout
+remains failure. Ticket28 measured failed readiness38–39s with all60/59 inner statuses verified;
+this local diagnostic is not a production timing fix and does not create an installable artifact.
+Production helper remains4e3b02c/798ec4c8, no new archive.
+Stable acceptance is outstanding. CI134 failed the original rollback/tree wait at 120011ms:
+3263 tests / 3197 pass / 1 fail / 65 skip, PostgreSQL 51/51; recovery was not reached.
+Local diagnostic commits 76c02f2 and dd1e5f9 are not published and create no release artifact.
+Ticket30 is now a local source change in progress, not a packaged or installable candidate. Do not install any archive
+listed here. Untracked ci132-baseline-15906c9*.tar under debug are test-source exports only,
+not deployment artifacts and not candidates for upload or installation.
+
+Published gate note after ticket21, 2026-09-05: published source is528f508. Its logical helper
+bundle is187556db3d54e7da9b2ce243f7b75b9e33b91a0c96f158d473d0e7c41ecbce24, but no archive
+has been produced for it. Native diagnostic5 still fails the original120s rollback assertion;
+canonical CI129 failed with the sole original tree timeout (3234/3170pass/1fail/63skip).
+Every helper/application archive below is historical, not this
+candidate and not cleared for installation. The unchanged legacy bridge remains a future
+owner-only migration input, not permission to execute the old handoff. Preserve VPS archiveb407
+and its exact recovery authority. Ticket22 is local diagnosis only, with production bytes unchanged.
+
 The local binary `easyboost-staging-bridge-8e8d4aa-v4.tar.gz` is intentionally ignored by Git.
 It is the one-time bridge from the live legacy staging tree to the immutable-archive-v4 Compose
 contract.
@@ -76,3 +125,62 @@ before owner installation; this is not a deployment or live recovery result.
   path/inventory/no-reparse validation. All repository archives and logs are preserved; their bytes
   remain recoverable from the verified archives and Git. No upload/install/live action was performed.
 - Issue10 and11 are test-only and do not alter this helper digest.
+
+## Exact application release0898f55 — historical, CI failed; do not deploy
+
+- File: `easyboost-staging-release-0898f55.tar.gz` (matching `.tar.gz.sha256` sidecar).
+- Source commit: `0898f55a64af162321f7f9668026cfe874a19053`, published authorized prototype branch.
+- Archive SHA256: `fab4756507cd0735dda292308e8f1c6d16c02ffce609ccf504fcb5baf26c448e`.
+- Compressed/expanded bytes: `213502757` / `235643508`; files:`1554`.
+- Helper bundle:`7ab70170bd696eed3be82a067e04faa379ff7d2c2398f7262a9cb10d86732701`.
+- Producer:Node22.23.2,zlib1.3.1-e00f703. Every input's raw Git blob hash matches the source
+  commit; canonical inspection and exact archive/source-tree verification passed.
+- Source export used LF Git bytes, not the dirty working tree. The native Windows tar extraction
+  corrupted a Cyrillic member name, and verification refused that copy before archive creation.
+  Re-extraction used Git's GNU tar with C.UTF-8, `--force-local` and POSIX paths; all1554 paths/bytes
+  then verified. Neither repository source nor published commit was changed to work around encoding.
+- The exact task-owned packaging root
+  `C:/Users/Ригер/AppData/Local/Temp/easyboost-release-package-20260905-0898f55` was removed after
+  resolved-path, expected top-level inventory, 3109-file and no-reparse validation. It contained
+  708168936 bytes of temporary copies only. The verified archive and all logs are retained;
+  correct source bytes remain recoverable from the archive and Git. Never reuse the rejected copy.
+- This archive is not the old in-flight recovery input. Preserve VPS
+  `/tmp/easyboost-staging-release.tar.gz` with SHA b4077812…0a3 until its exact old recovery is completed.
+  No upload/install/recovery/cutover/deploy was performed. CI123 remains required before owner action.
+
+`recovery-authority-e085-latest.json` preserves the exact raw JSON from the last
+`STAGING_TRANSACTION_RECOVERY_REQUIRED` line in the owner's attachment6643f17a (not the earlier
+input using retirement.claim). The file newline is framing; the JSON text itself is unchanged.
+It names the .recovery-baton.436074cb claim and the old e085/b407 operation. It is historical
+authority, not permission to bypass current-state checks; do not edit its key for helper7ab70170.
+The saved JSON is1710bytes, SHA256
+`f6aecb18881d1f8ba75f4618b4e64154f0b61492dfe9a65c89c4f6139ee1c9b4`; raw text equals the exact
+attachment line (apart from file newline). The current production parser accepted it in a local
+network-disabled/read-only Linux container (existing image, Node22.23.1), which then auto-removed.
+This was schema-only: it neither executed recovery nor proved that VPS paths/claims remain valid.
+Windows's platform-native path resolver rejects the same /tmp authority as noncanonical by design;
+do not rewrite the JSON or production parser to make a Linux recovery path canonical on Windows.
+
+## Current publication gate — 2026-09-05 13:16 Omsk
+
+Authorized branch now89a70a12c9f185240c371640c09f107824cb110a; no application archive was built
+for7dd3677 or89a70a1. CI124 failed one rollback tree-barrier test; isolated native diagnostic1
+run33951238186/job101266338908 reproduced the same failure427420.723302ms. CI125 still running.
+Existing helper7ab70170 source bytes are unchanged. All archives above remain verified historical
+artifacts, not permission to install. No uploads, helper installation, recovery, cutover or deploy
+occurred. Preserve old VPSb407 input and local exact recovery authority; do not relabel an old
+archive as the current commit or execute the historical handoff while the CI gate remains red.
+
+## Current repair checkpoint — 2026-09-05 16:07 Omsk
+
+Published branch remains e3bac627308d077b32833e06cf8f6d9e4bf077a4. Local diagnostic-only
+commit62614030bc7b61596c425c0fb0be3a338e7b22e3 is not yet pushed. CI127 finished with the same
+single rollback/tree timeout; CI128 is still running. Native reduced observation proved late
+forward progress (tree144073ms, helper clean234109ms) but preserved the original120s failure.
+
+Ticket21 now changes the retained-pair verifier in the working tree. The helper7ab70170 above
+is historical and must not be presented as the new repair's helper. No replacement helper or
+application archive has been built, frozen, uploaded or installed. The final new helper digest,
+archive source and CI results must be derived after the repair's gates, not copied from this
+historical inventory. Keep all old archives and exact recovery authority, especially the VPS
+b407 input. Owner handoff0898f55 remains non-executable historical documentation.

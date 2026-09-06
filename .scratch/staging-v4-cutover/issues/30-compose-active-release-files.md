@@ -269,3 +269,62 @@ command closed0. The real matrix passed and retired its own fixture. df showed i
 121912KiB used /402376KiB available before and after. No source, assertion, deadline or memory
 limit was relaxed and no retained fixture was manually removed. The combined failure remains
 recorded, not rewritten as green. These finite checks do not clear the actual Linux flock run.
+
+### Root publication and native acceptance — 2026-09-06 02:26 Omsk
+
+Committed as a1ae9854be4a1c91ca37a473008ad14d9bbfcefd and published by ordinary non-force
+push to the authorized prototype/aisy-today-visual-v1 branch. Exact remote HEAD was verified.
+The same push included the already reviewed local diagnostic commits76c02f2 and dd1e5f9.
+All six frozen source hashes remain unchanged. No archive or live deployment was produced.
+
+Native11 run33988906529 is terminal failure, not deployment clearance:
+
+- Full job101367460239:7m56s. Component contracts5/5,13932.249488ms, actual component CLI0
+  and fixture_removed1; observer12/12,1005.062674ms. Original flock fails at line999 waiting
+  for recovery120013ms (config-json-complete,upCountmissing,treepresent). Deploy build59465ms,
+  clean deploy173797ms; rollback tree90041ms, clean rollback144987ms. Test442162.447588ms.
+  The failure prevents the later recovery-lock and killed-build assertions from running;
+  they have not been accepted by this full run.
+- Reduced rollback job101367460057:success3m1s, contracts11/11,23703.283632ms.
+  Original barrier reached91988ms; child closed0 at147055ms, helperCompletedCleanlytrue.
+- Reduced recovery job101367460225:failure4m31s, contracts38/38,24184.026477ms.
+  Original barrier fails120024ms, lastPhaseup-complete/upCount1. Later recovery barrier197775ms;
+  child fully exited/closed1 at237423ms, expected restore evidence present, independent
+  finalStateverified-current, proofFailureStagenull, helperRecoveredAsExpectedtrue.
+  That later functional success does not overwrite the original timing failure.
+
+Canonical CI135 run33988906525/job101367460224 remains running at the last read02:23Omsk;
+PostgreSQL step completed25s, canonical unit gate in progress. Exact PG totals have not yet
+been read for this run. Prior CI134 totals must not be attributed to CI135. Do not rerun/cancel.
+
+Read-only contract provenance: commit1649d28e46783102485dac8a8bd93c8009ccc876
+(`test: allow supervised staging setup`,2026-09-03) changed this test's wait30s to120s.
+Current production has TRANSACTION_SECONDS1800, RECOVERY_SECONDS600 and COMMAND_SECONDS60;
+those are different budgets from the test barrier. Root requirements search found no explicit
+120s deployment SLA. The separate backup RTO4h is not a deployment-barrier requirement.
+
+The optimization is implemented, independently reviewed and measured, but native acceptance
+is not green. Status needs-info records the next decision: request owner approval to change
+only the real-flock test barrier observation budget from120s to300s, retaining every existing
+lock/identity/final-state/error assertion and production deadline. This is a proposed exception
+to the current spec, NOT approved or implemented. Accepting a longer test observation means
+this test would no longer enforce arrival within120s; it does not prove production recovery
+latency acceptable or guarantee subsequent assertions will pass. No additional speculative
+production rewrite, new ticket, test relaxation or deployment is authorized by this note.
+
+### Owner decision and canonical CI135 final result — 2026-09-06 05:20 Omsk
+
+The preceding proposal is now superseded by the owner's explicit «разрешаю»: ticket31 changes
+only the recovery-barrier observation120→300s, with all other waits/assertions and production
+limits retained. No additional approval is pending for that isolated change. Native acceptance
+of this optimization remains outstanding; status in-progress no longer means awaiting consent.
+
+CI135/run33988906525/job101367460224 terminal failure38m59s. Unit3284tests/3216pass/1fail/
+67skip/0cancel,2272251.716113ms; PostgreSQL51/51,0fail/skip/cancel,15609.205964ms, temporary
+PG resources retired. Sole failure is real-flock scenario534433.772077ms, AggregateError
+"lock integration scenario and cleanup both failed". Nested causes are absent from TAP; do
+not label this independently as the exact120s signature. Deploy build77259ms/exit221612ms;
+rollback tree116380ms/exit185163ms; recovery start logged, no barrier/exit afterward.
+Lint/check passed; later release build/browser/performance stages never ran. npm audit's
+production high-level gate passed but reported3moderates in qs/body-parser/express; this is
+not a zero-vulnerability result and no dependency change is part of ticket31.

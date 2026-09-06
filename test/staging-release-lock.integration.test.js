@@ -996,7 +996,8 @@ exit 0
       ...environment, BLOCK_AT: 'recovery', FAIL_CANDIDATE_READY: '1',
     });
     t.diagnostic('[DEBUG-ci123-lock] recovery-start elapsed_ms=0');
-    await waitForFile(path.join(barriers, 'recovery'), recovering);
+    // Native recovery reached this barrier after ~198s; allow five minutes to observe it.
+    await waitForFile(path.join(barriers, 'recovery'), recovering, 300_000);
     t.diagnostic(`[DEBUG-ci123-lock] recovery-barrier elapsed_ms=${Math.round(performance.now() - recovering.startedAt)}`);
     const blockedDuringRecovery = spawnSync('bash', [installedRollback, candidate.sha,
       'immutable-archive-v4', bundleDigest], {

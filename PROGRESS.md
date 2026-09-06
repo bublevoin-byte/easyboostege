@@ -287,9 +287,30 @@ Premium; внутренний Base может сохраниться тольк�
 | 27 | Исправить ложный пустой список образов в тестовом окружении | done; publishedc166375; Windows39pass/21skip, Linux59/59; Spec0/Standards0; native10 finalState verified-current/all final proofs pass at263014ms, original120012ms timing failure retained |
 | 28 | Измерить стоимость 60 проверок готовности перед восстановлением | done; local failed-readiness38–39s vs ready0.96s, actual60/59 and every inner status verified; Windows10/10/Linux10/10, Spec0/Standards0; no production change |
 | 29 | Измерить повторные проверки снимка перед переключением версии | done; final full snapshot 8.37–9.74s / file-prefix 2.06–2.37s, all inner statuses and state verified; Windows9/9, Linux9/9, Spec0 / Standards0 hard +1 nonblocking heuristic; production unchanged |
-| 30 | Объединить четыре измеренные проверки файлов без ослабления защиты | implemented locally; prefix1.04–1.07s, full6.95–7.27s; Linux83pass/4owner-skip plus owner42/42; Spec0/Standards0; fresh full Windows3312/3184pass/128skip/0fail, source unchanged; publication and original native acceptance pending |
+| 30 | Объединить четыре измеренные проверки файлов без ослабления защиты | published a1ae985; prefix1.04–1.07s/full6.95–7.27s; Spec0/Standards0; Windows3312/3184pass/128skip/0fail; native rollback passed, recovery120s failed with later restored-state proof; CI135 sole full-flock scenario+cleanup failure; native acceptance pending ticket31 |
+| 31 | Дать тесту согласованные пять минут для наблюдения восстановления | in progress; только recovery wait120→300s; Spec0/Standards0; свежий Windows3312/3184pass/128skip/0fail; source frozen; commit/publication/native pending |
 
-Последний полный итог: CI134 завершился за 36m33s, 3263 tests / 3197 pass / 1 fail / 65 skip; PostgreSQL 51/51.
+Актуально на 2026-09-06 05:20 Омск: код a1ae985 опубликован в prototype/aisy-today-visual-v1;
+logical helper58b2de5f не упакован и не установлен. CI135/run33988906525 завершился с ошибкой:
+3284tests/3216pass/1fail/67skip/0cancel, PG51/51. Единственный отказ — полный flock scenario
+и его cleanup (AggregateError, вложенные причины не выведены); последующие build/browser gates
+не выполнялись. Native11/run33988906529 завершился: отдельный откат успешен
+(tree91988ms/closed0at147055ms); отдельное восстановление подтверждает прежнюю версию
+at237423ms, но нарушает исходный120024ms лимит. Полный flock также отказал на recovery120013ms,
+после успешных deploy173797ms и rollback144987ms; оставшиеся проверки полного сценария не пройдены.
+Владелец явно ответил «разрешаю» на предложение увеличить ожидание recovery-барьера теста
+120→300s. Решение записано в дополнении к spec и отдельном ticket31; реализация начата.
+Это меняет только временной критерий наблюдения, не защиты и не deadlines настоящего deploy.
+Общее ожидание120s и другие барьеры сохраняются. Нового допуска к деплою нет.
+
+Обновление 2026-09-06 06:18 Омск: ticket31 изменил только recovery wait и комментарий;
+независимые Spec/Standards проверки без замечаний. Свежий обязательный Windows gate завершён:
+lint0/check0/unit3312tests/3184pass/128skip/0fail/0cancel,3293251.0168ms. Исходники неизменны.
+Дополнительный, неизменённый CI126 Windows observer отдельно дал4rows вместо3; он не читает
+изменённый recovery wait, ошибка сохранена и не скрывается. Следующий шаг — scoped commit
+и публикация в согласованную prototype-ветку для реальной Linux-проверки; без деплоя.
+
+Предыдущий полный итог: CI134 завершился за 36m33s, 3263 tests / 3197 pass / 1 fail / 65 skip; PostgreSQL 51/51.
 Единственный отказ — исходное ожидание rollback/tree 120011ms на строке 981,
 config-json-complete/upCountmissing/treeabsent, пустые потоки; recovery не достигнуто.
 CI132 ранее прошёл rollback103269ms, но остановился на recovery120017ms: задержка остаётся
@@ -301,12 +322,11 @@ Ticket25 исправил ошибку прав0400/0600; ticket26 локали�
 осталась задержка. Ticket28 завершил замер: failed readiness 38–39s с проверенными исходами
 всех внутренних команд; ticket29 измерил повторный file-prefix активного снимка. Ticket30
 объединил четыре проверки файлов и прошёл свежий полный локальный прогон без ошибок;
-исходный Linux-сценарий должен быть повторно проверен после публикации.
-Устойчивый проход общего CI и допуск к деплою не получены. Все опубликованные запуски завершены;
-На опубликованной ветке production после 4e3b02c не менялся. Локальные диагностические commits
-76c02f2 и dd1e5f9 ещё не опубликованы; ticket30 меняет рабочий код локально.
+исходный Linux-сценарий повторён в native11 и по-прежнему не принят по времени восстановления.
+Устойчивый проход общего CI и допуск к деплою не получены. Commits76c02f2,dd1e5f9,a1ae985
+опубликованы вместе; CI135 ещё идёт. Исторические результаты ниже не заменяют новые gates.
 
-Актуальный локальный gate ticket21: lint/check и полный Windows-прогон зелёные, 3262tests,
+Исторический локальный gate ticket21: lint/check и полный Windows-прогон зелёные, 3262tests,
 3153passed,109platform skips,0failed/cancelled,4360073.7294ms; frozen inputs unchanged.
 Node22.23.2 для parent/Bashchild, concurrency2. Один composed verifier сохраняет все проверки
 и исходные deadlines. Новый helper187556db ещё не упакован и не установлен; отдельная

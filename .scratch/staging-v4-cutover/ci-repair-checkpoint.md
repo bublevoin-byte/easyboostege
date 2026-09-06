@@ -333,3 +333,1846 @@ push and actual Linux CI. No upload/install/recover/cutover/deploy has occurred.
   evidence. No source/test logic changed after the successful final gate; only tracker/report text.
 - Next: final commit11, source/hash/index check, secret history scan, authorized prototype push,
   actual GitHub Linux CI. No live operation has occurred; owner installation remains gated.
+
+## Published follow-up / CI123 ACTIVE — 2026-09-05 09:06 Omsk
+
+Issue11 commit0898f55a64af162321f7f9668026cfe874a19053 completes the three-commit follow-up.
+Final secret scan passed1554tracked+92explicit candidates,848DockerCOPY; history scan passed381commits
+(log `artifacts/history-integrated-20260905.log`, session44072closed EXIT0). All18 helper-source Git
+blobs are unchanged between567bfaf and final0898f55, and working helper digest remains7ab70170.
+Tracked working tree/index were clean before push; only preserved unrelated/deferred untracked paths
+remained. Remote was verified atb2b0b0fa before normal non-force push of the authorized prototype branch.
+
+Push succeeded:b2b0b0f..0898f55, only prototype/aisy-today-visual-v1. GitHub confirms running CI123
+at exact0898f55; start09:06 Omsk, run33940936853, job101238101175.
+Run: https://github.com/bublevoin-byte/easyboostege/actions/runs/33940936853
+Job: https://github.com/bublevoin-byte/easyboostege/actions/runs/33940936853/job/101238101175
+CUA browser variableciTab remains tab1, now at the new job. Read rendered log/status; do not reuse
+old expired Azure URLs or restart a still-running run. Final Linux/release/browser result is not known.
+Next useful local work while CI runs: exact LF-only full release archive from0898f55, canonical verify,
+then owner handoff preparation after CI. This checkpoint append is local run evidence, not a new
+source commit. No VPS upload/install/recovery/cutover/deploy has occurred.
+
+## Full application artifact verified — 2026-09-05 09:13 Omsk
+
+Owned packaging session36674 completed EXIT0. Exact1554raw Git blobs at0898f55 verified, then canonical
+archive inspection and source-tree verification passed. Artifact:
+`artifacts/easyboost-staging-release-0898f55.tar.gz`, SHA256
+`fab4756507cd0735dda292308e8f1c6d16c02ffce609ccf504fcb5baf26c448e`,213502757compressed/
+235643508expanded,1554files; helper7ab70170. Matching SHA sidecars for this archive and helper7ab exist.
+Producer22.23.2/zlib1.3.1-e00f703. CI123 remains running; no claim of installation readiness yet.
+
+Local packaging detail: native Windows tar created mojibake for `quality/ЗАДАНИЕ_набор_работ.md`;
+exact-blob verification failed ENOENT before creating any release archive. Git's GNU tar requires
+POSIX paths/--force-local (a raw C: input was refused as remote syntax); C.UTF-8 extraction to a fresh
+`source-utf8/` then passed all1554paths/bytes. No repo source change or new CI run was needed.
+Owned temporary root `C:/Users/Ригер/AppData/Local/Temp/easyboost-release-package-20260905-0898f55`
+contains raw source.tar, rejected native source/ and verified source-utf8/. Retain until validated
+cleanup; never use rejected source/. Logs:release-0898f55-packaging-20260905.log (RED) and
+release-0898f55-packaging-utf8-20260905.log (GREEN). Old VPS archiveb407 must not be overwritten.
+
+## Operator preparation / read-only recheck — 2026-09-05 09:23 Omsk
+
+CI123 is still active in the canonical Linux unit gate (visible TAP2602); no final result yet.
+All3 final archive checksums (helper, bridge, release) reverified. Removed only the exact owned
+release packaging temp root recorded above after resolved-path/top-level inventory/3109-file/
+no-reparse checks,708168936bytes. Final archives, logs and Git source are preserved.
+
+SSH read-only recheck at03:23:24UTC confirmed the same installed e085 helper, old b407 upload,
+legacy marker9e70/Compose91d/modes700/644/664, app and PostgreSQL container/image identities,
+PostgreSQL volume/mount and green local/public readiness. Release store remains absent.
+Disk free4706897920bytes; tmpfs free815538176bytes. No upload, lock acquisition, install, recovery,
+cutover, deployment, container mutation or DB query occurred. This check did not reread recovery
+residue; exact authority must be revalidated before owner recovery.
+
+For exact0898 candidate plus verified legacy bridge, common admission computes temporary900808954,
+live632217451, store280611621bytes:1813638026bytes total on the shared disk, plus268591503bytes
+of frozen archive copies already consumed before admission (=2082229529bytes). This includes256MiB
+bounded backup and existing64MiB headroom per target. Uploads, retained bridge and Docker build can
+consume additional disk; this is a formula check, not a substitute for runtime admission or a build
+success claim. The helper moves its private workdir to disk; no host mount change is needed.
+
+Exact historical recovery JSON was copied from the owner's last emitted handoff into
+artifacts/recovery-authority-e085-latest.json, preserving its .recovery-baton.436074cb claim and old
+e085/b407 transaction key. It is not a new source change or authority to execute owner-only actions.
+
+Owner sequence draft:owner-handoff-0898f55.md (explicitly CI-gated; no executable server chain).
+JSON1710bytes/SHAf6aecb18881d1f8ba75f4618b4e64154f0b61492dfe9a65c89c4f6139ee1c9b4 matched
+the raw attachment line. Its schema was accepted by the current parser in a local read-only/network-none
+Linux container from existing image easyboost-integration-20260719-app (Node22.23.1), auto-removed.
+Windows parser rejects Linux /tmp paths through path.resolve by design; no source fix was made.
+This proof is schema-only, not live authority validation or recovery. Source/tests still frozen0898f55;
+only local handoff/evidence files changed after push. CI123 still active, visible TAP2633.
+
+## CI123 NEW failure observed — 2026-09-05 09:40 Omsk
+
+Do not deploy0898f55. The canonical unit gate reported `not ok2728`:
+`real Linux flock excludes deploy and rollback through build, tree activation and recovery`.
+Duration432379.347363ms; `Timed out waiting for /tmp/easyboost-real-flock-9OBsRy/barriers/tree`.
+Stack:waitForFile integration test217, caller598. This is after successful first-deploy status0
+at590, not the old empty pg_dump failure. Captured stderr in this assertion is empty. Actual cause
+of the rollback barrier timeout is NOT known yet. The new exact pg_dump regression2727 passed.
+CI123 continues the remaining unit tests (rollback2730–2735 visible); final counts not yet known.
+
+Fresh independent diagnosis agent`ci123_rollback_diagnosis` is active under diagnosing-bugs, supporting
+ticket10. Exclusive scope is read-only source/test plus tagged scratch diagnostic; no source/test
+edits, timeout increases, guard bypasses, commits, network or VPS. Root monitors CI and evidence.
+Need tight actual-seam RED before theories/repair. Do not weaken Linux PID evidence to reproduce
+in Docker Desktop; local PID0 is a distinct environment limitation. Installed server remains e085
+and healthy legacy; all0898/7ab local packages remain verified but CI-gated, not cleared for use.
+
+## CI123 FINAL / all three failures — 2026-09-05 09:55 Omsk
+
+Exact0898f55 canonical Linux gate FAILED. Run33940936853/job101238101175 finished03:48:04UTC.
+3205tests,3141passed,3failed,61skipped,0cancelled;2398741.29921ms. PostgreSQL integration51/51
+passed. Lint/check passed. Later release/build/secret/history/browser/performance stages did not
+run after unit failure. Full raw rendered job log (not the virtualized search result) confirms:
+
+- 1489, next acquisition settles an exact abandoned canonical directory after rename failure:
+  131.431193ms, postgres-restore-recovery.test.js388/caller432;
+  Host operation lock release timed out after100ms, boundedLockAction882/release1842.
+- 1490, retained lifecycle guard atomically publishes typed evidence beside the active owner:
+  411.695896ms, same test442/caller454;
+  Host operation lock retention timed out after100ms, boundedLockAction882.
+- 2728, real Linux flock excludes deploy and rollback through build, tree activation and recovery:
+  432379.347363ms, staging-release-lock.integration.test.js474/caller598;
+  Timed out waiting for /tmp/easyboost-real-flock-9OBsRy/barriers/tree, stderr empty.
+
+The first two failures occurred03:09:55UTC;2728 at03:39:50UTC. Root owns separate100ms diagnosis;
+fresh ticket12 agent owns only integration fixture phase evidence, not a production fix. Do not
+raise test/production deadlines or bypass guards to turn CI green. Re-running unchanged CI has
+not been requested. Owner handoff remains blocked. No VPS mutation occurred.
+
+Root first focused exact-two-test invocation with pinned WindowsNode22.23.2 passed2/2 in226ms
+(scenario103ms and18ms); it is red-capable but has not reproduced CI failure yet. Need repeat/
+timing evidence before selecting a repair. Local Linux host-PID probe still reports flock owner0
+after child exit; do not treat Docker Desktop as a valid full flock authority environment.
+
+## Diagnostic preparation12/13 — 2026-09-05
+
+Ticket12 frozen test SHA43dd8ee425838d038d317930ba18d61add82bbe94b382aa9ef6c35454bfbfb93.
+Only integration test changed (+231/-6), fixed synthetic phases/monotonic elapsed and bounded
+stdout/stderr1024bytes each, missing/invalid evidence paths; original120000ms/assertions/cleanup
+unchanged. Three new fast regressions, actual-seam RED→GREEN documented in ticket12. Pinned
+Windows22.23.2 focused5pass/1originalLinuxskip/0fail778ms; cachedLinux22.23.1 focused5/5pass298ms.
+Independent fresh Standards/Spec reviewers each0findings. Full real Linux scenario not proven.
+
+Root repeated the two original100ms tests60times at parallel4 on Windows22.23.2:60/60runs passed;
+same60runs on cachedLinux22.23.1:60/60passed. No exact natural CI failure reproduced locally.
+Tagged debug/ci123-host-lock-timing-probe.mjs invokes the unchanged two real test cases via a
+test-process-only fsync latency preload. Baseline2/2pass172ms;125ms injected sync latency makes
+both exact100ms messages fail in3022ms. This proves timeout sensitivity, not actual CI disk latency.
+No production deadline, assertion, filesystem operation or server state changed.
+
+Ticket13 written under autopilot pipeline and assigned to fresh ci123_host_settlement_evidence;
+exclusive postgres-restore-recovery.test.js + ticket13. It adds safe settled/succeeded/action timing
+classification at the existing two calls, with original errors rethrown and100ms/5ms retained.
+No speculative repair; root will review both diagnostic files and run ONE integrated full gate
+after final freeze. No new commit/push/VPS mutation since0898f55. CurrentCI123 is failed/final,
+not still running; owner installation remains blocked. All original artifact/authority proofs retained.
+
+## Diagnostic sources frozen / reviews complete — 2026-09-05 10:13 Omsk
+
+Ticket13 source SHA256b63621a850c23aa4d40f673e6f176570421e443cc0004e7218d9288e8d8452ed.
+Complete file68/68passed2925ms; focused8/8passed597ms; syntax/lint/diff pass. Five new regressions,
+14cases, exact original error retained including failed diagnostics. Actual callsite injected125ms
+sync latency still fails the two original100ms tests; release697ms and retention276ms both report
+settled=true/succeeded=true/causeClass=none. No actual runner latency or production fix inferred.
+Fresh Standards/Spec reviewers each0findings. Ticket12 reviews also0/0. Expected full test count
+after3+5 additive regressions:3241 (not a result yet). Both original source hashes now frozen.
+
+Root is launching debug/run-pinned-windows-gate.mjs with label20260905-diagnostics12-13. It pins
+WindowsNode22.23.2 and Bash children by collapsing PATH/Path, concurrency2, lint/check/unitTAP,
+exclusive new logfiles, and verifies both source hashes after each step. No source edits during
+the gate. Logs will be artifacts/windows-{lint,check,unit}-20260905-diagnostics12-13.log.
+The previous integrated0898 gate is already complete and not being repeated unchanged: this
+new gate checks only the now-integrated diagnostic candidate's full regression compatibility.
+No commits/push/live mutation yet; base/remote remain0898f55 and CI123failed.
+
+Owned common gate session88884 is active. Preflight confirmed Bash childNode22.23.2. LintEXIT0,
+7895ms, frozen hashes unchanged; syntax/handler check started. Resume this exact session and logs,
+do not launch a duplicate common gate. Stop editing both diagnostic test sources until it finishes.
+
+## Sandbox permission refusal / local gate restart — 2026-09-05 10:19 Omsk
+
+Session88884 is CLOSED EXIT1 after bounded operator stop; this is NOT a full test result.
+Lint passed7895ms, check passed22083ms(571JS/165handlers/106names); diagnostic source hashes
+unchanged. Unit reached2585 but test1549 (existing Windows owned-child timeout regression from11)
+failed: taskkill exited1 Access denied. Exact same pinnedNode focused invocation reproduced this
+under default sandbox (FAIL1225ms), and passed unchanged outside sandbox (PASS1248ms).
+This is a verified execution-permission difference, not a new project repair or weakened test.
+
+To avoid continuing a gate in the wrong permission context, inspected owned rootPID22548,
+exact run-pinned-windows-gate.mjs label20260905-diagnostics12-13, creation04:13:30.162781UTC,
+and its descendant snapshot. Revalidated root command/creation before taskkill /PID22548 /T /F.
+The owned root/workers exited; tool initially reported transient denied/unsupported child exits
+for13052/16084/27072. Follow-up read-only CIM proved all those and root22548/workers34152/22980
+absent; do not retry kills against reused numeric PIDs. No files or server state were deleted.
+The incomplete TAP/logs remain preserved; temporary test evidence was not broadly cleaned.
+
+Next root gate uses SAME FROZEN SOURCE outside sandbox, new log label20260905-diagnostics12-13-authorized.
+Do not count the interrupted sandbox attempt as passing, and do not create source changes for this
+permission refusal. Standard secret scan1554tracked+92candidate/848DockerCOPY passed; explicit
+scan of8new diagnostic/handoff/spec/checkpoint files also0findings.
+
+Authorized common gate session48724 ACTIVE, runnerPID6884. Label20260905-diagnostics12-13-authorized;
+Node/Bash22.23.2, concurrency2, exact frozen hashes43dd8ee4/b63621a8. LintEXIT0(8062ms);
+check started. Resume session48724/logs; old88884 is closed and must not be resumed/restarted.
+
+## Active authorized gate checkpoint — 2026-09-05 10:40 Omsk
+
+Session48724/runner6884 still ACTIVE; checkEXIT0(22582ms), frozen sources unchanged. Unit reached
+2602 with no not-ok reports. Existing1549 taskkill regression now passed inside the complete gate,
+confirming the permission-context correction without source edits. The partial release-pair case2600
+ran all five failure/retry pairs and passed445866.6946ms; multi-minute quiet TAP periods are expected
+within these parameter loops. Final3241count/pass/fail/skip totals are not yet available.
+
+Continue the authorized gate's exact logs only. No agent remains editing source; all four12/13
+Standards/Spec reviews are0findings. Scratch timing probe summary now includes its existing
+host-lock-settlement diagnostic line (display-only filter; not a test/production source change).
+
+Planned publication scope after gates: the two test sources, tickets12/13, related spec/PROGRESS.
+Keep local recovery-authority JSON, owner handoff, archive sidecars, runtime logs, checkpoint and
+debug probes local; do not include them merely because they are in working-tree status. Existing
+unrelated user changes remain untouched. No new source commit/push or VPS mutation since0898f55.
+
+## Still running / no pause — 2026-09-05 11:00 Omsk
+
+Authorized full gate48724 remains active at test2617, no not-ok reports. Long existing deploy
+parameter loops explain the slow TAP counter (2600passed445867ms,2605passed159831ms,
+2615passed157906ms,2616passed109476ms,2617passed97025ms). Do not restart this healthy running
+gate or count it as complete. Same frozen source43dd8ee4/b63621a8; no source edits/new commits.
+The latest user request is still continue autopilot, NOT pause. Continue work after final gate:
+scoped publication, then inspect actual newCI before any owner installation handoff.
+
+## Authorized common gate COMPLETE — 2026-09-05 11:23:36 Omsk
+
+Session48724 CLOSED EXIT0. Exact totals3241tests/3140passed/101skipped/0failed/0cancelled,
+3758432.7868ms; runner3758719ms. Both frozen test SHA43dd8ee4/b63621a8 unchanged. Lint/check
+passed and final standard secret scan1554tracked+92candidate/848DockerCOPY passed. Do not rerun
+this complete gate unchanged. Source remains on base0898f55 pending scoped12/13 commits.
+Publication candidates only six paths: two test files, two tickets, spec, PROGRESS. Operational
+authority/handoff/sidecars/debug/runtime journals stay local and are not release source additions.
+
+## Published diagnostics / CI124 ACTIVE — 2026-09-05 11:27 Omsk
+
+Scoped commit12 b086ca717abe6f04ad12cc52a13cd890d244162c; commit13/currentHEAD
+7dd3677fef6aea81563e46a26958dd4074a3ffa9. Exactly six paths above changed since0898f55; no
+production/scripts/UI/workflow/package changes. Normal non-force push to the authorized prototype
+branch succeeded; ls-remote confirmed exact7dd3677. main/production-hardening unchanged.
+Post-commit secret scan1556tracked+92candidates/848DockerCOPY passed; history383commits passed
+(session59351closedEXIT0). All local diagnostic/handoff/authority files intentionally remain local.
+
+Actual run124: https://github.com/bublevoin-byte/easyboostege/actions/runs/33947239067
+Job: https://github.com/bublevoin-byte/easyboostege/actions/runs/33947239067/job/101255453814
+Exact7dd3677, started11:27Omsk, IN PROGRESS. CUA ciRunsTab is browser1/tab3, now this job.
+Earlier CI123 is finalfailed, old raw Azure link expired; do not use it for124. Observe actual
+new journal for100ms settlement evidence and full real-flock phases. No deploy/installation yet.
+Do not recreate archives until CI clears the source; helper7ab itself remains unchanged.
+
+## CI124 previous100ms cases PASS — 2026-09-05 11:32 Omsk
+
+Actual job UI search `next acquisition settles` showed current test1494PASS22.835336ms and
+adjacent test1495 typed retentionPASS6.90335ms (oldCI123 failures1489/1490 shifted by5new tests).
+Both original100ms deadlines are unchanged. This proves non-reproduction in124, not the exact
+cause of123 or a production repair. Preliminary/PG integration stages passed; full canonical
+gate still active. Actual full real-flock outcome and final complete raw log remain required.
+
+## Limited server read-only recheck — 2026-09-05 11:39 Omsk
+
+Node22.23.2, legacy marker9e70f9f5…2dfda and Compose91d2484b…9d7d7 unchanged. Both local/public
+health ready with storagepostgres. Root disk available4697968640bytes, tmpfs815538176bytes.
+No container/DB inspection or archive upload/install/recover/cutover/deploy executed.
+Root mistakenly requested unsupported `easyboost-staging-deploy --helper-info`; it returned
+`invalid staging deploy bundle invocation`. Generated launcher validates deploy's four arguments
+before environment/operation dispatch; the invalid one-argument request is refused there. Do not
+reuse that invented flag. This check did NOT reverify installed helper digest; last verifiede085
+still comes from the earlier full baseline. Source-reviewed info CLI is staging-helper-bundle.js,
+not a deploy option. No reason to change project code or retry a deployment for this probe error.
+
+## CI124 at real-flock boundary — 2026-09-05
+
+Visible actual job results2733/2734/2735 (three ticket12 diagnostics regressions) allPASS onLinux.
+Prior cutover2583–2585, protected disk workspace2590, symlink replacement2630 and deploy checks
+through2651 also visibly passed. The next ordered test is2736 real Linux flock; await its actual
+result and bounded phase evidence before selecting any repair. Do not infer overallCIpass from
+the visible fragment, and inspect full raw log at completion for all failures. No source changes
+or additional pushes while124 runs; currentHEAD/remote7dd3677. No active local gate sessions.
+
+## CI124 real-flock failure / useful phase evidence — 2026-09-05
+
+Actual test2736 FAILED452274.233808ms at integration test687/caller815, waitForFile237:
+Timed out waiting for /tmp/easyboost-real-flock-5zthoS/barriers/tree.
+Bounded snapshot:elapsedMs120007,lastPhase=config-json-complete,upCount=missing,tree=absent,
+stdout/stderr both empty. Milestones:deploy-start0,deploy-build-barrier107453ms,
+deploy-exit329976ms(status0),rollback-start0. Rollback did not reach its activation counter/barrier
+within120s; last recorded fakeDocker phase alone does not prove whether an earlier build occurred,
+because config may repeat. Do not claim exact root cause or change deadlines without a tight loop.
+
+Both earlier100ms failures did not recur (1494PASS22.835336ms,1495PASS6.90335ms). Three new
+diagnostic regressions2733–2735PASS. RemainingCI124 continues through rollback2747; notfinalyet.
+Root plans a bounded installed-preflight performance diagnosis, no speculative production change.
+The user has NOT asked to pause. Publishedsource7dd3677/localfull3241passed remain valid local
+evidence, not CI-clearance or owner installation approval. No additional push or server mutation.
+
+## CI124 FINAL — 2026-09-05 12:16 Omsk
+
+Actual raw job log (1,357,181 characters) inspected in full DOM, all `not ok` entries extracted:
+exactly one failure2736, the real Linux flock rollback/tree timeout described above. Final unit
+totals3213tests/3151passed/1failed/61skipped/0cancelled,2561238.213625ms. PostgreSQL integration
+51/51passed,15408.789703ms. Job finished06:10:58UTC, duration43m47s; later build/artifact/browser
+release gates did not run after unit exit1. No rerun issued. Signed raw-log URL is not persisted.
+
+Ticket14 actual installed leaf verifier measurements complete but do not reproduce whole timeout.
+Cached image lacks /usr/bin/python3 required for real POSIX session durable publication, so the
+bounded launcher path refuses before child spawn. No bypass or guessed production repair applied.
+Root is checking already-installed local Linux alternatives read-only; source/remote remain7dd3677.
+
+## CI124 bounded seam available locally — 2026-09-05 12:22 Omsk
+
+Cached44f22c911346 has /usr/bin/python3, Bash and flock. Existing39c9d2a20465 Node22.23.1
+was copied, without downloads, to the exact new temporary directory
+C:/Users/4FE4~1/AppData/Local/Temp/easyboost-ci124-linux-runtime-08f4c66031ef4de6ab02c402b93fd3d6/node.
+Node124835376bytes, SHA93956de2e59480474a7b46571da1651180b1a050cdf32641ebec4ce6e478e068.
+Read-only repo/runtime mounts, networknone, uid1000, isolated512MiB executable /tmp tmpfs.
+Root executed ticket14 --bounded probe unchanged in this image: EXIT0,6.303s; actual supervised
+true185.2ms; common verify-helper688.4/698.21/724.43ms; Compose518.97/531.07/533.98ms.
+This enables further actual Node-chain measurements, not a reproduction of the whole CI timeout.
+Agent14 continues the same diagnosis-only ticket. The earlier documented Docker Desktop flock
+PID0 limitation remains: do not repeat the full scenario or bypass its parser to green.
+No source/test/workflow edits, new commits/pushes or server writes. The copied runtime remains
+in the exact task-owned temp path until the diagnostic worker finishes; do not remove while used.
+
+## Native feedback ticket15 ACTIVE — 2026-09-05
+
+Ticket14 real fd9/inherited-chain component loop PASS twice7.79/7.62s. Descriptor capture130–144ms,
+chain67–69ms; real supervised true296–343ms versus239–244ms; nesting depth0/1/2 about0.4/0.65/0.93s.
+These are measured overhead, not the cause of the native whole-scenario timeout. No repair chosen.
+Ticket14 and two debug probes contain exact commands/scopes; operational/source files unchanged.
+
+Fresh worker /root/ci124_native_diagnostic_feedback owns only new diagnostic workflow,
+.scratch/staging-v4-cutover/diagnostics/ and ticket15. Separate native job will run the exact
+unchanged failing test early with bounded category-only owned-process observation; canonical CI
+must remain byte-identical. No credentials, signal intervention, guard/deadline changes or deployment.
+Root owns specs/checkpoint and reviews/common gate before any authorized-branch publication.
+Local full gate runner now accepts extra explicit frozen source paths after its label, and always
+freezes canonicalci.yml too. Do not run it until worker source freeze. Last complete gate48724
+and published7dd3677 remain historical/current evidence, respectively; no active local gate now.
+
+## Ticket15 validation scope — preserve completed full gate
+
+Read actual run-unit-tests.js: npm test selects only test/*.test.js. Git diff7dd3677 is empty
+across all production/source/test/package inputs and both canonical CI/deploy workflows. Ticket15
+adds only an isolated diagnostic workflow and scratch runner/tests, with its own explicit checks.
+The completed pinned full gate48724 (3241tests/3140pass/101skip0fail) remains the full local baseline;
+do not repeat its hour of byte-identical product tests solely for the new diagnostic job.
+Root re-ran the two existing files that consume PROGRESS/release-workflow evidence:
+frontend-aisy-release + speaking-release-hardening,20/20PASS2468.8949ms onNode22.23.2.
+After ticket15 freezes, run all new diagnostic tests, fresh lint/check, scoped secret scans and
+independent Standards/Spec reviews, and reverify product/canonical workflow diff is still empty.
+No full CI clearance is claimed: native124 remains failed and native125 will still run canonicalCI.
+
+## Tickets14/15 published — 2026-09-05
+
+Local commits 0a2ffcfe516ca5936bf3467a524d812906b62fa7 (component timing evidence) and
+89a70a12c9f185240c371640c09f107824cb110a (separate native-lock diagnostic job) pushed normally
+to the sole authorized branch prototype/aisy-today-visual-v1. Nine scoped paths only; product,
+scripts, existing test suite, package inputs and canonical CI/deploy workflows unchanged from7dd3677.
+Both independent ticket15 Standards and Spec reviews returned zero findings. New observer tests:
+pinned Windows22.23.2 11pass/1Linuxskip/0fail (753.4057ms), cached Linux22.23.1 12pass/0fail
+(1041.968653ms). Fresh npm lint/check passed; 20 affected release/progress contract tests passed.
+Completed full gate48724 reused for byte-identical existing product/test inputs as documented above.
+Final scoped/current secret checks passed (1563 tracked files plus92 candidates;848 Docker COPY
+files), and post-commit history scan passed385commits. All five reviewed diagnostic source hashes
+rechecked unchanged. No additional full local test session is running.
+
+Next: discover the new native diagnostic and canonical CI runs from GitHub UI; retain original
+real-flock test semantics and extract actual category observations before choosing a repair.
+The category sampler is not a CPU profiler or exact invocation/time counter. CI124 remains red;
+this publication is not deployment clearance. No VPS upload/install/recovery/cutover/deploy done.
+
+## Native runs discovered and local storage comparison — 2026-09-05
+
+Remote ls-remote confirms89a70a12c9f185240c371640c09f107824cb110a. GitHub UI shows canonical CI125
+run33951238113/job101266338775 and new Staging lock diagnostic1 run33951238186/job101266338908,
+both started12:57Omsk and currently running. Diagnostic finite observer contracts step passed1s.
+Real unchanged scenario emits30-sample category reports; at240372ms,240samples,6omitted,
+zero truncated snapshots,8621metadata reads. This is not a final result; GitHub live UI truncates
+long report lines, so use actual complete raw log after completion before quantitative conclusions.
+
+Root ran existing ticket14 --chain component command twice without edits, cached image44f22c911346,
+same mounted Node22.23.1 and read-only repo/runtime, networknone, uid1000, disposable --rm container.
+First used ordinary container writable layer for private /tmp (no --read-only/--tmpfs flags);
+second restored read-only root with512MiB executable /tmp tmpfs. No other command/input change.
+Ordinary layer whole8.579s, tmpfs7.539s; both all real authority/status assertions passed.
+Top command times ordinary/tmpfs ms: one true421.21/367.60; four true1398.34/1285;
+depth1 714.46/650.35; depth2 1030.64/949.11; common bundle1738.42/1597.46;
+common Compose1412.22/1276.20. Generation install644.67/444.99ms. Direct descriptor invocation
+~126–135ms/~129–136ms. Real control creation mostly13–19ms/8–12ms after first43ms/11ms.
+This local Docker filesystem difference does not reproduce the native107s/330s/120s failure.
+Neither filesystem is claimed equivalent to GitHub runner storage. No cause/repair selected.
+Commands completed exit0, no active local test process remains; exact cached runtime retained.
+
+## Native diagnostic1 FINAL — 2026-09-05 13:06 Omsk
+
+Complete raw log41788characters read from actual GitHub UI (signed URL not persisted).
+Run33951238186/job101266338908 at89a70a1: failed, job7m17s; Node22.23.2 verified in setup.
+Observer selftests12/12pass1063.571282ms. Exact single real-flock scenario FAILED427420.723302ms,
+no skips/cancellations. Same rollback tree barrier:elapsed120021ms,lastPhaseconfig-json-complete,
+upCountmissing,treeabsent,stdout/stderrempty; test687,waitForFile237,caller815.
+Milestones:deploy-build99461ms,deploy-exit304610ms(status0),rollback-start0.
+This reproduces the same native symptom without other unit tests in its job; canonical-suite
+co-running tests are not necessary for the failure. It does not establish a precise cause.
+
+All15 report lines complete in raw log. Finalelapsed427526ms,samples426,omitted9,truncated0,
+reads15334,exit1. Category observations/max:node852/3,bash730/6,session-supervisor613/3,
+command-supervisor432/2,transaction-supervisor424/2,python62/2,runtime-authority25/1,
+unknown4/1; bounded-stream/compose-contract/installer/release-archive/stat each1/1.
+Parent/child residency overlaps; no CPU, invocation-count or syscall-duration conclusion follows.
+Original child exit was preserved and observer ended without reaching its independent bound.
+Canonical CI125 still running; no unchanged rerun or additional publication issued.
+
+## Ticket16 ACTIVE — native short component comparison
+
+Root read refreshed autopilot/to-spec/to-tickets/implement/diagnosing-bugs instructions and
+created scoped spec/ticket16. Fresh worker /root/ci125_native_component_baseline owns only new
+fixed bounded-command diagnostics, its README section, this ticket and one early step in the
+separate diagnostic workflow. Existing sampler/tests/product/scripts/canonical CI stay unchanged.
+Purpose: run the already measured real fd9/inherited-chain component on native GitHub, not to
+declare a production cause from cumulative residency. No arbitrary commands, dependencies or
+VPS mutations. Root owns reviews/common checks, shared progress and any later publication.
+CI125 continues on89a70a1; no rerun/cancellation. No active local long-running command.
+
+## Ticket16 source freeze / root checks — 2026-09-05
+
+Worker /root/ci125_native_component_baseline completed the six scoped files. Exact five source
+hashes are in ticket16; root rechecked all unchanged. No product/script/test/package/canonical CI
+or existing sampler changes. Component --chain matrix preserved, fixed CLI plus finite error/cleanup
+tests. A failing early workflow step remains failing and skips downstream; no continue-on-error.
+
+Root fresh pinned Windows22.23.2 run of both diagnostic test files and two affected existing
+release/progress contract files:36tests/33pass/3Linuxskip/0fail,2781.4947ms. npm lint EXIT0(8.406s);
+npm check EXIT0,571JS/165handlers/106names. Check exec66601 is CLOSED, not running.
+Root cached Linux22.23.1 both diagnostic files together16/16pass0skip0fail8355.271785ms,
+real matrix7149.337457ms; networknone/read-only mounts/private512MiBtmpfs disposable container.
+Scoped secret manifest ci126-candidate-files.json passed1563tracked+7explicit,1568unique;
+standard scan passed1563tracked+92explicit;848Docker COPYinputs verified in both.
+The temporary scan manifest is local-only and must not be published.
+
+Independent Standards review /root/ci126_component_standards_review returned0findings.
+Spec review /root/ci126_component_spec_review is still pending. No commit or new publication yet.
+Full local gate48724 remains applicable to byte-identical product/test inputs, not native clearance.
+CI125 still runs on89a70a1; isolated native diagnostic1 remains failed at the original rollback barrier.
+
+## Ticket16 review correction required — 2026-09-05 13:31 Omsk
+
+Spec review found1P2 in bounded-timing-chain.mjs: timing formatting reads invocationMs before
+preserving a nonzero supervisor result. The real unchanged supervisor may return143 on an early
+parent-identity mismatch without calling the timing callback; undefined.toFixed would replace143
+with generic1. This is a diagnostic status-preservation defect, not the original deployment cause.
+Same worker is correcting only ticket16 and adding RED/GREEN at that actual early-return seam.
+Root's old five-source freeze/common results above apply to the pre-correction candidate; recheck
+changed diagnostic tests/hashes and re-review before commit/publication. No new commit or push.
+
+## Ticket16 corrected, reviewed and published — 2026-09-05 13:40 Omsk
+
+Same worker reproduced actual early supervisor143 + absent callback in1.391ms; old formatter threw
+TypeError(toFixed). New completeComponent returns nonzero status before optional formatting, and
+the actual measurement caller uses that seam. Linux actual-parent-starttime-mismatch regression
+proves143 passes through both diagnostic result layers without launching a child or mocking production.
+Both independent re-reviews returned0findings; originalP2 resolved. Current five hashes are in ticket16
+and root rechecked them unchanged. Existing full real-flock test, sampler, product, scripts and
+canonical CI remain byte-identical to89a70a1/7dd3677.
+
+Fresh root final checks: Windows pinned22.23.2 both diagnostics plus20existing release/progress
+contracts37tests/33pass/4Linuxskip0fail3968.2771ms. Cached Linux22.23.1 both diagnostics17/17pass,
+0skip0fail8172.993216ms; actual early143 case0.916087ms and full real component matrix6955.605031ms.
+Fresh lint/check EXIT0 (sessions15931/47456 CLOSED),571JS/165handlers/106names. Explicit3mjs syntax
+and repository-rule lint passed in worker. Scoped secret scan1563+7/1568unique passed before staging;
+final staged standard scan1567tracked+92explicit/848Docker COPYinputs passed. Diff checks passed.
+Completed full local gate48724 is retained for unchanged existing product/test inputs as justified.
+
+Single scoped commit abd0e89d6f28ccd9d07639a8e5aea2def5b0defb:
+test(staging): compare native bounded command timings. Exactly8files (six ticket16files + spec/PROGRESS).
+Postcommit history scan386commits PASSED; session53004 CLOSED. Normal push to sole authorized
+prototype/aisy-today-visual-v1 completed; ls-remote confirms exactabd0e89. No other branch pushed.
+No active local test/history commands remain. No archive rebuilt or VPS mutation performed.
+
+Next discover native diagnostic2 and canonical CI126 via actual GitHub UI, read native component
+timings early, and collect complete CI125 raw log once final. CI125 not cancelled/rerun. Never
+claim diagnostic component green means deployment ready; isolated diagnostic1 still reproduces
+the unchanged rollback120s barrier failure. Original failed CI/native timelines remain above.
+
+## Native comparison and CI125 final — 2026-09-05 13:54 Omsk
+
+CI125 run33951238113/job101266338775 on89a70a1 finished FAILED at07:41:36UTC,43m43s.
+Root read the complete raw DOM (1357121characters), searched all not-ok records: exactly2736,
+the unchanged real-flock rollback/tree scenario. Unit3213tests3151pass1fail61skip0cancel,
+2562799.385756ms. PostgreSQL51/51pass15054.762808ms. Lint/check, production high-severity audit
+and configuration admission passed; later frontend build/artifact/browser/performance and remaining
+workflow gates did not execute after unit failure. Existing moderate audit findings are not zero.
+Failure454184.436078ms: tree absent at120020ms, config-json-complete, up-count missing, both
+captured streams empty. Deploy build barrier107936ms, successful deploy exit331363ms, rollback
+start0. No new independent failing test, unchanged rerun, cancellation or server operation.
+
+Native diagnostic2 run33953216370/job101271719934 onabd0e89 finished FAILED at07:48:48UTC,8m3s.
+Ubuntu24.04.4/image20260831.293.1, actual test Node22.23.2. Early component contracts5/5pass,
+13845.011493ms (real matrix13661.230504ms); observer contracts12/12pass1047.885835ms.
+The direct component matrix then completed all20fixed rows/status0/fixture_removed1. Native
+operation totals in milliseconds: fixture533.65, true584.27, repeat1949.53, depth1 1034.21,
+depth2 1493.59, bundle2548.88, Compose2054.94. Corrected local direct comparison from ticket16:
+fixture460.74, true403.61, repeat1301.62, depth1 672.48, depth2 963.68, bundle1618.84,
+Compose1326.32. On native, descriptor invocation173.35–254.08ms versus local130.39–136.32ms;
+chain125.99–127.78ms versus68.48–69.54ms. Most operation totals are about1.45–1.57times local.
+The25s workflow step contains two matrices, not one25s component operation. Nested rows overlap.
+
+The original full scenario still failed448039.482152ms (TAP448117.095303ms): rollback/tree absent
+at120023ms, same config/up-count/stream signature; deploy build106021ms, exit325392ms. Final
+sampler448152ms,446samples9omitted0truncated16215reads, original exit1 preserved. Two isolated
+native runs reproduce the same symptom. Component success and measured slowdown do NOT identify
+the exact causal operation, provide a seconds-long red-capable loop, or clear deployment.
+
+Canonical CI126 run33953216362 remains in progress onabd0e89; job ID not yet inspected. No local
+long-running process, source change, new archive or VPS mutation. Next work is minimising the
+rollback preparation path while retaining its real installed launcher/authority and exact symptom.
+
+## Ticket17 running / live safety readback — 2026-09-05 13:59 Omsk
+
+Root refreshed applicable pipeline instructions and wrote spec/ticket17 before delegation to fresh
+/root/ci126_rollback_minimisation. Worker owns only two new local debug files and ticket17; root owns
+shared records and any later review/publication decision. No production fix or timeout change.
+Canonical CI126 job ID discovered through GitHub UI:101271719955 (run33953216362,abd0e89), still
+running. CI125/native2 final evidence above is authoritative; neither run was rerun or cancelled.
+
+Limited SSH read-only safety check completed EXIT0: Node22.23.2, Compose SHA remains91d2484b9cb03c6d7b5c2b26b36bc7f2b8abd3794285abf952927ffa7039d7d7,
+release marker remains9e70f9f501cfa6e65f509c114a08a3e0dbb86c56f55ff2911ae7aa6c5522dfda,
+both local and public health ready/postgres. No helper install, recovery, archive upload, deploy,
+container operation or metadata mutation. This limited check does not refresh recovery authority.
+
+Root reviewed post-deploy fixture consumers: RELEASE_STATE must be absent because normal
+finalization removes the temporary image reference; stable image/container are candidate. Both
+retained archive pairs and active candidate tree/marker required. Successful finalization leaves no
+transaction/recovery/reservation/workspace residue. Worker separately noted actual copied payload
+mode0444 with owner-writable directories. Fresh lock/process history remains a minimisation
+difference to document, not assumed equivalent. Existing full local gate evidence remains unchanged.
+
+## CI126 final / rollback diagnostic review — 2026-09-05 14:35 Omsk
+
+Canonical CI126 run33953216362/job101271719955 onabd0e89 completed failed at08:26:10UTC.
+Root read the full1,357,469-character raw log through the GitHub UI, not a virtualized excerpt:
+3213tests/3151pass/1fail/61skip/0cancel,2663117.071924ms. PostgreSQL51/51pass15374.101792ms.
+Sole failure2736 remains original real-flock rollback/tree timeout:120021ms,
+config-json-complete, no up-count/tree/stdout/stderr; test459743.106587ms. Its successful deploy
+build barrier109362ms and exit336993ms precede the failing rollback. Lint/check passed; later
+build/artifact/browser/performance/history stages did not execute. Production audit passed its
+high-severity threshold but still lists3moderate issues; npm-ci all-dependencies audit listed
+3moderate/1high. No dependency changes or claim of zero vulnerabilities.
+
+Ticket17 local attempt proved prepared fixture807ms, then child125 maintenance-lock refusal841ms;
+not the original bug and not repeated. Standards review0. Spec review found one P2: process exit
+must be recorded separately from pipe closure so a descendant retaining stdio cannot hide a
+launcher's finite failure behind124 or a false matching timeout. Original worker is correcting
+the diagnostic and adding a finite real-child regression; no production/test/workflow changes.
+Root fresh pre-correction focused suite42tests/37pass/5Linuxskip/0fail2136.1041ms, lintEXIT0,
+checkEXIT0(571JS,165handlers/106names). Recheck changed diagnostic after freeze. No active root
+test session remains. No new commit/push/archive/live operation; HEAD remainsabd0e89.
+
+## Reviewed local rollback point and next native attempt — 2026-09-05
+
+Ticket17 committed locally as5c5994786b120f69a399486a6c3a30b3a4e7ddb1 after final Standards0/Spec0.
+The P2 exit-versus-pipe-close defect is repaired and covered by a real finite Linux descendant
+regression. Final code hashes dd2acc814a2a5fc0763c6ca87d6bfde55d51fc6f4ff1b7d3c5346373dbb323af
+and82ffd5694713ce203e0dafb0e9335d76a6702748bf394b8beaf91fa874c3c902. Worker Linux6/6;
+fresh root43tests/37pass/6Linuxskip/0fail1882.4667ms, explicitmjslint2PASS, rootlint/checkPASS,
+secret scan1567tracked+4explicitPASS, whitespacePASS. Full Windows3241/3140/101 evidence still
+applies only to unchanged existing product/scripts/test/package/canonicalCI inputs.
+
+No push yet: remote remainsabd0e89. Root then wrote spec/ticket18 and delegated fresh
+/root/ci127_native_rollback_job to add one independent6minute hosted-native job invoking the
+reviewed rollback-only command, with explicit outer-disposable-environment lifecycle semantics.
+Existing canonical and full diagnostic jobs remain intact. Root owns final reviews, scoped
+publication and native result. No actual fullrollback retry, archive build or VPS mutation.
+
+## Ticket18 published / native run started — 2026-09-05 14:51 Omsk
+
+Root committed ticket18 asbc6313c72874431c1303ecce48e8362532e31bf6, then pushed17+18 together
+only toprototype/aisy-today-visual-v1. Remote exact SHA readback confirmed. Standards0/Spec0;
+fresh root43focused contracts/consumers EXIT0, full lint/checkEXIT0(571JS,165handlers/106names),
+explicitmjslint/syntaxPASS, scopedsecret1570tracked+5explicit/1572uniquePASS, history388commitsPASS.
+No remaining root test sessions. Unrelated files/local recovery artifacts preserved unstaged.
+
+GitHub diagnostic3 run33956320307 onbc6313c has independent jobs:
+native full101280204520 and reduced rollback101280204635. Canonical CI127 run33956320274
+job101280204608 is independently running. No job cancelled/rerun, no deployment job triggered.
+Reduced native contracts passed; actual installer567ms/exit0, prepared equivalence2488ms;
+rollback started with original120000ms bound and reported progress25022/50010/75004ms. This
+native run passes the local Docker refusal boundary; final barrier/settlement outcome pending.
+
+Ticket18 workflow SHA3b4e0b0642ed058bae8c77c2c98ea5daca4b8567341e0049e16aeee31f532587;
+diagnostic0e883cc5c6028c2eec5d991944af6900d102771b0bc74c24092df92cc554e873;
+README63bd0216f9e53c8af393cb63e86ec6556d5b31967e3a93d1b528a56ace7747d4.
+Only lifecycle comments/labels changed in the existing reduced command; helperCompletedCleanly
+does not assert an independent census of descendants. Existing full native job and canonicalCI
+inputs unchanged. VPS untouched; all release archives remain historical/CI-gated and uninstalled.
+
+## Reduced native result / next bounded observation — 2026-09-05
+
+Root read full raw reduced job101280204635: native contracts6/6pass2133.66462ms, installer567ms,
+equivalence2488ms. Initial120018ms snapshot is other-timeout, lastPhase build-complete, upCount
+missing, tree absent, stdout/stderr0, exited=false/closed=false. After additional30030ms the
+launcher/pipes remained unsettled at150049ms. CLI124, final08:52:23UTC. This is not the original
+config-json-complete signature and does not prove deadlock or equivalent omitted process history.
+Ticket18 complete as diagnostic delivery, not repair. Existing full native3job101280204520 also
+completed failed8m8s; complete raw details being collected. CI127 still independently pending.
+
+Root wrote spec/ticket19 before delegating fresh /root/ci128_rollback_phase_progression. It owns
+only existing reduced diagnostic/test, diagnosticsREADME and ticket19; no production/workflow
+edits. Record bounded existing phase progression and late-tree appearance. Preserve frozen120s
+failure, even if later clean completion occurs. Only disposable diagnostic later-observation budget
+becomes180s and outer330s within existing6minutejob; no production or canonical-test deadline
+change. Finite real-child TDD at actual observer seam; no Docker Desktop rollback retry. Root
+owns final reviews/common gates/publication/native result. No further commit/push or live action.
+
+Native3 full raw log50,243characters read completely: component5/5pass10847.384534ms,
+observer12/12pass1057.58314ms. Original scenario1fail456598.895151ms(TAP456670.300916ms):
+same120006ms/config-json-complete/upCount missing/tree absent/empty streams signature;
+successful deploy build108687ms, exit333915ms. Final sampler456702ms/454samples/8omitted/
+0truncated/16526metadata reads, originalexit1; completed08:57:46UTC. No timing/cause inference
+from sampled residency. Component direct totals: fixture541.96,true613.59,repeat1967.85,
+depth1=1046.75,depth2=1518.43,bundle2575.35,Compose2093.41ms; allstatus0, fixture_removed1.
+
+## Ticket19 frozen / root focused gate — 2026-09-05 15:18 Omsk
+
+Fresh worker /root/ci128_rollback_phase_progression completed only its four owned diagnostic
+paths. Code SHAe9162cbaef0dcad230d32a8d6f285622260829c13d9d36cd06d34951bd6a633f;
+test1267da2184e7eae8d2a15e8f6711eaee6f9973a55cba7ef1e4daed907bee801d. Worker finite-child
+Windows11tests/9pass/2Linuxskip/0fail22129.3172ms; cached Linux11/11pass23662.913213ms.
+No actual Docker Desktop rollback retry. Phase rewrites use sampled existing-file metadata;
+repeated config-json phases are not a unique location or exact invocation count.
+
+Root fresh focused diagnostics + release/PROGRESS consumers48tests/42pass/6Linuxskip/0fail/
+0cancel22341.8006ms. Common lint/checkPASS571JS,165handlers/106names; explicitmjslint2PASS;
+scoped secrets1571tracked+6explicit/1573uniquePASS; whitespacePASS. Original scripts/test/
+product/package/canonicalCI inputs remain identical to7dd3677fef6aea81563e46a26958dd4074a3ffa9;
+the completed full Windows baseline is not rerun. Diagnostic workflow hash remains3b4e0b0642ed058bae8c77c2c98ea5daca4b8567341e0049e16aeee31f532587.
+
+Independent Spec review0findings; Standards review pending. No new commit/push yet, no VPS
+mutation. Latest public readiness read at about15:03Omsk returned ready/postgres; no new live
+metadata inference. CanonicalCI127 remains in progress; native3 full/reduced failures above
+remain the latest native evidence. No release artifact rebuilt or deploy clearance claimed.
+
+## Ticket19 publication — 2026-09-05 15:20 Omsk
+
+Standards review also0findings. Root committed seven scoped files ase3bac627308d077b32833e06cf8f6d9e4bf077a4
+and pushed onlyprototype/aisy-today-visual-v1; remote exact SHA readback confirmed. History scan
+389commitsPASS. Unrelated dirty files and checkpoint remain unstaged. No further running root
+test processes. Native diagnostic4 run33957694010: fulljob101283898604, reducedjob101283898728.
+CanonicalCI128 run33957693989 also started; earlierCI127 is still running independently. No
+cancellation, rerun, deploy workflow, artifact build, upload or VPS mutation. Native result pending.
+
+## Ticket19 native finding / ticket20 attribution — 2026-09-05
+
+Root read full native4 reduced log. Contracts11/11pass23710.281199ms; installer559ms,
+equivalence1012ms. Initial120024ms exact matching-original-timeout (config-json-complete,
+missing upCount/tree, empty streams, launcher live). Continued observation proves late tree
+first seen144073ms and clean helper exit/pipe closure234109ms, status0, stdout138bytes/stderr0.
+Later observation114084ms; diagnostic preserves exit1. Eleven allowlisted phase rows, none omitted;
+full timeline recorded in ticket19. Job finished09:24:33UTC,4m29s. This run is slow forward progress,
+not deadlock; does not prove an independent descendant census or make original CI green.
+
+Ticket19 marked done locally as delivered. Root wrote spec/ticket20 and delegated fresh
+/root/ci129_supervisor_cost, owning only ticket20 and optional new local debug cost probe/test.
+It will measure real successful bounded-command lifecycle costs and propose a minimal next fix;
+no production changes/expanded framework/new workflow/push/VPS actions. Ranked hypotheses were
+announced: repeated supervision, real runtime/file verification, fixed settlement waits. Spec
+explicitly justifies seconds-scale component attribution while unchanged120s native scenario
+remains the final red-capable validation. No additional full-suite or actual Docker rollback retries.
+
+Native4 original full job101283898604 completed failed8m1s; full raw evidence being collected.
+CanonicalCI127 still in progress at this check; CI128 also pending. Latestremote remains e3bac62.
+
+Native4 full raw read completely: same original120018ms/config-json-complete timeout, empty
+streams, missing tree/upCount. Original test448710.305124ms/TAP448789.078519ms; deploy build
+109086ms, successful deploy exit325846ms. Component5/5pass11054.808821ms, observer12/12pass
+1117.059896ms. Sampler448825ms/446samples/8omitted/0truncated/16439metadata reads, exit1;
+job completed09:28:06UTC,8m1s. Direct operation totalsms: fixture764.25,true528.02,
+repeat1916.13,depth1=958.92,depth2=1403.90,bundle2431.14,Compose2183.76; allstatus0 and
+fixture_removed1. Sampled residency still not CPU work or invocation counts. No new failure
+signature in this diagnostic. Full canonicalCI127/128 final results still pending.
+
+## CI127 final / ticket20 root review — 2026-09-05
+
+Root read full CI127 job101280204608 log (1358417characters). Finished09:35:47UTC,
+46m12s:3213tests3151pass1fail61skip0cancel2704509.426217ms. PostgreSQL51/51pass
+15314.882389ms. Sole2736 original flock scenario431942.921317ms: tree120024ms,
+config-json-complete, missing tree/upCount, empty streams; successful deploy build100364ms
+and exit309335ms. Lint/check565JS165handlers106names PASS. Production audit threshold PASS
+with3moderate advisories; install's all-dependency report additionally1high. No zero-advisory
+claim or audit fix. Later build/artifact/browser/performance/history steps did not run.
+CI128 run33957693989/job101283898195 remains in progress at this independent check.
+
+Ticket20 worker measured real inherited-chain component285–301ms, invocation74–77ms wall,
+78ms controller CPU. Descriptor duplicate hash is admission-only, not recurring chain work.
+Source-derived reduced pre-tree path has6pair-verifier calls/42supervised commands, not a native
+observed count. Root independently read existing capture/verify/archive interfaces and caller
+status normalization. Preferred next candidate is one purpose-specific read-only pair verifier,
+not deleting verification, caching executable authority, or raising120s. No production edits yet.
+
+Fresh Spec review0findings. Standards found reporting could mask a known failed child status;
+same ticket worker is making a minimal regression fix before freezing again. Root initial focused
+gate13tests10pass3Linuxskip0fail289.5033ms; common lint/checkPASS571JS165handlers106names;
+explicitmjslint2PASS. Production/scripts/test/package/canonicalCI diff versus7dd3677 remains
+empty, so completed full Windows baseline not repeated. No new commit/push or VPS mutation.
+
+## Ticket20 final freeze — 2026-09-05 16:00 Omsk
+
+Reporting-status P2 corrected via shared bounded report seam and real finite child23/0 regression.
+Final Spec/Standards both0remaining findings. Worker Linux6/6pass3547.79ms; Windows3pass3skip.
+Root26tests23pass3Linuxskip0fail0cancel2173.5942ms; commonlint/checkPASS571JS165handlers106names,
+explicitmjslint2PASS, scopedsecrets1572tracked+9explicit/1576uniquePASS, diffcheckPASS.
+ProbeSHA3d183f7f21065ff271128bcf42bda8a7b0873d9dd24cc9f594a48d55f0e08bb0;
+testSHA dc1f68fb0419dd037f59602acdafa83d6eacb5dbfdad2595025d1906001d6ed7.
+Original timing tables retain pre-report-fix exact provenance; no repeat experiment needed.
+Production input equality still checked; completed full Windows3241/3140pass/101skip applies.
+Ticket20 marked done for its scoped diagnostic commit. Root will keep it local until next
+production repair is gated, avoiding another unchanged native/full CI run just for diagnostics.
+Next ticket21 spec is drafted in session store, not written/implemented until20commit. No VPS
+upload/install/recover/cutover/deploy or new release archive. Unrelateddirtypaths preserved.
+
+Ticket20 committed locally as62614030bc7b61596c425c0fb0be3a338e7b22e3 (6files). No push;
+remote remains e3bac62. Ticket21 spec and file now written before worker implementation.
+Worker will own runtime-authority/common shell/new pairtest and bounded optional pairbenchmark;
+root owns shared docs, reviews, full fresh gates and eventual authorizedbranchpublication.
+Selected full purpose-specific7-to-1 composition, not smaller capture-only2-to-1 optimization.
+Single60s aggregate tightens prior budget; old raw-stage status distinction explicitly documented,
+all existing caller fail-closed outcomes required. Existing tests/checks never removed or weakened.
+
+## CI128 final / ticket21 implementation underway — 2026-09-05
+
+Root read full CI128 run33957693989/job101283898195 log1357947characters. Final10:06:53UTC,
+46m48s:3213tests3151pass1fail61skip0cancel2743499.943905ms; PG51/51pass15230.115921ms.
+Sole2736originalscenario430642.154332ms; tree120013ms/config-json-complete, missingtree/upCount,
+empty streams. Deploy build99843ms and successfulexit307985ms. Same known failure, not newcause.
+Lint/check565JS165handlers106names and productionauditthresholdpassed (3moderate; installreport
+also1dev/high). Later release/build/browser/performance/history/quality steps not executed.
+No pending native/canonical runs remain for e3bac62; no retries/cancellations/dispatch occurred.
+
+Fresh /root/ci130_compose_release_pair owns ticket21 only. It recorded module/CLI RED→GREEN,
+actual LinuxshellcompositionRED7commands→GREEN1, and realfinite failed-child caller mappings.
+CurrentfocusedLinux19pass2owner-onlyskips; benchmark/finalregressions still in progress, not a
+final frozen gate. Root has not run fullsuite on changed production yet or committed/pushed21.
+Localhistorical artifactREADME/ownerhandoff now warn explicitly that helper7ab70170 and every
+oldarchive are not the changing ticket21 repair; no newartifact is built or safe toinstall.
+
+Public readiness recheck16:11Omsk: sandbox curl could not connect; the same bounded10s read-only
+request with approved network access returned0 and ready/postgres. First connection refusal is
+not evidence of a VPS outage. No authenticated/VPS mutation or metadata claim from this HTTP read.
+
+## Ticket21 frozen / full local gate running — 2026-09-05 16:21 Omsk
+
+Worker completed code and evidence. Linux pair21/21 including foreign owners; real finite
+before/after inherited-chain pair comparison, exact whole-file baseline restored/checksummed
+only inside private fixture: before2359.63/2248.93/2326.25ms; after320.35/336.03/344.26ms.
+Bothphase0/fixturecleanup1; canonical113B archive, LinuxNode22.23.1 cached44f22c911346. This is
+not native120s or maximum-size/peakRSS proof. No long-lived additional archive buffer, but GC
+allocation overlap can affect peakmemory and was explicitly disclosed. Original checks retained.
+
+Root fresh focused78tests66pass12platformskip0fail0cancel2426.3178ms. Commonlint/checkPASS572JS,
+165handlers106names, explicitdebugmjslint2PASS, scopedsecrets1575tracked+13explicit/1580uniquePASS,
+diffcheckPASS. Independent Spec0 and Standards0 findings, all5frozenhashes verified. New logical
+helperbundle187556db3d54e7da9b2ce243f7b75b9e33b91a0c96f158d473d0e7c41ecbce24, NOTpackaged
+or installed. Historical7ab70170 files must not be relabeled as this candidate.
+
+Root started approved full Windows gate session62584, launcherPID37380, pinnedNode22.23.2 for
+parent AND Bashchild, concurrency2. Logs artifacts/windows-{lint,check,unit}-20260905-release-pair21.log.
+Label uses exclusive-create logs. Freeze covers original flock/recovery tests, canonicalCI,
+newruntime/common/pairtest/debugprobe/debugtest and unchangednativeworkflow. Do not edit these
+while running. Productdiffstillonly2helperfiles; alloriginaltests/deadlines/workflows untouched.
+RuntimeSHA0e3890198ac8c1fbc7bdd9d091402af01c4cf487d43a3372c626094d7e973cb4;
+commonedf1f40f425641f2c94c95d6596bd289ae83a039649278412b1bf205c1f7dd0b;
+pairtest3c6b6c2359df021cb09846426b79f723e2e2211af78fbddad20fa7c009ad3bce;
+debugdfcc13d9b173bd9367118d45767ad091309b3b3893656a21bbff910115bc8dcd;
+debugtestdfb1e500eba25dba7c10fc245a719b84dcbd24b7313dbbc15f46d5792d9900a8.
+
+Ticket21 not committed/pushed pending fresh fullgate. LocalHEAD6261403, remotee3bac62.
+No agent or owner live deployment occurred this turn. Await fullgate, scopedfinalcommit/history/
+authorizedbranchpush, then unchanged native reduced/full and canonicalCI; ownerhandoff only
+after genuinelygreen gates. No newreleasearchive now and no terminalpause requested by user.
+
+Fullgate progress16:30Omsk: session62584 remains running. Lint0/10231ms and check0/23361ms,
+allfrozenhashes unchanged at both boundaries. Unitlog has reached2593 with no completednot-ok
+rows; real release host-guard scenario2586 passed53974.3752ms, verified-archive-before-activation
+scenario2593 passed51623.3769ms. These are synthetic localtests, not VPS actions or fullgatepass.
+Do not rerun or edit frozen inputs while this session is active. No other root longtests running.
+
+Fullgate progress16:45Omsk: unit2600 five partial-publication faults plus successful retries
+passed522916.2359ms;2601cleanup passed99113.188ms. No completednot-ok rows. The long output gap
+was within a multi-attempt test (prior unchanged baseline2600 was445866.6946ms), not a proven
+hang. A sandboxed read-only CIM check of launcher37380 was denied before any descendant query;
+not retried because new TAP progress resolved the question. No processes signalled or changed.
+Session62584 still owns the onlyfullgate; roothasnotcommitted/pushed21 or editedfrozeninputs.
+
+Fullgate progress around17:05Omsk: through2615 first-deployment success/post-promotion recovery,
+all completed rows pass. Several long Windows scenarios are1.14–1.25x the preceding fullgate;
+2600was1.17x. This is not a paired controlled benchmark or proof of the slowdown's cause.
+Root inspected the actual fixture: test/staging-deploy.test.js overrides run_bounded through
+its fixed fake-command/timeout harness (lines514–525); these whole Windows times are not the
+native inherited-chain component measurement. No global speedup or native120s clearance is
+claimed. Static archive import initializes builtin-only helpers/CRC table; no native process or
+archive validation is invoked at import, and its CLI remains guarded by exact invokedPath.
+No speculative code change was made. Continue the same frozen fullgate, then exact native gates.
+
+Root review/focused-gate evidence has been appended to issue21. Its fullgate and publication
+checkboxes remain pending. Authorized remote URL and current prototypebranch were revalidated
+without displaying credentials; no commit/push, server mutation or new package occurred.
+
+Fullgate/readiness update17:24Omsk: same session62584 still running, latest completed2640,
+no completed failing TAP rows. Multi-refusal recovery2618 passed291336.3696ms; protected
+runtime/environment and PostgreSQL image-identity scenarios have also passed. No frozen
+inputs changed and no second full run started. Public readiness via one approved bounded
+10second HTTPS read returned0 and ready/postgres at11:24:27UTC. This verifies availability
+only, not the deployed commit or any new helper/UI installation. No VPS metadata or data
+was mutated. Historical owner handoff/server baseline were read, not executed; oldb407
+archive and exact latest recovery JSON remain protected inputs for eventual owner steps.
+
+## Ticket21 fresh full gate passed — 2026-09-05 17:35 Omsk
+
+Session62584 completed EXIT0; do not poll or rerun it. Unit3262tests3153pass109platformskip,
+0fail0cancel0todo,4360073.7294ms TAP/4360473ms wrapper. All frozen inputs unchanged at final
+boundary, and root reread/verified all five code/test hashes. Lint0/check0 already recorded.
+This ~72.7minute run is not faster than the earlier ~62.6minute whole Windows baseline; no
+whole-suite/native timing success claim. Root issue21 and PROGRESS now record exact results.
+Next: final scoped scan, exact8path ticket21 commit, history scan, normal authorizedbranchpush
+of ticket20+21, then unchanged native diagnostics and canonical CI. No owner/server deployment
+or package yet. Ticket21 remains in-progress until publication/native outcome is recorded.
+
+Ticket21 committed as528f50889385775f27e53540cd22167e7c738f0d (exact8files); all five Git blobs
+equal the frozen working bytes. Fresh candidate scan1575tracked+13explicit/1580unique/848COPY
+PASS; post-commit history scan391commitsPASS. Exact normalpush e3bac62..528f508 published20+21
+only to prototype/aisy-today-visual-v1; remote read-back confirms full528f508SHA. Main and
+production-hardening untouched. Index empty; unrelated untracked/artifact/checkpoint files retained.
+
+CI129 run33963867029, job101300366921 started on528f508 via that push at17:38Omsk.
+https://github.com/bublevoin-byte/easyboostege/actions/runs/33963867029/job/101300366921
+Native diagnostic5 run33963867027: fulljob101300366935, reducedjob101300367138, both in progress.
+No manual dispatch/retry/cancel or deploy workflow. BrowserciTab(tab1) is CI129 run summary;
+ciRunsTab(tab3) is native5 run summary; old raw tabs retained. No running local exec sessions.
+Do not start another full local suite on these unchanged bytes. Await native outcomes and
+canonical CI, then decide from exact evidence; do not claim original120s failure resolved yet.
+
+## Native5 final — same timeout remains after ticket21
+
+Root read complete reduced raw22965characters and full raw46968characters, tabs15/16 bound
+native5ReducedRawTab/native5FullRawTab. Do not reload expired signed URLs. Both jobs failed,
+not new modes: reduced120006ms/config-json-complete/no tree/no upCount/empty streams, late
+tree140046ms, helper clean0/closed217413ms, CLI1 preserved. Installer554/equivalence1109ms;
+contracts11/11pass23955.250871ms. Job4m12s, final11:42:27UTC. Timeline has10rows, noomissions:
+3child-started;24878config;35034config;83686config;96343build-complete;104953config;
+135537config;140046up-complete;186137config;207677config. Phase timestamps are sampled, not
+exact invocation counters. Full originalscenario378334.633317ms/TAP378400.571288ms failed
+same120015ms barrier, firstdeploybuild93822ms/exit256072ms. Component5/5pass10354.78502ms;
+observer12/12pass1068.711653ms; sampler378433ms377samples3omitted0truncated14045reads/exit1.
+Fulljob6m50s final11:45:05UTC. Current tiny chaintrue component361.66–369.55ms, not a CPUtotal.
+
+Native4→5: reducedlateTree144073→140046, helper234109→217413; fullscenario448710→378335.
+Improvement is real in these observations but insufficient for120s; do not repeat unchanged
+failed jobs. Ticket21 marked done only for explicit bounded composition+evidence scope, with
+unresolved overall timeout prominent in issue/PROGRESS (local doc updates not committed yet).
+CI129 on528f508 still running; preserve its result. No new archive/VPS actions. Root reviewing
+remaining protected-boundary/process-start cost for the next measured candidate, no new codeyet.
+
+## Ticket22 diagnosis underway — 2026-09-05 17:56 Omsk
+
+Root reread autopilot/diagnosing-bugs/to-spec/to-tickets, wrote final spec section and issue22
+before dispatching fresh /root/ci131_protected_boundary_cost. Scope is diagnosis only: exact
+static successful-path counts and finite real protected compose/workspace/reservation baselines,
+optional exact-source import comparison if safe. Worker owns issue22 and at most newci131probe/
+test; no production/existingtest/workflow edits, fullsuite, browser/VPS, commit/push. Root owns
+shared docs/reviews/gates/publication. CachedLinux22.23.1 and knownPID0 limitation retained.
+Original120s loop inherently takes minutes; seconds-scale components are attribution, not proof
+that the exact symptom is fixed. Root sent native5 phase gaps48.652s and30.584s as observation,
+not causal proof. Direct stat/id in protected-path checks are NOT supervised starts; only the
+guarded identity-record stat and runtime verification must be counted as such in that boundary.
+
+Canonical CI129 still in its one-build release gate at17:54 read; PG/preflightpassed, nofinalyet.
+ciTab1 now job101300366921; ciRunsTab3 fullnative5job101300366935. Rawtabs15/16 preserved.
+Local issue21 outcome/spec22/PROGRESS changed after528commit; no additional commit/push. Artifact
+README and historical ownerhandoff now prepend latest failed-gate/no-new-package warnings.
+No local long-running exec currently; worker may start only its finite component experiments.
+
+## Ticket22 accepted, CI129 final, ticket23 dispatched — 2026-09-05 18:32 Omsk
+
+Ticket22 diagnosis committed LOCAL ONLY as15906c92cf6e7cf0a3a02d9714f0df2b2e766396;
+remote remains528f508. Exact six paths: ci131probe/test, issue22, issue21nativeoutcome,
+spec22, PROGRESS. Secret history392commits passed; no push for unchanged diagnostic-only
+production. Production/defaulttests/workflows/package diff empty beforecommit; fullticket21
+Windows3262/3153pass/109skip/0fail remains applicable to those exact inputs, not nativegreen.
+
+ci131protected real guarded component baseline medians:compose1023.05ms,workspace703.88ms,
+reservations2727.75ms,3observations each, all0. Static sourcepath:10compose×3 +26workspace×2
++3reservations×6=100selectedstarts;104directstat/id separate;6retainedpairs. Installedprivate
+fixturefe8df3ed17ccf6035741489a24a6ffbe7bfd413fd0eed929f28d7c77d4bd10b1, NOTprod187.
+Absenttransactionmarker alternative notmeasured. Before/afteroneprocessnotyetexecuted;
+archiveimportcostleftunmeasured. Full measurement/provenance/limits inissue22.
+
+Initial independentSpec/Standards0/0 missedrootfinding:reportEPIPEcouldmaskrealchild23.
+Worker fixedactual reportBoundaryRows seam usedbaseline success/catch/watchdog124/CLI64/69;
+realfinitechildthrowingwriter RED3pass1fail→GREEN4/4Windows482.1757ms/Linux434.926246ms.
+Fresh deltaSpec0/Standards0; rootreadcompletefinalcode/test, combined12/9pass/3skip0fail
+545.4488ms, explicitmjsESLint2pass,ordinarylintpass,pinnedcheck572JS165handlers106namespass.
+Secretcandidate1579tracked+16explicit/1583unique/848COPYpass. NewdiagnosticSHA
+40bf8db067893232447d5947f9f736ea88c0ef9b1b88cb37e22811c9fd635ab4; testSHA
+f517da412b577ec8ed12b790ecdb6b4df0126bcf1f54cc9a816361cb3d9d540f. Timingpredatesonly
+reporting/watchdogcorrections; no timing/fullsuite/native retry for22, no newVPSaction.
+
+Canonical CI129 run33963867029/job101300366921 FINALFAIL42m44s,12:21:00UTC.
+Fullraw1365992characters read via new CUAci129RawTab17 (do not reload signedURL).
+3234tests3170pass1fail63skip0cancel2499579.318014ms; PostgreSQL51/5115608.395644ms.
+Sole original flock416253.665204ms:tree120025ms,lastPhasebuild-complete (differsfromnative5
+config-json-complete),absenttree/upCount,emptystreams. Firstdeploybuild108995/exit293517ms.
+No artifact/browser/performance/quality afterunitfailure. No externalrunstillpending.
+StorestagingCi129Runupdatedcomplete; native5alreadybothfailed. OldartifactREADME and
+ownerhandoff topnotesupdatedCI129failure; neverexecuteoldhandoff. Appreadinesslastobserved
+ready17:24Omsk; no freshinstall/versionclaim. Currentprodhelper187stillunpackaged/uninstalled.
+
+Root reread autopilot/implement/to-spec/to-tickets/code-review, scopedcommon/runtime/standards;
+wrote spec23 and issue23 BEFORE fresh isolated /root/ci132_compose_protected dispatch.
+Worker owns ONLY2prodhelpers,newtest/staging-protected-boundaries.test.js,issue23; nooldtest/
+workflow/diagnosticedit, nofullsuite/push/commit/VPS/browser/delegation. Three namedread-only
+ops:Compose3→1, Linuxworkspace2→1 with exactGNUrecordunchanged andnonLinuxfallback, reservation
+sixafterworkspace→one preservingempty/duplicates/flagmapping. Sourcehypothesis100→39starts,
+notpromisednative120s. Worker mustTDD,focusedWin/Linux,runUNCHANGEDci131once afterfreeze,
+compareolder22baselineasnoninterleavedruns. Rootownssharedspec/PROGRESS/reviews/freshfullgate/
+publication/nativefeedback. Currentbase159productionmatches528. Allpreviousconstraintsapply.
+
+Root gate runner fullyreread and unchanged; nextfreshgate after23freeze use newlabel
+20260905-protected23 and freeze2prod+newtest+unchangedci131+originalrollback/nativeworkflow
+inadditiontorunner's defaultoriginalflock/postgresrestore/ci. PinNode22.23.2parent/Bashchild.
+No newfullgate yet; noactive rootexecsessions (history9956finished0). Worker23mayhavefocused.
+
+## Ticket23 frozen, full Windows gate RUNNING — 2026-09-05~19:00 Omsk
+
+DO NOT STOP CURRENT TURN: userrequestedcontinueautopilot, no pause/finalyet. No externalCI
+currentlypending. Full LOCALgate session8745/PID8740 is running; usewrite_stdin, do not restart
+or kill. Label20260905-protected23, logsartifacts/windows-{lint,check,unit}-...log. Started
+~18:55Omsk. Lint0/8642ms; check0/24571ms; frozenunchanged; unitongoing. Parent/Bashchild22.23.2,
+concurrency2. Runnerunchanged. Expected24newtests but neverclaimtotalsuntilfinalTAP.
+
+Freshworker /root/ci132_compose_protected completedandfrozen; independent /root/ci132_spec_review
+andci132_standards_review both0actionable. Rootreadcomplete new24testfile+productiondiff,
+exactunchangedprimitives/callers, verifiedhashes. Productionchangesonlycommon/runtime:
+common17bc4b780913d632bff2b814c514ad4c82d70d95a3d282592c4edfb62aefaaa3;
+runtime daed4f7d3d309a848d20b803a85890bceccd774d782f702f63499db1601600bd;
+newtest cb456e16dac8b4c77e21fe338c727d8e8d6ba3c38da8e38d03bb6ccca7125ac2.
+Newlogicalprodhelper798ec4c8d5f62dd953ecfed04ceffcca41fea68adf5dd1a9ec888c21d332f71b,
+NOTpackaged/uploaded/installed/published. Originalflock/rollback/CI/nativeworkflowhashesunchanged.
+
+3fixedCLI/exports:verify-compose-authority APP RECOVERY RUNTIME ACTIVE TRANSACTION (parse/proof
+inoldorder), verify-release-workspace APP RUNTIME WORKSPACE GNU_RECORD (LinuxonlyBigIntlstat,
+exact0700/specialbits/nodeowner/nofollow/directchild/oldGNUrecord; oldnonLinux/missingfallback),
+verify-space-reservations TEMP JSON LIVE JSON STORE JSON (skipempty,firstmatchduplicates,
+canonicalsafeinteger64MiBheadroom/exactJSON/realdescriptorallocation; all-emptywrapperdoesonly
+priorworkspace). Keep60s, everycaller, oldauthority_violationmapping, causalerrorstrings.
+Staticselected100→39starts; noNativeguarantee. Existingtests/workflowsunchanged.
+
+WorkerfocusedWin65/43pass22skip0fail1.462s; Linuxuid1000same65/61pass4skip0fail6.298s.
+NewfileLinux22pass2skip/Windows11pass13skip; owneronlynewtestuid0authorizedbyrootprivateRO/
+offlinedisposablefixture1pass0skip. Realownerchanges for5protectedroles; exactpathdev/inodechecked.
+AllnewcodeJS/Bashsyntax/ESLintpass. RootWin4files69/47pass22skip0fail1522.0611ms inclunchanged
+ci131contracts. Rootsecrets1582tracked+18explicit/1585unique/848COPYpass; scopeddiffcheckpass.
+
+ONE unchangedci131aftertimingstatus0, fixtureinstaller/chainfullyreal, readonlyrepo/networknone
+uid1000/tmp512MiBexec. Mediansms Compose336.50(from336.50/336.58/328.66),workspace347.19(from
+348.22/328.31/347.19),reservations679.65(from717.92/679.65/653.94). Before22medians1023.05/
+703.88/2727.75, separatenotinterleavedruns. Privatefixturebundle
+a426ad80a921085f5150ffbb2df32d51b2ddb647d0fcad76d88cfb4c160ce388. Allsameguards/provenance,
+threeallocated64MiB/presentmarker. ci131code40bf...UNCHANGED. No actualDockerDesktopflockretry.
+
+IMPORTANT additional LOCAL LINUX limitation, notresolved/notgreen: rootselected5existing
+deploy/rollback compatibilitycases on cachedLinux22.23.1 uid1000 readonly/offline/tmp2GiBexec
+(largerthancomponent512becauseexistingdeployreserves2×256MiBbackup+3×64MiBheadroom).
+Session70609finished1:5tests1pass4fail0skip24639.125701ms. Pinnedruntimepostlockreplacementpass.
+Deployfreezeafterworkspace-substitute expected70actual125 (2855.156114ms); normalfinalstoredebris
+expected70actual125(11598.753775); sparseuploadexpected68actual125(2290.665522); rollbackfreeze
+workspace-substituteexpected70actual125(2137.748291). Allproperlyrefusedinitialunsafecondition,
+THENsameadditional 'staging deadline retirement source after claim namespace no longer matches
+its reservation' fromUNCHANGEDdeadlinecontroller. Do notpatch/relaxguardsorcallthisgreen.
+
+Everyfailedcasecomparedtopre-change15906c9source. Test-sourceexportONLYscripts/test/compose/
+package.json, notdeploymentarchive. Firstdebug/ci132-baseline-15906c9.tar waspre-testrefused
+becauseGitcore.autocrlftruechangedbytes; norealtestexecuted. Secondnewfile
+debug/ci132-baseline-15906c9-lf.tar8417280B generatedgit-command-localcore.autocrlffalse/core.eollf.
+Bothhostdiagnosticsnapshotarchivesretainedignored, notcandidatefiles/releaseartifacts.
+ROmountdebug/baseline; extract/tmp/ci132-baseline; verifiedGitblobSHAcommonedf1...,runtime0e389...,
+deploytest88643e141b6f5fdcbdca50086b6a95eb2bbf77e20785c957bccedb45c5988e4d beforeexecution.
+Baseline sparse reproduced SAME125vs68 in1744.23657ms(TAP1804.891087); baselineotherthree SAME
+125vs70 in2562.993566/11868.444493/1982.254633ms(TAP16549.356568). Session21025finished1.
+ThusALL4localfailuresexistwithout23; exactDocker/kernel/runtimecausenotproved. NativeCI129
+onthatbaselinepassedthesecases. No workingtreeoverwrites/mixedgenerations/failureweakenings.
+NativeCIwilldecide23; donotlaunchmoreunchangedlocalfailurerepeats ornewrepairforDockerlocal.
+
+CurrentHEADstill15906c9(local22), remotestill528f508. Dirty2prod/newtest+issue23/spec23/PROGRESS;
+rootaddedreview/aftertiming/Linuxbaselinecontrols/fullgatependingtoissue23. OldartifactREADME/
+checkpoint/ownerhandoff remainlocalonly, unrelateduntrackedpreserved. Stageonly23exact6paths
+afterfullgategreen:2prod,newtest,issue23,spec,PROGRESS; thenfreshsecrets/historyGitblobchecks,
+normalpushONLYprototypebranch(headsnevermain/production-hardening), observeunchangednativejobs
+andcanonicalCI. Newhelper/archivepackagingONLYaftergenuinelygreen; VPSowneronlyunchanged.
+
+Mostrecentpublichealth18:39:51Omsk/12:39:51UTCready/storagepostgres (availabilityonly).
+Stores ticket23FullGateSession8745,ticket23HelperBundle798...,ticket23Freeze inclrootfocused/
+reviews/medians; ticket22Head159...; stagingCi129Runfinal1fail; stagingLatestPublicReadinessupdated.
+CUA17tabs, ciTab1lastCI129job, ci129RawTab17fullyread(do notreloadsignedexpiredURL), alloldrawtabs
+retained; no newUIactionsneededuntilpush. Allagentscompleted; onlyrootgate8745active.
+
+## 2026-09-05 19:12 Omsk — Windows fixture permission failure isolated; gate still running
+
+Full frozen gate8745 continues; do not restart or report it green. It recorded not ok1549,
+unchanged postgres-restore-supervisor.test.js:226 owned-descendant-timeout,1121.9286ms:
+1000ms timer fired, taskkill exited1/access denied, childSettlementUnproven=true. Finite fixture
+descendant lasts at most8000ms. One exact focused repeat under default restriction failed
+identically,1test/0pass/1fail1237.4793ms. Exact same focused command, pinned22.23.2, with authorized
+tool escalation passed1/1/0fail1345.2764ms. No production/test/deadline/cleanup changes. This is
+execution-permission evidence; do not fix the application for it or erase the failed full log.
+Root then started the entire unchanged postgres-restore-supervisor.test.js outside restriction,
+with pinned22.23.2 also first in Bash PATH. Session51750 active, first9tests pass so far.
+Original full suite latest test2599 passed. All ticket23 frozen sources remain untouched.
+The two test-source snapshot tar files appear as UNTRACKED (not ignored) in git status; preserve
+and exclude them explicitly from staging. They are not release archives. No push/VPS mutation.
+
+Follow-up recorded at13:12UTC/19:12Omsk (preceding heading was approximate): unchanged entire
+postgres-restore-supervisor.test.js outside restriction finished exit0,33tests/33pass/0fail/
+0skip/0cancelled45594.3599ms. Session51750 closed. Both Windows descendant cases pass. Do not
+repeat or modify this file. Original fullgate8745 still running and retains its one permission
+failure; no full-suite restart. Nexttest2600 is expected to be long: same unchanged case took
+522916ms in the previous fullgate, so lack of new TAP while it runs is not evidence of a hang.
+
+## 2026-09-05 19:49 Omsk — same frozen gate continues; no new repair or publication
+
+Session8745/launcher8740 remains active; last reported test2643 passed. The sole failure remains
+unchanged Windows taskkill permission test1549. Whole affected file33/33 outside restriction
+is completed, NOT a rewritten full-gate result. Exact supervisor file equals15906c9 Git blob,
+SHA2565a37f72bd1bdab9ddedc036f8a19865d9083f7ad989132efae5d4dc5d8ca189f. Store
+ticket23LocalPermissionDiagnostic contains full/focused timings and the no-source-change proof.
+At13:49:42UTC the three frozen23SHA values remain common17bc.../runtimedaed.../newtestcb456....
+No new code/tests/agents/full-suite restart, no commit/push/packaging/VPS mutation. All3agents
+completed; root only waits for the ongoing gate and records its evidence. HEAD15906c9 and
+branchprototype/aisy-today-visual-v1 confirmed; six intended23commit paths remain the same.
+
+Root read the complete read-only ai-quality-report.js and ran the unchanged default engineering
+fixture with pinned22.23.2: exit0,3synthetic cases/6stored runs, engineering gate true. No network,
+provider call, paid evaluation or real methodology/production-quality clearance is claimed.
+Public staging at13:32:13UTC/19:32Omsk returned ready/storagepostgres. Default restricted request
+failed to connect; authorized external read succeeded. Availability only, not installed-version
+proof. Store stagingLatestPublicReadiness updated. No SSH or server mutation.
+
+Local-only artifactREADME and historicalowner-handoff now also warn about source-only23helper798,
+no new archive/publication/installation, native120s unproved, historical commands not executable,
+test-source baseline tar files not deployment artifacts. Keep these docs and checkpoint unstaged.
+PROGRESS23 records running full gate with one permission failure and the unaffected33/33 follow-up.
+
+## 2026-09-05 19:57 Omsk — full Windows23 gate complete; native candidate publication next
+
+Session8745 CLOSED exit1. Exact original full log retained:3286tests/3163pass/1fail/122skips/
+0cancelled, TAP3585915.9431ms; runner elapsed3586399ms/frozen unchanged=true. Lint0/8642ms,
+check0/24571ms. Sole failure1549 is documented taskkill access refusal under restricted context.
+Exact unchanged supervisor file33/33 outside restriction already passed; do not restart full
+suite or weaken tests. Do NOT label the original run green or infer deployment readiness.
+Stores ticket23Gate finalized and ticket23FullGateSession null. All local tools/agents idle now.
+
+Root updated issue23/PROGRESS with the truthful outcome and intends publication ONLY to the
+authorized prototype branch for unchanged native120s and canonicalCI feedback. This publishes a
+reviewed candidate for validation, not a cleared install. Four additional localLinux refusals
+are all exact-old-baseline reproductions, already documented. No packaging/VPS action allowed.
+Before commit: fresh candidate secrets and scoped diff, stage EXACT6paths (common,runtime,newtest,
+issue23,spec,PROGRESS), inspect staged inventory, commit, verify Git blob hashes/history, normal
+push prototype ONLY. Keep checkpoint/artifactREADME/oldowner-handoff/debug exports and all
+unrelated untracked files out of the commit. No goal is complete; no new user input is required
+for authorized branch publication/native checks. Do not stop after push while checks run.
+
+## 2026-09-05 20:06 Omsk —23published; reduced native barrier reached within120s
+
+Committed exact6files as4e3b02c88f2c02cd2c4f7b1bdf9c6ffbf2910e23. Staged inventory and all3raw
+Git blob hashes verified against freeze before commit. Fresh secrets1582tracked+18explicit/
+1585unique/848DockerCOPY passed; scoped diff passed. Post-commit393-commit history passed.
+Logical bundle remains798ec4c8d5f62dd953ecfed04ceffcca41fea68adf5dd1a9ec888c21d332f71b.
+Normal push528f508..4e3b02c succeeded ONLY toprototype/aisy-today-visual-v1, after exact ownerrepo/
+branch/HEAD verification; remote ls-remote confirmed exact4e3b02c. Main/production-hardening
+untouched. Two new commits are15906c9diagnosis and4e3b02cproduction23. No release archive/VPS action.
+
+Observed automatically triggered at20:03Omsk: canonicalCI130run33970687937/job101318538312,
+native6run33970687905/fulljob101318538073/reducedjob101318538174, exact4e3b02c. Both running.
+MainCIproductionaudit/stagingvalidation/PostgreSQL integration steps pass; exactPGtotals not
+yet read. Unit phase running. Reduced contracts step passes; exacttotals pending full log.
+Reduced installed fixture installer562ms/equivalence3051ms, then original treeBoundMs120000.
+Observed tree-barrier verdict barrier-reached at104352ms,lastPhaseup-barrier,treepresent,
+upCount1,empty streams,childstillrunning. This is a positive partial observation, NOT final
+reduced outcome, NOT original-full or canonicalCI success. Wait for terminal settlement.
+Oldnative5reduced tree140046ms failed; separate runs, no native speed guarantee extrapolation.
+
+Stores ticket23Head/stagingDiagnosticHead4e3b02c; stagingCi130Run and stagingNativeDiagnosticRun6.
+CUA17tabs; ciTab1 nowCI130job; ciRunsTab3 nowreduced6job; oldrawtabs preserved. No new tool/agent
+jobs running locally; no remainingWindowsfullgate. BrowsercheckthroughUIonly; noGitHubtoolfound.
+Do not reload old expired signedrawURLs or create workflowreruns/cancellations. Allnewchecks
+were push-triggered. Continue originalnativefull+canonicalCI; no pause request or final response.
+
+## 2026-09-05 20:40 Omsk — native6 final; recovery-only feedback ticket24 dispatched
+
+Native6 run33970687905 on exact4e3b02c is FINAL. Reduced job101318538174 SUCCEEDED:
+contracts11/11,0fail/skip,23704.766619ms; original120000ms tree barrier reached104352ms;
+real helper closed cleanly with status0 at166440ms (62088ms after barrier). Full raw log,
+23308characters, read once from tab18. Installer562ms/equivalence3051ms. No late success mask.
+
+Full native job101318538073 FAILED LATER, at ORIGINAL RECOVERY barrier, not rollback tree.
+Component5/5,10099.359513ms, actual inherited chain358.10/358.54ms; observer12/12,1070.655877ms.
+Original scenario511228.614408ms/TAP511302.784909ms. Deploy build72871ms/exit210601ms;
+rollback tree111700ms (original120s PASSES), rollback closed status0 at177817ms.
+Then recovery-start; original test line833 waited120010ms for barriers/recovery and failed:
+lastPhase=config-json-complete, upCount=missing, tree=present, stdout=30-newline, stderr empty.
+IMPORTANT: tree/release-tree remain from successful rollback; this tree is stale, NOT recovery
+progress. Test removes up-count and curl-count before recovery. Recovery barrier/exit and later
+killed-build scenario were not reached. Full raw53861characters read once from tab19.
+Sampler511334ms/509samples/8omissions/0truncations/18824metadataReads/exit1. No workflow rerun.
+
+CanonicalCI130 run33970687937/job101318538312 still running at14:38UTC. Production audit,
+staging validation and PostgreSQL integration steps pass; exact PG totals not yet read.
+Canonical one-build release gate ongoing; later artifact/browser/performance outcomes unknown.
+Do not call CI green or infer deployment clearance. No full local test rerun is needed merely
+for the upcoming diagnostic-only files; original Windows failure/supplement remain intact.
+
+Root appended final spec section "Minimize the newly reached recovery deadline feedback" and
+created issue24-minimize-recovery-feedback.md. Scope: fresh verified post-ROLLBACK fixture,
+actual installed recovery-only helper, unchanged120000ms barrier, expected helper exit1 only
+counts as diagnostic success with on-time barrier and independent final-current-state proof.
+Stale tree, late expected1, unexpected0/23/signals and output failures must not erase failure.
+This is phase1 feedback construction, NOT a selected production fix. Existing production,
+tests, diagnostics and two native jobs remain unchanged; root may add a third bounded6min job
+after the new files' tests/reviews. No actual local Linux flock retries (known PID0 refusal).
+
+First isolated worker ci133_recovery_feedback errored before edits: selected model at capacity.
+Verified issue24 still ready-for-agent and neither new ci133 .mjs file exists. Per autopilot,
+root dispatched ONE fresh retry ci133_recovery_feedback_retry, inherited model/no override.
+At14:40UTC retry reports running. No third retry allowed without new direction after a second
+failure; preserve progress and report blocker if it also fails. Root monitors existing CI130.
+
+HEAD and remote remain4e3b02c; production helper798ec4c8d5f62dd953ecfed04ceffcca41fea68adf5dd1a9ec888c21d332f71b
+is source-only, no new release/helper archive, upload/install/recover/deploy or VPS mutation.
+Current root WIP: issue23 final native evidence, spec final24section, issue24, PROGRESS23/24;
+local-only artifactREADME and historical0898owner-handoff carry current no-install warning.
+Candidate manifest still18entries; add new24files only when they exist. Checkpoint remains
+append-only and unstaged. Preserve all unrelated files and untracked baseline test-source TARs.
+All prior local exec sessions closed; no active full gate. CUA19tabs, ciTab1=CI130, ciRunsTab3=
+fullnative6; raw18/19 fully read, never reload expiring signed raw URLs. No user pause/final.
+
+## 2026-09-05 20:47 Omsk — canonical CI130 final qualifies native6 progress
+
+CI130 run33970687937/job101318538312 on4e3b02c FINAL FAILURE,36m39s, ended14:40:29UTC.
+Root read the complete raw log via tab20 for all failures/totals:1375166characters/20371lines.
+PostgreSQL51/51,0fail/skip,15231.983182ms. Lint/check passed. Canonical unit3258tests/
+3192pass/1fail/65skip/0cancelled,2138426.789157ms. Sole failure2760 remains ORIGINAL rollback
+tree at test line815: scenario353712.808127ms, wait120004ms,lastPhaseconfig-json-complete,
+upCountmissing,treeabsent,streams empty. Deploy build79972ms/exit231195ms. No rollback-tree,
+rollback-exit or recovery milestone reached in canonical. No subsequent artifact/browser/
+performance/quality steps ran. Production high-audit threshold passed with3moderate advisories
+still present; don't describe it as all-severity clean. No dependency changes in this ticket.
+
+IMPORTANT: isolated native6 reduced/full passed old tree104352/111700ms, but canonicalCI130
+did not. Stable rollback acceptance is NOT achieved. The later recovery120010ms failure in
+isolated native6 is independently real; ticket24 still constructs narrower feedback for it
+without dismissing canonical's earlier failure. Root informed the worker and updated issue23,
+final spec, PROGRESS and local-only artifactREADME/oldhandoff with this distinction. No green
+claim, workflow rerun/cancel or production fix. Store stagingCi130Run finalized. No CI remains
+running for this candidate. Preserve all rawtabs; don't reload signed URLs.
+
+Fresh retry ci133_recovery_feedback_retry is WORKING, not capacity-blocked: read ticket/spec/
+skills and identified reuse seam. It owns only issue24+newci133files. Existing ci126 exports
+prepareFixture/startChild and factories suffice; private installer/proveDocker methods will
+not be changed or whole-body copied. Worker runs real-file then finite-child result TDD;
+actual local recovery/flock remains forbidden due known incompatible ownership environment.
+Root continues with useful integration/review preparation. No second model-capacity failure.
+HEAD/remote4e3b02c, production798helper source-only, no packaging/server actions, no pause.
+
+## 2026-09-05 21:12 Omsk — ticket24 first freeze reviewed; scoped corrections underway
+
+Fresh retry worker completed its first diagnostic-only freeze (capacity retry succeeded).
+New .scratch/staging-v4-cutover/debug/ci133-recovery-only.mjs SHA256
+838c011fcd38eb69fe46ad5abe798053e1e719725bb7071a66daa28e01aaf990 (23025B,LF), and .test.mjs
+96bb75daafe28a4e0d367ab4c0b3f5b1b0928a3764f22e87ef563419faebdc32 (20623B,LF).
+Worker focused Windows25/18pass/7POSIXskip/0fail18461.9439ms; cached Linux25/25,0skip/fail,
+18867.609733ms. Targeted ESLint and syntax pass. Root fresh repo lint/check passed pinned22.23.2;
+check573localJS/165handlers106names (known extra local untracked inventory), sessions74160/
+91799 CLOSED0. No full unit rerun: exact production/default-test bytes unchanged since completed
+full Windows23 gate and canonicalCI130; their disclosed nonzero outcomes remain intact.
+
+Root independently reviewed full new files and spawned fresh read-only Spec and Standards
+reviews against4e3b02c WIP (new files explicitly read, not omitted as untracked).
+Spec1/P2: auxiliary Docker proof child can remain unclosed after3s but generic assertion/catch
+maps it to1, not required124. Installer also ignores waitClosed(false); requireChildSuccess may
+retain exited23 despite pipes unclosed. Need typed uncertainty124 with original auxiliary status
+retained in bounded evidence; real finite auxiliary/pipes regression. Root independently found
+the Docker path and reviewer confirmed and extended installer. Fixture retention was alreadysafe.
+Standards1/P3 heuristic only/0hardviolations: duplicate success-child body should reuse existing
+finiteRecovery/withFixture while preserving all assertions. Full reports in agent messages.
+
+Same ticket24 worker ci133_recovery_feedback_retry is ACTIVE on normal review corrections,
+not a new ticket or another capacity retry. It owns only two new files+issue24. Add concise
+omittedHistory disclosure for fresh supervisor roots, already disclosed in issue as unproven
+runtime-history/performance equivalence. Do not claim exact OS history/native reproduction.
+Keep120000ms observation,150000ms later settlement,300000ms outer. ~18.9s contracts+300s leaves
+~41s of6min for checkout/setup; native timing still pending. Worker will return newLFfreeze/
+focused gates, then root re-reviews delta with same read-only reviewers. Current hashes are old
+review baseline and may change during correction; do not publish them without new verification.
+
+Root AFTER initial reviews added third native-recovery-only-diagnostic6min job to existing
+prototype-only staging-lock-diagnostic.yml and two exact new file path triggers. Existing two
+jobs are unchanged after LF normalization, verified by read-only Node Git-blob comparison;
+existing workflow header unchanged except two triggers. Newjob checkoutpersist=false,Node22.23.2,
+new focused contracts then real recovery CLI last, no npm/deploy/upload. First one-off read-only
+proof command had shell quoting syntax error before checks; corrected same check PASSED.
+git diff --check workflow passes. Canonical workflow and production/defaulttests unchanged.
+Root must include this additive workflow diff in delta reviews before publication.
+
+Root candidate manifest ci127-candidate-files.json now21explicitentries including both new
+files and issue24 (untracked/local-only manifest; don't commit it). PROGRESS24 says correction
+in progress/additive job prepared, not published. Issue24 in-progress with firstfreeze evidence.
+All old native6/CI130 terminal; no running GitHub workflow to poll. CUA20tabs/ci130RawTab20fully
+read, no further raw reload. No fresh artifacts/VPS action. Root checks store ticket24RootChecks;
+ticket24Freeze and ticket24Reviews preserve oldfreeze/results. No user pause/final.
+
+## 2026-09-05 21:29 Omsk — ticket24 published; shortened native loop reproduces exact recovery failure
+
+Corrected LF diagnostic03a11e06be04bc4df7c2594068945ffa9c5f2d55dd48f42f55295adc654e5071,
+test1504d7f5b307ead99404597ea044b0423782e1dbc05349ac02aaa0c679735ff0. Shared auxiliary waiter
+requires closed pipes and otherwise typed124 with bounded original auxiliary0/23 evidence;
+final helper1/evidence retained. Explicit fresh-supervisor-root omission in report. Duplicated
+success fixture reused existingfactory with alloldassertions. Three realfinite regressions
+RED3/3 thenGREEN. Corrected Win28/18pass/10POSIXskip/0fail18474.6745ms; Linux28/28pass0skip/fail
+22644.473273ms. Syntax/targetedlint0. Both independent final reviews Spec0/Standards0, including
+root's additive native6min job. Both old nativejobs unchanged (LFcomparison to4e3).
+
+Worker then hit model capacity AFTER saving corrected code, full issue evidence and test
+outcomes. All implementation/results independently verified by root/reviewers; no extra worker
+retry was needed or dispatched. This was not lost implementation. Same-agent corrective turn
+ended errored, but all owned deliverables were already saved. Reviewers completed successfully.
+
+Committed EXACT7files ascb29558906b53fbb3abf1d076595cfa94098c22a:
+new2mjs,issue24,spec,PROGRESS,issue23terminalCIevidence,additivenativeworkflow.
+Staged inventory verified; BOTH rawGitblobs matched corrected testedLFhashes before commit.
+Fresh secrets1584tracked+21explicit/1588unique/848DockerCOPY passed;394-commit history passed.
+Historysession84667 CLOSED0. Alllocalexecsessionsclosed; no fullsuite rerun. Originalproduction/
+defaulttests exactly4e3, no new logicalhelper or releasearchive. Normal authorizedpush ONLY
+prototype/aisy-today-visual-v1 succeeded4e3..cb29558 after ownerrepo/branch/HEAD checks, remote
+ls-remote confirmed exactcb29558. No deploy branch, upload/install/recover/cutover/VPSmutation.
+
+Automatically triggered native7run33974726837 and canonicalCI131run33974726967 oncb29558.
+Nativejobs: full101329311923, reducedrollback101329311869, NEWrecovery101329311878.
+Native recovery contracts STEP PASSED23s (exactrawtotals not yet read). Realattempt installer
+560ms/equivalence917ms. Initial recovery barrier FINAL verdictmatching-original-timeout at
+120020ms,lastPhaseconfig-json-complete,upCountmissing,recoveryabsent,staletreepresent,
+stdoutBytes3/stderrBytes0,exitedfalse/closedfalse/statusnull/signalnull/deadlineReachedtrue.
+This successfully constructs the shorter exact-red feedback loop, NOT a repair or greenjob.
+Separate later150s settlement remains RUNNING; wait terminal outcome (outer300s,job6min).
+No unchanged workflowrerun/cancel. Other nativejobs and canonical131 terminal state notyetread.
+
+CUA tab3 was externally removed: ciRunsTab3 reference invalid, DO NOT reuse/reopen it blindly.
+All other20-era tabs remain (19available total); ciTab1 now NEWrecoveryjob101329311878.
+Oldrawtabs2/4..20 retained/fullyreadwherepreviouslyrecorded; neverreloadsignedexpiredURLs.
+Current recovery attempt summary OPEN; DOM body shows initial120020ms verdict. Onlyone valid
+workingGitHubtab1; navigate it to observedjoblinks as needed, no need recreate closedtab3.
+Stores ticket24Head/stagingDiagnosticHeadcb29558, ticket24Freeze corrected, ticket24Reviews0/0,
+ticket24Secrets/history, stagingNativeDiagnosticRun7 initialverdict, stagingCi131Runinprogress.
+PROGRESS24 locallyupdatedpublished/nativeattemptpending aftercommit, must staytruthful.
+
+Publicreadonlyhealth at15:14:13UTC/21:14Omsk returnedready/storagepostgres (authorizedboundedGET).
+Availabilityonly, notinstalledversionproof. NoSSH. Artifacts/oldhandoff stillhistorical,
+VPSoldb407archive/e085helper/exactrecoveryJSON untouched. Newproductionwork must follow measured
+feedback/spec/ticket boundaries; no speculative fix before terminal diagnostics. No userpause.
+
+### 2026-09-05 21:46 Omsk — native7 recovery terminal and narrow diagnostic correction
+
+Read fullrawtab21:30731characters/393lines. Native7recovery101329311878 finalfailure;
+contracts28/28,0fail/skip/cancel23230.810258ms, installer560/equivalence917. Original120020ms
+timeout preserved. Late recovery199258ms; childclosed1 at238706ms (118689msafterverdict),
+expected75Brestorationdiagnostic,stdout3B,upCount2, noauxuncertainty; finalStateNOTPROVEN,
+helperRecoveredAsExpectedfalse, overall1/outputFailedfalse. Timeline10rows/0omissions.
+No verifiedrestoration claim. Storeupdated. Reducedrollback7job101329311869 UIreportsSUCCESS
+3m21s; rawlinkopened,newtabpending. Fulljob7/CI131terminal stillneedread.
+
+Hypotheses forfinalproof (NOT120s): exactpermissionmodel, retainedmetadata,backupinventory.
+First realcachedLinux22.23.1 probe under shellumask077 completed0/.8141855s: real canonical
+create/extract yields0600; exacta-wfreeze yields0400. Diagnostic expects0644/0444. Confirmed
+modeldefect, notexclusiveexplanation ofnativefailure untilcorrectedrun. Noactualflock/recovery.
+Docker cached44f22c911346,uid1000,networknone,ROroot/repomount,tmpfs512MiB; nohost/VPSwrites.
+Root created spec/ticket25 (diagnostic-only modes+real077regression) perautopilot, PROGRESSupdated.
+Production/defaulttests/workflowunchangedcb295/4e3. No fullgate active, no userpause.
+
+### 2026-09-05 21:52 Omsk — remaining native7 jobs read
+
+Reducedrollback7job101329311869 succeeded3m21s. Fullrawtab22:23026chars/270lines.
+Contracts11/11,23690.025527ms; installer583/equivalence1104ms. Tree104043ms,on-time,
+up-barrier/upCount1. Helperclosed0 at165724ms,61680msafterbarrier,138stdoutB/0stderr,
+helperCompletedCleanlytrue. Timeline10rows/0omissions. No changedrollbackdiagnostic source.
+
+Fulloriginal7job101329311923 FAILED6m24s; fullrawtab23:45755chars/377lines. Component5/5
+11129.413879ms, inheritedtrue402.91/402.38ms; observer12/12,1057.018166ms. Originalflock
+test352635.915248ms/TAP352709.700831ms fails EARLIERrollback/tree line815 at120021ms,
+config-json-complete/upCountmissing/treeabsent/emptystreams. Deploybuild80056ms/exit230017ms,
+no rollbackexit/recovery. Finalsampler352742ms,351samples,5omissions,0truncations,12870reads.
+Native7 overallfailure; native6 laterrecovery doesnot establish stableoriginalrollbackpass.
+
+CanonicalCI131run33974726967/job101329312724 stillrunning~25min oncb295. Prior audit,
+stagingvalidation and PostgreSQL steps passed; canonicalone-build inprogress. Native7andCI131
+storesupdated. No rerun/cancel, no production/sourcepackagechange. Ticket25freshisolatedagent
+ci134_recovery_modes implementing real077regression while rootreadtheseindependentresults.
+Manifestci127now22explicitentries (addedexistingissue25), stayslocalunstaged.
+
+### 2026-09-05 22:06 Omsk — diagnostic25 published; canonical131 terminal
+
+Ticket25freshworker completed, noerrors/retries. Real077archiveRED actual0444vsexpected0400,
+thenGREEN; real0600finite restoration makes oldexpected644 RED thenGREEN600. Three added
+contracts, all28oldtests and111assertion/declarationlines preserved. Only2mjs+issue25workerowned.
+FrozenLFdiag eb97254fe4b84bd1e939ea739293bf110329a9df35f3a8a83ca966e9483626e0;
+test2822097ae470a6a1da4577da90b65c1e2b305fbd23595a28fd3b9950d858d6fc.
+Linux31/31/0fail/skip/cancel22832.405653ms;Win31/18pass/13POSIXskip/0fail/cancel18659.0026ms.
+Syntax2/targetedESLint0. FreshindependentSpec0/Standards0reviews,workerandreviewerscompleted.
+Rootreadscopeddiff/fullissue,hashesverified; rootlint/check0,573localJS165handlers106names,
+session31014CLOSED0. Secrets1587tracked+22explicit/1589unique/848DockerCOPY PASS.
+
+Committedexact6files:newdiagnostic2,issue24native7terminal,issue25,spec,PROGRESS as
+ea00224014a5a756a41c97faf974224230d8592d (test(staging): match recovery proof to helper umask).
+Verified exactstagedinventory andbothrawGitblobSHA==testedLF beforecommit. Fresh395-commit
+historyPASS,session54183CLOSED0. NormalpushONLYauthorizedprototype branchsucceededcb295..ea00224,
+ls-remotefullHEADexactconfirmed. No.githistoryrewrite,deploybranch,upload/install/recover/VPSwrite.
+Alllocalexecsessionsclosed; noactualflock/fullgatererun. Production/defaulttests/canonicalCI
+unchanged4e3;logicalhelper798ec4c8...stillSOURCEONLY,no newarchive/bootstrap/ownerhandoff.
+
+CI131run33974726967/job101329312724 FINALFAILURE36m55sjob/37mworkflow oncb295. Fullrawtab24
+1375529chars/20375lines readallfailurematches/totals. PostgreSQL51/51,15729.418139ms.
+Unit3258/3192pass/1fail/65skip/0cancel2149140.380717ms. Sole2760originalflockline815rollback/tree
+timeout120009/config-json-complete/upCountmissing/treeabsent/emptystreams;test351675.356439ms,
+deploybuild79834/exit229032ms,no rollbackexit/recovery. Lint/checkpassed, laterartifact/browser/
+performance/qualityunreached. Productionauditthresholdpassed3moderate; npmciall4includes1highdev
+notdiagnosedhere, do notclaimallseveritycleanorupdateoutside scope. OriginalWindows23failureand
+authorizedunchanged33/33recordremaintruthful. No unchangedworkflowrerun/cancel.
+
+NewAUTO native8run33976709565 and CI132run33976709563 observedinprogress on exactea00224,
+bothat22:04Omsk. JobIDsnotyetread. Storesupdatedhead/freeze/reviews/rootgates/history/publication/
+native8/CI132 andterminalCI131. CUA ciTab1Actionslist, rawtabs2/4..24 retained(do notreloadexpiredURLs).
+Only PROGRESS locallyupdatedaftercommitpluspreviouscheckpoint/artifactnotes+unrelateduntracked.
+
+Read-only nextperformancelead (notyetmeasured/spec/ticket): actualwait_for_readiness uses60curl
+and59sleep calls on persistentfailedcandidate, eachsupervised; originalhermetic sleep exits0.
+Sourcefacts common1123/test772 only, NOTyetdynamiccount orcausal49sclaim. Pre-up phasealready
+~120s in reducedrecovery7, so readinessalone cannotexplainallgap. Do notlowerattempts/timers or
+removepercommand/identityguards. Wait correctednative8 finalproofbefore selectingnextboundedwork.
+
+### 2026-09-05 22:25 Omsk — native8 recovery final; diagnostic ticket26 started
+
+Native8run33976709565/job101334574483 on ea00224 failed4m42s, attempt4m4s.
+Full rawread32567chars/421lines, cached CUA native8RecoveryRawTab25 (never reload signedURL).
+Contracts31/31,0fail/skip/cancel26588.372842ms. Installer1119/equivalence1944ms.
+Originalmatchingtimeout120017ms config-json-complete/upCountmissing/recoveryabsent/staletreepresent,
+stdout3B/stderr0. Recoverylate203093, helperexited+closed1no signal at242164ms with expected
+restoration diagnostic,stdout3B/stderr75. Settlement122154msafterverdict,finalState not-proven,
+auxiliarynull,barrierreleasedtrue,fixtureRetainedtrue,result1/outputFailedfalse.
+Actual077mode correction was necessary but not sufficient; exact remaining proof UNKNOWN.
+
+Root appended spec and fresh issue26 'Identify the exact rejected recovery final proof',
+diagnostic-only static first-proof stage at existing verifyCurrent/finish/proveCurrentDocker,
+no assertion/order/status/timing or production changes, no rawerrors/values. Worker fresh
+/root/ci135_proof_stage owns ONLY ci133mjs/test/issue26, running. Root owns other docs/reviews/
+publication/native. Mode25 marked done with honest terminalevidence; original timing stillopen.
+Manifestlocalonly now23entries. HEAD/remote remain ea00224. No localrootexecactive; noVPSmutation.
+
+Native8 remaining jobs fullyread terminal, no rerun/cancel: reduced101334574300 SUCCESS3m44s,
+rawCUA26/native8ReducedRawTab23893chars/284lines. Contracts11/1123735.775339ms,installer1464,
+equivalence2586,tree116001<120000,helperclosed0at185393ms,138stdout/0stderr,timeline10rows0omissions.
+Full101334574394 FAILURE9m3s,rawCUA27/native8FullRawTab53029chars/404lines.
+Component5/510081.537134ms,chain352.68/354.90ms;observer12/121074.933606ms.
+Originalfull now passesrollbacktree112198ms/exit178639ms afterdeploybuild73086/exit210690,
+then failslaterrecoveryline833at120004ms,config-json-complete/upCountmissing/staletreepresent,
+stdout3B/stderr0. Originaltest512121.88664ms/TAP512199.316961ms. Sampler512233ms510samples,
+8omissions0truncations18905metadatareads/exit1. This distinctlaterfailurematchesreducedrecovery,
+does NOT clear unstablecanonicalrollback. Storesfullnative8terminalupdated.
+
+### 2026-09-05 22:43 Omsk — ticket26 frozen, reviewed and published
+
+HEAD and independently verified remote8b1b69d1509921714a640a644fc53423c2ce6707, normalpush
+ea00224..8b1b69d ONLY authorized prototype/aisy-today-visual-v1. Commit test(staging): identify
+rejected recovery final proof, exactly6paths521insertions66deletions: ci133mjs/test,issue25terminal,
+newissue26,specappend,stagingPROGRESS. StagedrawblobSHA independentlymatchedtestedLF beforecommit.
+No production/defaulttest/workflow edits; main/deploybranchuntouched, noarchives/VPSmutation.
+
+Fresh worker /root/ci135_proof_stage COMPLETED, exact31oldcontracts+7new; static32proof labels,
+privateWeakMap oforiginalerrors, sameoriginalassertions/order and statuses/bounds. Windows38tests/
+20pass18POSIXskip0fail/cancel19016.7242ms; cachedofflineLinux38/38,23782.473701ms.
+Realfile RED314.8748→GREEN322.1461ms; DockerRED222.80352→4/4GREEN597.053309ms.
+CodeLF SHA bb69c57f0da94473bb001257a7b4ac664da386b2e50e8e497746832fd368ef22,27112B0CR;
+testbc1902a2b6b263f3dfffbc30fe52831ebd8363a34222e1d14fc1c85644e7dde3,34858B0CR.
+Windows24680/Linux47539closed0. Rootlint/check39094closed0,573localJS165handlers106names.
+TargetedESLint2files0/0,syntaxbothpass,whitespacepass. Spec0/Standards0 independentfreshreviews
+/root/ci135_spec_review,/root/ci135_standards_review COMPLETED; Spec verified26+6orderedproofcalls,
+all109oldtestassertions. Root fullscopeddiff+issue read/hashverified. Secrets1588tracked+23explicit/
+1590unique/848DockerCOPYpass,postcommithistory396pass/session81735closed0. Pushcommandclosed0.
+
+Issue26 staysin-progressfornativefeedback, issue25nowdonewithhonestnative8failureofremainingproof.
+OriginalWindowsfull23failure+affectedunchanged33/33outside restriction retained; originalCI131
+sole120009rollbacktimeoutretained. CI132run33976709563/job101334574301stillrunningatlastread,
+unitprogress~3063. Native9/CI133newrunsnotyetread, do notguessIDs. Alllocaltoolcells/sessionsclosed,
+noactiveworker/reviews. RootPROGRESSpostcommitupdated, checkpointappend+artifactnotesunstaged;
+manifest23localonly, baselineTARs/historicalrecoveryJSON/ownerhandoff/unrelateddirtypreserved.
+
+### 2026-09-05 22:48 Omsk — CI132 final; native9 first rejected proof identified
+
+CI132run33976709563/job101334574301 on ea00224 FAILURE38m20s/38m23sworkflow.
+Full raw CUA28/ci132RawTab1377860chars20411lines read; PG51/51,13789.568568ms.
+Unit3258/3192pass/1fail/65skip/0cancel2235943.102188ms. Sole original2760 now recovery
+line833120017ms config-json-complete/upCountmissing/staletreepresent/stdout3Bstderr0.
+Deploybuild69686/exit199587; rollbacktree103269/exit163162 PASSED; test486611.315828ms.
+Laterartifact/browser/performance/quality gates unreached. No rerun or cancellation.
+
+Native9run33978692148 on8b1b69d recoveryjob101339854723 FAILURE4m14s,attempt3m31s.
+DOM complete events: installer1021/equivalence2081ms; original120002ms other-timeout,
+up-complete/upCount1/recoveryabsent/staletreepresent/stdout3Bstderr0, helper not closed.
+Late recovery173817ms; helper exited+closed1/no signal at208624ms, expectedEvidence true,
+stdout3Bstderr75, settlement88628ms, finalState not-proven, auxiliarynull,
+proofFailureStage EXACT temporary-release-absence. Earlier file/archive/backup proofs passed;
+later host/image/container/Docker proofs not yet reached. No outer timeout; result1, outputFailedfalse.
+Ten timeline rows/zero omissions. Contract step passed29s; exact38TAP totals/raw still to read.
+Full job101339854667 and reduced101339854708 not yet inspected. CI133run33978692152
+samehead in progress, jobID not yet observed. Root source inspection only since publication:
+actual fake Docker has build/inspect/tag/rm but no image-ls branch; production reference probe
+uses image-ls and fake default exits0. This is a testable lead, not yet a demonstrated fix.
+Do not remove temporary-release-absence proof or weaken old tests/timers. No VPS mutations.
+
+### 2026-09-05 23:10 Omsk — ticket27 finite RED; native9 terminal evidence
+
+Native9 recovery raw29/native9RecoveryRawTab fullyread31947chars404lines,38/38contracts,
+0skip/fail/cancel28661.381949ms, previous exact event record confirmed. Issue26 nowdone.
+Reducedjob101339854708 SUCCESS3m9s, installer595/equivalence1044ms; tree97084ms,
+helperexited+closed0at155524ms/58440msafterbarrier, stdout138Bstderr0,10timeline rows0omissions.
+Contracts step passed23s; exact TAP totals not fullyread. Fulljob101339854667 FAILURE6m25s:
+originalrollbackline815 timedout120005ms config-json-complete/upCountmissing/treeabsent,
+stdout0/stderr0. Deploybuild80992/exit230595. Originaltest353245.566772ms/TAP353317.849882ms.
+Sampler353351ms351samples6omissions0trunc13054reads/exit1; componentstep22s/observerstep1s pass.
+Overallnative9 FAILURE; rollback remains unstable despite separate success and canonicalCI132
+successful rollback. CI133run33978692152 still being observed, no rerun/cancel.
+
+Root23ms finite LinuxRED proved shared generated Docker build0/inspect0candidate ID, exact
+image-ls0/empty output. Production common1085 uses ls; missing factory branch makes owned
+cleanup1215 treat built reference as absent. Spec appended and issue27 freshworker
+/root/ci136_image_probe running, owns only test/staging-release-lock.integration.test.js andissue27.
+New tracerRED onWindows1fail209.677ms andLinux1fail86.277ms; worker implementing boundedlisting/
+lifecycle contracts. No production changes or removal of finalabsenceproof. Root localmanifest
+now24entries, artifactnotesupdatedDO-NOT-INSTALL. HEAD/remote8b1b69d, rootindexempty, noVPSmutation.
+
+### 2026-09-05 23:17 Omsk — ticket27 published, native feedback pending
+
+HEAD+independentlyverifiedremote c1663754a7d887b8d304b762e7270e9c47598e7e; normalpush
+8b1b69d..c166375 ONLY prototype/aisy-today-visual-v1. Exactly5paths430insertions12deletions:
+test/staging-release-lock.integration.test.js,issue27,issue26terminal,specappend,stagingPROGRESS.
+Source change only+166/-0,15line exactimage-ls branch and5finite tests. No production/workflows/
+ci126/ci133 diagnostic changes. StagedrawblobSHA matchedtestedLF beforecommit.
+FrozenLF SHA45944c3658ef4e791c4c02b99c0da558807103b14d5341c402fc608db0a71ddd.
+Worker /root/ci136_image_probe COMPLETED. Windows60total39pass21oldplatformskip0fail22058.586ms;
+cachedofflineLinux59/59pass23862.922ms, originalincompatiblelocalflockexplicitlyfiltered.
+Rootoriginal23msRED probe now23msGREEN, sameassertion. Actualcommon.sh ownedcleanup tested
+viafinitecommandadapter list/list/rm/list andwrongowner rejection; NOTsupervisor/nativeproof.
+Spec0 /root/ci136_spec_review; Standards0 /root/ci136_standards_review COMPLETED.
+Rootfullsource/issue review, pinnedlint/check573JS165handlers106namespass/session42659closed0.
+Secrets1589tracked24explicit1591unique848DockerCOPYpass; history397pass/session53131closed0.
+Pushclosed0. Allworkers/reviews and localexecsessions closed; no activebackgroundrootcommands.
+
+Issue27 remainsin-progress until nativefeedback. CI1338b1b69d run33978692152/job101339854697
+stillrunningatlastread (~2800unitprogress). New native10/CI134 notyetobserved, do notguessIDs.
+ExistingfullWindows23/affected33proof retained, CI132recoveryfailure+native9unstablerollback
+retained; no deploymentclearance. RootPROGRESSpostpubupdated; checkpoint,artifactnotes,manifest24
+remainlocal/unstaged. Historicalarchives/exactJSON/handoff/baselineTARs/unrelateddirtypreserved.
+No package/download/archive/upload/recovery/install/deploy/VPSmutation. Lastproduction4e3b02c/
+logicalhelper798ec4c8 unchanged. Next verify native first-proof outcome, then bounded measured
+performance work; don't drop finalabsenceproof or relaxoriginal120s/testcontracts.
+
+### 2026-09-05 23:27 Omsk — native10 final-state proof PASSES; ticket28 measuring timing
+
+Native10run33980462448 on c166375 recoveryjob101344652274 FAILURE4m57s solely retained
+initial120012ms matching-original-timeout (config-json-complete/upCountmissing/stdout3Bstderr0).
+Installer542/equivalence971ms; firstup132388ms, recoverylate218461ms.
+Helperexited+closed1at263014ms/no signal, expectedEvidence true/stdout3Bstderr75,
+settlement143019ms, auxiliarynull. Crucially finalState verified-current, proofFailureStage null,
+helperRecoveredAsExpected true. ALL original independentfinalproofs nowpass, including
+temporaryreferenceabsence and realDockerchecks. Diagnosticcorrectlystillreturns1 forinitialdelay.
+RawCUA30/native10RecoveryRawTab33827chars434lines fullyread, contracts38/38,
+0skip/fail/cancel24270.488748ms. Issue27 markedDONEwithhonestnativeevidence; productionunchanged.
+Reducedjob101344652131 success3m23s (exacteventsnotyetread), full101344652281 lastseenrunning.
+CI134run33980462345 c166head inprogress (jobIDunobserved). CI1338b1run33978692152 finished
+36m39sworkflow, exactterminalrawcurrentlybeingread; no verdictguessed. No rerun/cancel.
+
+Freshissue28/specfinalsection created, /root/ci137_readiness_measure RUNNING, owns only
+newci137-readiness-timing.mjs/test andissue28. Localfixedcomponent measurement ready-first1curl/
+0interval/status0 vsfailed60curl/59interval/status1 throughunchangedinstalleddescriptorchain;
+no productionfix, noattempt/guardreduction, noactualflock/release. Rootownsotherdocs/reviews/
+publication/native. Localmanifestnow27entries (new2sources+issue28, notyetallcreated).
+HEAD/remote remainc166375, indexempty, roottoolcells/sessionsclosed. PublicreadonlyGET
+17:18:59UTC/23:18:59Omsk ready/storagepostgres, noVPSmutationorinstalledreleaseclaim.
+Latestuserupdate explicitly says allfinalrestorationproofspass, originaltimingfailurestillopen.
+
+### 2026-09-05 23:34 Omsk — CI133 exact terminal evidence
+
+CI133run33978692152/job101339854697 on8b1b69d FAILED36m34sjob/36m39sworkflow.
+FullrawCUA31/ci133RawTab1375409chars20373lines, allnot-ok and totals inspected.
+PostgreSQL51/51,0skip/fail/cancel15384.68481ms. Unit3258/3192pass/1fail/65skip/0cancel,
+2131035.270128ms. Soleoriginal2760flockfailure rollback/tree line815120027ms,
+config-json-complete/upCountmissing/treeabsent/empty streams; test351989.393906ms.
+Deploybuild79384/exit229185ms; rollbackstarts but recovery not reached. Later gates unreached.
+Production/common guards unchanged; this is timing instability, not another finalproof defect.
+Native10fulljob101344652281 also terminalFAIL9m12s: rollbacktree112608/exit180787pass,
+then recoveryline999120022ms timeout (shifted line only due166addedlines in ticket27).
+Deploybuild72950/exit211957; test515603.913981/TAP515679.509271ms, samplerclosed1at515713ms,
+513samples3omissions0truncation19022metadatareads. Component/observer totals being inspected.
+PROGRESS updated CI133 vs previous CI132 truthfully. Ticket28 worker continues localdiagnostic;
+no production edits, no deploy, HEADc166375 unchanged, indexempty.
+
+### 2026-09-05 23:48 Omsk — ticket28 measurement and review follow-up
+
+Native10 reducedjob101344652131 success3m23s: rawCUA32/native10ReducedRawTab fullyread,
+contracts11/11,0skip/fail/cancel23694.232826ms; installer601/equivalence1162ms.
+Tree103874ms, clean helperexited+closed0at167593ms, afterbarrier63718ms, stdout138Bstderr0,
+timeline10rows0omissions. Fullnative10component5/5,0skip/fail/cancel12257.836999ms;
+observerstep2spass but exacttotalsnotread. CI134run33980462345/job101344651830 stillrunning.
+
+Ticket28 initial+frozen actual offlineLinuxmeasurements: ready1004.47/970.73ms, failed38632.75/
+38689.32ms, exact1curl0interval/status0 and60curl59interval/status1, bothclosed verifiedcandidate.
+Frozenci137modulef19e4055b63725928afa9c2b7345b00c3fad0a77eb241f5a54d7688ff88b8ffa,
+test8098b0870d0091ddbe9f555160ccf20cee94192bc0528fb7763477a6aed7cba5.
+Both workerWindows7/7 andLinux7/7; rootWindows7/7 941.8932ms andlint/check573JS165handlers106names
+PASS/session63019closed0. Source closureactually16helpers:15identicalplusprivatebinding;
+generation18filesincludinggeneratedpackage+manifest, correcting earlier18sourcehelper shorthand.
+
+Spec0/Standards0 initially, but Standards reviewer separately identified a SPEC-edge flaw:
+unchanged readiness folds innercurl-supervisor124/23 into final1, fake60/59counts alone cannot
+prove all innerstatusesexpected. Do NOT commit/claimcomplete yet. Rootfollowup revived SAME
+ticket28worker /root/ci137_readiness_measure, no newticket/productionfix. FiniteRED reproduced
+hiddeninner124 (7pass1fail). Rootspecclarification allows private exact-body1:1 run_bounded
+observationadapter, sameargs/status/guards/timingbounds, independentlycheckedstatussequence.
+Worker repairing, sources no longerfrozen oncechangesstart; remeasure/reviewnewsource required.
+Allproduction/defaulttests/workflows unchanged, HEADremote c166375/indexempty. No newarchives,
+no VPSmutation/push/deploy. Existing fullWindows23/nativefailures retained; no deploymentclearance.
+
+### 2026-09-05 — ticket28 local commit complete, ticket29 fresh worker started
+
+Timestamp correction: preceding heading23:48 was mistyped; clock immediately afterthatappend
+was17:45:33UTC/23:45:33Omsk. All evidence durations are tool-derived and unaffected.
+
+Ticket28 LOCALcommit76c02f2f02586f2f352328f99fd93f73ec6eefbe, sixscopedfiles906insertions12deletions:
+newci137module/test/issue28, issue27terminalproof, spec28andclarification, stagingPROGRESS.
+Exactstagedpathset+rawGitblobSHAs+baselinebranch verified beforecommit; history397pass beforecommit.
+Notpushed; remote remainsc166375. Production/defaulttests/workflows/package unchanged4e3b02c.
+Frozenci137 afcf2fe6e55e44fcf73f3946807499757e41ec68b75dd9397442d389d5bc7afe,
+testd9bc2065433a5d4aff9f1e4dd1de6f044a1640c9bc68f2484c41cd46bc71a759.
+Readinessstatusobservationadapter preserves exactfunctionbody/arguments/return, verifiesevery
+inneroutcome, catchesfolded124/23. Allprior7contracts retained+3new. Specupdated0 andStandards0,
+bothagentscompleted; rootfullreadandstderrpriority/finitelogfollowup checked.
+RootWindows10/10 1365.6756ms; cachedLinux10/10 715.884457ms; scopedmjslint2pass;
+rootlint/check573JS165handlers106namespass/session63019closed0. Secrets1590tracked27explicit/
+1594unique848DockerCOPYpass. Historysession89389closed0. No local rootcommands running now.
+Correctedrootmeasure49856closed0: ready963.68/failed39063.30ms, innersverified.
+Secondcorrectedrootmeasure21016closed0 emitted exactfrozenSHA beforeexecution:
+ready969.09/failed38418ms, delta37448.91; exact1/0status0 and60/59status1,
+allinnervaluesverified, bothchildrenclosed/candidateverified. Installedfixturebundle
+a238c7c7c9be5e25ad457727714af41fd070cfdf59dce35c8a5c400a665d37ce,
+Node22.23.1SHA93956de2e59480474a7b46571da1651180b1a050cdf32641ebec4ce6e478e068.
+15sourceidenticalhelpers+privatebinding,18generationfiles total. Twooldpreobservermeasurements
+retainedexplicitlyhistorical. Issue28DONE aslocalmeasurement only, not productiontimingrepair.
+
+Freshissue29/specfinalsection Measure the repeated active-snapshot file prefix nowcreated.
+Freshworker /root/ci138_snapshot_measure RUNNING firstattempt, ownsnewci138-snapshot-timing.mjs,
+ci138-snapshot-timing.test.mjs andissue29 only. Fixed3full+3orderedfileprefix measurements on
+unchangedinstalledchain; no productionchange/generalframework/actualflock/hashcache/newtimeouts.
+RootcontinuingnativeCI134run33980462345/job101344651830 (lastunitprogress2792), notrerunning.
+Checkpoint/artifactnotes/manifest andunrelateddirtyfiles preservedunstaged; spec29/PROGRESS
+postcommitworkingedits. AllhistoricalarchivesandexactoldrecoveryJSON untouched, nonecreated.
+No package/download/upload/install/recover/cutover/deploy/VPSmutation. Autopilotstillactive.
+
+### 2026-09-06 00:09 Omsk — CI134 terminal evidence; ticket29 measurement ongoing
+
+CI134 run 33980462345 / job 101344651830, published c166375, finished FAILURE in 36m33s
+(canonical step 35m55s). Stable URL: https://github.com/bublevoin-byte/easyboostege/actions/runs/33980462345/job/101344651830
+Full raw log read through browser tab33: 1,377,752 characters / 20,406 lines; all `not ok`,
+totals and phase rows extracted. PostgreSQL 51/51, zero fail/skip/cancel, 15753.262323ms.
+Unit 3263 tests / 3197 pass / 1 fail / 65 skip / 0 cancel, 2130095.595925ms.
+Sole failure: original real Linux flock scenario, test2765, rollback/tree at line981,
+120011ms; config-json-complete, upCount missing, tree absent, empty stdout/stderr.
+Scenario duration 355174.06958ms; deploy build80317ms / exit232613ms, rollback start present,
+recovery never reached. Later artifact/browser/performance/quality gates were not reached.
+No new functional failure established; original timing acceptance is still unsatisfied.
+No published CI remains pending; do not poll or manually rerun terminal jobs.
+
+Latest public read-only GET around18:02UTC (00:02Omsk) returned ready/storage postgres.
+Restricted first attempt was connection refusal; allowed outside-restriction retry succeeded.
+No SSH or server mutation this segment; this endpoint does not establish installed release identity.
+Local HEAD remains 76c02f2, unpublished. Fresh ticket29 worker remains active on its three files;
+finite Windows seams reported 8/8, installed-chain measurement not yet reported. Root spec,
+PROGRESS, artifact notes, checkpoint and unrelated dirty/untracked files remain preserved.
+No production change, archive, upload, install, recovery, cutover or deployment. Autopilot active.
+
+### 2026-09-06 00:26 Omsk — ticket29 committed locally; fresh ticket30 starts
+
+LOCAL HEAD dd1e5f9b74af734c936d4a509e8779e52ba84947, commit
+`test(staging): measure verified active snapshot file-prefix cost`, 5 scoped files,
+961 insertions / 5 deletions. Exact five-file index, baseline HEAD/branch and raw staged code
+SHA-256 checked before commit. Index was empty. No push; published branch remains c166375.
+Local diagnostic commits 76c02f2 and dd1e5f9 contain no production/default-test/workflow change.
+
+Ticket29 final frozen LF bytes:
+- module bfc6cf8578733c6c6b52cb76ff2851d757759126a3098011d66d8b29fc606b5a;
+- tests 69769e4bc41ecf3b3150236060963f3e7cccb742f59c2a538fe9364e472ac96e.
+Initial full/prefix measurements succeeded and root independently repeated session72984,
+closed0: full8072.27/8002.97/8245.78ms, prefix2056.38/2103.87/2220.58ms, Linux8/8
+736.58558ms. These remain historical controls, not the final source measurement.
+Spec P2 then demonstrated recognized inner23/124 erased by malformed trace (RED8pass/1fail).
+Corrected bounded failure-only scan retains recognized statuses before strict parsing and
+actual private-reader oversize checks, still capped4096bytes / max4097read, no false success.
+Nine contracts retain all earlier eight. Timed Bash/bootstrap/source helpers did not change.
+Final worker measurement23685 printed bfc6/6976 hashes first, closed0:
+full9736.30/9160.98/8369.15ms, prefix2056.47/2266.80/2368.81ms. Every27/6 actual inner
+completion status0, one actual first-ready curl per full invocation, none for prefix; complete
+settlement, candidate/archive/protected metadata and all15 source helpers plus exact private
+trusted binding verified. Bundle79024d2fa2249bda35bde9f7d15ade77842337f59119e2343d8b919664f68122;
+source closure2aade2a05ac29f21afe88968d6ccedc239915d9246d5bbf3fdf764e9858269ab,
+prefix080a820e3de32569158606071bf7fa900147d215bf32bbcf650bab622ed71a32,
+cached Node22.23.1 SHA93956de2e59480474a7b46571da1651180b1a050cdf32641ebec4ce6e478e068.
+Final root Windows9/9 1279.0683ms; worker Linux9/9 732.821788ms. Scoped2mjs lint pass;
+root lint/check573JS165handlers106names pass/session80153 closed0. Final secrets1593tracked+
+30explicit/1597unique/848COPY pass, history398/session64743 closed0. No root commands running.
+Fresh SPEC re-review0 after P2 correction. Standards0 hard violations +1 nonblocking duplicate
+post-parse guard heuristic; root explicitly accepted retaining it, not reported as0 total.
+Ticket29 is DONE as diagnosis/proposal only. Full Windows23/CI134 failures retained unchanged.
+
+New final spec section `Compose the measured active-release file checks` and issue30 written.
+Fresh first-attempt worker /root/ci139_compose_active_files now RUNNING. Owns common/runtime
+authority, NEW active-release-files test, narrowly evolved ci138 module/test, and issue30 only.
+Compose ONLY marker/pair/fresh independent hash/tree tail into one fixed60s operation. Initial
+two authority-setting checks stay unchanged; all tail failures map1; later external checks,
+original default tests/120s assertions/workflows/supervisors stay unchanged. Fixed diagnostic
+may support exactly old/new verified source shapes while retaining old rejection coverage.
+No generalized runner/cache. Root owns fullgate/reviews/checkpoint/commit/native. Do not repeat
+actual flock in incompatible local PID namespace. No local fullgate started for30 yet.
+Current working root edits are spec30/PROGRESS, artifactREADME and append-only checkpoint;
+manifest remains untracked with30 explicit candidates. Preserve all unrelated dirty files,
+historical archives, debug exports and exact recovery JSON. No new archive or server action.
+All published CI terminal; original native timing acceptance and deployment clearance absent.
+
+### 2026-09-06 00:49 Omsk — ticket30 frozen, reviewed and measured; full Windows gate running
+
+Ticket30 first-attempt worker completed implementation and handed its files back to root.
+Fresh independent SPEC0 findings and Standards0 hard/actionable-heuristic findings on the
+same six LF hashes recorded in issue30. Root read all production/test/diagnostic changes.
+One explicitly permitted compatibility migration retains the five real common-script mapping
+expressions, all injected statuses/outcomes and no-continuation assertions; four legacy pair
+calls plus one real composed active-files call. No old test removed or original120s relaxed.
+
+Frozen runtime c6cff922278bb1d8da1a16937ff533de6a449b7b7b9446f36dc1691ad4c6c4f4;
+common d695c4188ee4ec9b6ad0ce591e50b787bfd104443cb02225165336921b916139;
+new test 7f65cb0b953d6d4f1d651e02a6484533211b37310ebf883a7e42cd2cdefef1c6;
+pair test 467d668f6492d482319ac53e4dc3d70845cfc39b7602579ac4e16908628c68fa;
+ci138 module c77a15e6bd85883ed7bc32b5e8145494b4831b49379bb1eeaf46f097126e80ca;
+ci138 tests 868a1ef9c819ba7b232eae2ca14fda407f1717544546837ad353075104ccf5ce.
+Logical helper digest now58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035;
+this is working source only, not a built/published/installed release.
+
+Root Windows focus87/69pass/18skip/0fail/0cancel3103.55ms. Cached Linux uid1000 corrected
+process-only git safe.directory setup:87/83pass/4owner-skip/0fail2301.080844ms. Original
+mount-owner setup failure retained in issue. Separate offline disposable uid0 owner proof
+42/42,0skip/fail2016.633183ms. No host/global Git config or existing test weakened.
+Worker measurement34267 closed0 on exact freeze: full7104.49/6948.14/7265.44ms, prefix
+1052.33/1043.73/1066.07ms; every24/3 actual successful completion, ready1/0, six children
+fully settled, candidate bytes/protected metadata unchanged. Fifteen source helpers plus
+exact trusted fixture binding verified. Bundleaebfad0e0f9dafdd6752dbbd7df88a47a99e2576d36e25a83164cbac4a766aac,
+prefix32ae955ee5414734b839bccbd38560ed4e1114bb2673dab5feda6a9fff1cde75,
+sourceclosure67d6991b04868a7b53a3295e555767f1267debef562fd42bc3d7f24de1d2649c.
+Before/after is historical, not an alternating paired trial; no native timing acceptance.
+
+Fresh root full Windows gate RUNNING session4407, owned runner PID42668, label20260906-active30.
+Pinned parent/Bash Node22.23.2, concurrency2; approved outside-restriction local test execution
+avoids the historical sandbox refusal to terminate tests' own Windows children. Frozen source
+hashes checked before each step. Lint0/8651ms, check0/23858ms, both unchanged; unit started.
+Logs artifacts/windows-{lint,check,unit}-20260906-active30.log. Do not start a duplicate full
+gate or mutate frozen code. Scoped two-mjs lint0/0; candidate secrets1596tracked+32explicit,
+1599unique/848COPY passed. Secret history session36199 RUNNING. No root source edits pending.
+
+Existing built UI artifact read-only verification passed553assets,digest
+d518f4a54e7b03beb357a69f7dc6380cd31befc5a11634c1ddd0df216021e290; existing postbuild1/1
+741.3545ms. No fresh frontend build/source-identity clearance or release packaging performed.
+HEAD remains local unpublished dd1e5f9; published branch c166375. Ticket30 in-progress;
+root full gate/commit and native acceptance remain. All published CI terminal. No archive,
+upload, SSH, install, recovery, cutover or deploy this segment. Public readiness last read
+00:02Omsk remains historical and does not establish release identity. Autopilot still active.
+
+### 2026-09-06 01:54 Omsk — fresh full Windows gate passed
+
+Session4407 closed0. Lint0/8651ms, check0/23858ms (574JavaScript/165handlers/106names),
+unit3312tests/3184pass/128platform-skip/0fail/0cancel/0todo. TAP3813804.8152ms;
+unit runner3814322ms. All frozen inputs unchanged. Logs retain the exact20260906-active30
+label. This is a new wholly successful full Windows gate, not a reinterpretation of the
+historical Windows23 permission failure. No default test, deadline or assertion weakened.
+No need to rerun this full gate while these source bytes remain frozen.
+
+Root history399commits passed. Candidate/scoped lint findings remain0. Root now running only
+the existing finite native diagnostic contracts in cached offline read-only Linux, session56439:
+ci126 rollback, ci133 recovery, native-bounded-timing and native-lock-profile test files,
+serial, Node22.23.1, uid1000, private512MiB tmpfs,180s enclosing lifetime. No actual flock
+scenario in the incompatible local PID namespace; no network, pull or host writes. This checks
+the existing diagnostic consumers before publication; it is not native timing acceptance.
+
+HEAD remains unpublished dd1e5f9, index empty, six frozen ticket30 code files unchanged.
+Ticket30/spec/PROGRESS and issue evidence preserved; artifactREADME/checkpoint and unrelated
+dirty/untracked files remain excluded from the intended9-file ticket30 commit. Next: collect
+finite contracts, final scoped secrets/diff/hash checks, exact scoped commit and authorized
+prototype branch push, then observe automatic GitHub native/canonical gates. Do not raise the
+original120s wait, change supervisors, seed live metadata or run owner-only deployment.
+All earlier published runs remain terminal; no new run exists before push. No archive, upload,
+SSH, recovery, cutover or deploy performed. Autopilot continues.
+
+### 2026-09-06 02:04 Omsk — ticket30 committed and published; new native11/CI135 running
+
+LOCAL AND REMOTE HEAD a1ae9854be4a1c91ca37a473008ad14d9bbfcefd,
+`perf(staging): compose active release file verification`,9files/918insertions/23deletions.
+Before add/commit root verified exact branch, prior dd1e5f9, empty index, all9 exact staged
+paths and raw staged/worktree SHA equality, including all six frozen code hashes. Index was
+empty after commit. Final candidate secrets1596tracked+32explicit/1599unique/848COPY passed;
+git diff --check passed. Full Windows gate3312/3184pass/128skip/0fail remains valid unchanged.
+
+Prepublish joint cached Linux finite diagnostics session56439 closed1,66/65pass/1fail,
+50317.686793ms. All11rollback+38recovery+12observer passed; component4pass/1fixture-setup fail.
+The unchanged recovery installer test explicitly retains its installed generation until the
+disposable environment ends (line422). The joint command had shared512MiB tmpfs unlike the
+separate native jobs. Resource interaction is supported, but exact suppressed ENOSPC is not
+independently proved. Do not erase or call that combined run green. Isolated unchanged5-case
+component run in a fresh otherwise identical512MiB container closed0:5/5,0skip/fail,
+8181.176734ms. Actual matrix passed/cleaned its fixture, df before/after121912KiB used and
+402376KiB available. No code, guard, timeout or memory limit changed; no manual fixture removal.
+
+Publication used noninteractive ordinary push only to prototype/aisy-today-visual-v1,
+verified authorized origin and exact remote c166375 before pushing exactly3 local commits
+(76c02f2,dd1e5f9,a1ae985), then verified remote SHA a1ae985. No force or other branch.
+Existing automatic checks now RUNNING:
+- CI135: https://github.com/bublevoin-byte/easyboostege/actions/runs/33988906525
+- Native11: https://github.com/bublevoin-byte/easyboostege/actions/runs/33988906529
+  full job101367460239, reduced rollback101367460057, recovery101367460225.
+All three native jobs observed in-progress at1m12s. Do not manually rerun/cancel any.
+Root no local test/measurement/scan sessions remain running. Browser tab1/ci135Tab now on
+native11 summary; earlier signed raw-log tabs preserved, never reload their expired URLs.
+
+Logical production helper source58b2de5ff7cdce8e60bd454b4b9d55236c973bf85734d39c9bc685577ed3e035.
+No new archive/package/upload/install/recover/cutover/deploy. Historical old archives,
+exact old recovery JSON, deferred/unrelated dirty files and diagnostic exports preserved.
+Ticket30 committed with in-progress native acceptance honestly pending. Checkpoint and
+artifact notes remain local/uncommitted. Original120s assertions and owner-only deploy unchanged.
+
+### 2026-09-06 02:26 Omsk — native11 terminal evidence; owner decision needed before changing test budget
+
+HEAD/local and published a1ae9854be4a1c91ca37a473008ad14d9bbfcefd unchanged. No new code after
+the successful full Windows30 gate3312/3184pass/128skip/0fail/0cancel. No local process or agent
+is running. All source hashes from the six-file freeze remain the accepted candidate.
+
+Native11 run33988906529 is FAILURE. All three raw job logs were read, not guessed from summary:
+
+- Full job101367460239,7m56s,Ubuntu24.04.4/northcentralus/Node22.23.2. Component contracts5/5
+  in13932.249488ms, actual CLI0/fixture_removed1; observer12/12 in1005.062674ms. Original flock
+  test442162.447588ms fails recovery wait120013ms at line999. Last phaseconfig-json-complete,
+  upCountmissing,treepresent,stdout30newline/stderr empty. Deploy build59465ms/exit0at173797ms;
+  rollback tree90041ms/exit0at144987ms. Recovery-lock and killed-build assertions after line999
+  were not reached. Observer preserved child1, elapsed442247ms/441samples/3omitted/0truncated,
+  16265metadata reads. Raw browser tab36 was read completely.
+- Reduced rollback job101367460057,SUCCESS3m1s, attempt2m28s. Contracts11/11/0fail/0cancel,
+  23703.283632ms. Tree barrier reached91988ms,up-barrier/upCount1/treepresent, zero streams.
+  Fully exited/closed0 at147055ms, settlement55067ms after barrier, helperCompletedCleanlytrue.
+  Phase timeline10rows,0omitted,500ms samples; fixture retained for disposable VM lifecycle.
+  Raw tab35 read through DOM; exact event/totals confirmed independently of virtualized UI.
+- Reduced recovery job101367460225,FAILURE4m31s, attempt3m58s,Ubuntu24.04.4/eastus2/Node22.23.2.
+  Contracts38/38/0fail/skip/cancel,24184.026477ms; installer569ms/equivalence940ms.
+  Original120024ms verdictother-timeout, phaseup-complete/upCount1, recoveryabsent/staleTreepresent,
+  stdout3/stderr0, exitedfalse/closedfalse. Late recovery197775ms; settlement117417ms aftertimeout,
+  sinceRecovery237423ms, exitedtrue/closedtrue/status1/signalnull. Expected restore evidence true,
+  finalStateverified-current,proofFailureStagenull,helperRecoveredAsExpectedtrue,upCount2,
+  barrierReleasedtrue. Every independent final proof passed; this does not erase original120s
+  failure. Phase timeline10rows/0omitted. Raw tab34 read completely.
+
+Canonical CI135 run33988906525/job101367460224 remains RUNNING (last UI02:23Omsk,20m38s).
+PostgreSQL step completed25s, canonical gate unit in progress near TAP2496. Exact PG totals
+and final totals were not read. Do not borrow CI134 counts or claim later browser/build gates
+passed. No run was canceled or manually rerun. User-owned tab1 remains on this exact CI job.
+
+Root read-only inspected original test and history: waitForFile defaults120000ms for build,
+tree,recovery. Commit1649d28e46783102485dac8a8bd93c8009ccc876,2026-09-03, message
+`test: allow supervised staging setup`, increased this helper30s→120s. Existing production
+TRANSACTION_SECONDS1800/RECOVERY_SECONDS600/COMMAND_SECONDS60, readiness60attempts/2sinterval
+remain unchanged. Root requirements/docs search found no explicit120s deployment SLA; backup
+RTO4h is a separate requirement, not permission to alter this test. The fixture replaces sleep
+with a no-op, but failed readiness still incurs real supervision (ticket28 measured38–39s).
+
+Next decision proposed to owner: allow only the real-flock test barrier observation budget
+120→300s, retaining every lock/identity/order/error/final-state assertion and all production
+deadlines. This would stop enforcing the existing120s arrival criterion. Proposal is NOT
+approved/implemented, and cannot guarantee later assertions or production latency acceptable.
+Do not silently change default tests to make CI green. No new ticket31 or worker is active.
+Ticket30 status now needs-info, code implemented/reviewed/measured/published but native gate
+not accepted. PROGRESS and issue record exact evidence; artifact README current note supersedes
+its historical entries. These doc updates stay local, index empty, checkpoint append-only.
+
+No new archive, package, upload, SSH, installer, recover, metadata change, cutover or deploy.
+Owner-only live operation boundary and exact historical authority/archive remain unchanged.
+On next continuation first inspect CI135 read-only (if finished collect its raw failure/totals),
+then honor owner's explicit choice about the test budget; do not repeat the unchanged Windows
+full gate or local actual-flock PID0 environment failure. No automatic follow-up was created.
+
+### 2026-09-06 05:20 Omsk — owner approved recovery observation budget
+
+Owner's latest «разрешаю» approves the previously proposed test-only120→300s recovery wait.
+Spec exception and ticket31 recorded before code; generic120s, all other barriers/assertions,
+cleanup and all production limits remain unchanged. Historical reduced diagnostics retain120s
+as explicitly separate comparators. Fresh worker recovery_budget31 owns only the canonical
+recovery wait and ticket31 evidence; root owns independent reviews and mandatory full gate.
+No deployment, dependency update or new optimization authorized by this decision.
+
+CI135/run33988906525/job101367460224 final failure38m59s:3284tests/3216pass/1fail/67skip/
+0cancel,2272251.716113ms. PG51/51,15609.205964ms, actual temporary resource cleanup completed.
+Sole failure real-flock534433.772077ms, AggregateError "lock integration scenario and cleanup
+both failed" at original1061. TAP omits nested causes: exact timeout/cleanup cause not proved
+by this log. Deploy build77259ms/exit221612ms; rollback tree116380ms/exit185163ms; recovery
+starts but no barrier/exit afterward. Native11's separate explicit120013ms failure remains
+the direct timing evidence. Later release build/browser stages were not run.
+
+Production audit high-level gate passed with3moderates (qs/body-parser/express); npm ci also
+reports1high when dev dependencies included. No audit-fix/package mutation authorized/run.
+HEAD remainsa1ae985, helper58b2de5f not packaged or installed. Existing unrelated untracked
+files/artifacts preserved. No VPS action, automatic follow-up, new archive or publication yet.
+
+### 2026-09-06 05:24 Omsk — ticket31 frozen, full local gate running
+
+One comment and explicit300000ms third argument at canonical recovery wait; normalized diff
+2insertions/1deletion. Raw SHAe359e9128be473f96f916765b1715aadbd425c9855e2a5cd7a2421d13a44f574.
+All production files/default120s/other waits/assertions/cleanup/workflows unchanged. Fresh
+Standards0hard/0heuristic and Spec0findings. Consumer factory slices unaffected; native profile
+uses unchanged test name. Historical reduced recovery still checks120s, not new acceptance.
+
+Focused initial Windows run77/51pass/1fail/25skip/0cancel44940.017ms: sole failure is unchanged
+CI126 finite same-phase rewrite observer expecting3rows, actual4. It never reads/calls changed
+canonical wait; both CI126 files match baseline. Exact extra-row cause not proven, no retry or
+change made. Canonical integration focus10pass/1Linuxskip; source syntax/lint/diff-check pass.
+
+Full mandatory Windows gate20260906-recovery31 runs on pinned22.23.2 parent/Bash, concurrency2,
+session66243/runner39820. Existing script debug/run-pinned-windows-gate.mjs writes exclusive new
+artifact logs and verifies frozen source hashes after each phase. Approved outside restriction
+on terminating own Windows test children. Lint0/9716ms, check0/21810ms, unit running. No commit
+until required gate completes; root owns scoped commit/publication on prototype branch only.
+Source stays frozen. No VPS mutation or automatic follow-up created.
+
+### 2026-09-06 06:18 Omsk — ticket31 full local gate green
+
+Session66243 closed0. Full Windows3312tests/3184pass/128platformskip/0fail/0cancel/0todo,
+TAP3293251.0168ms, runner3293564ms. Lint0/9716ms/check0/21810ms,574JS/165handlers/106names.
+All seven frozen source hashes remain unchanged, including recovery test e359e912…44f574.
+Independent Spec0/Standards0. Existing separate CI126 Windows observer4vs3 failure remains
+explicitly recorded, not relabelled green; affected canonical integration focus10pass/1skip.
+No native300s acceptance yet. Root now prepares one scoped commit on the authorized prototype
+branch. No package/archive/install/deploy or live-state mutation. Other untracked work preserved.

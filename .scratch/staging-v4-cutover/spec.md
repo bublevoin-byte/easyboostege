@@ -1270,3 +1270,51 @@ Add real-file pair failures at the composed seam in the new tests. No test is de
 skipped and no timeout or failure assertion is relaxed. This exact migration supersedes only
 the blanket no-default-test-edit restriction for that source-call enumeration; all other
 default tests and the original real-flock scenario remain byte-identical.
+
+## Owner-approved recovery observation budget — 2026-09-06
+
+### Problem Statement and Solution
+
+Native11's real-flock scenario times out waiting for recovery after 120013ms. Its separate
+recovery observation reaches the barrier at 197775ms and independently proves the restored
+previous state after the helper closes at 237423ms. A longer observation does not speed up
+recovery. The owner explicitly replied «разрешаю» to the proposed test-only 120-to-300-second
+change, with all other assertions and production limits retained.
+
+### User Stories
+
+1. As the owner, I want the full recovery test to observe the already measured slower path.
+2. As the owner, I want lock exclusion, prior-state restoration and cleanup still proved.
+3. As the maintainer, I want only this recovery wait changed, not every test timeout.
+4. As the owner, I want later failures reported honestly and live deployment kept separate.
+
+### Implementation Decisions
+
+Change only the recovery-barrier wait in the canonical real Linux flock integration scenario
+to an explicit 300000ms budget using its existing timeout argument. Keep the generic 120000ms
+default and the build, rollback/tree and killed-build waits unchanged. Retain early-exit
+detection, failure cleanup, competing-operation status75, expected recovery status1, prior
+state proofs, killed-leader/descendant checks and every subsequent assertion unchanged.
+Add only a short rationale comment; do not introduce a timeout abstraction or diagnostic layer.
+
+This explicit owner decision supersedes the earlier no-timeout-change restriction solely for
+that recovery observation. Production transaction1800s, recovery600s, command60s, readiness
+attempts/interval and every other production limit remain byte-identical to the published
+baseline. This is not an approval of a production recovery SLA or permission to deploy.
+
+### Testing Decisions
+
+Use the existing real scenario as the behavioral seam. Verify the exact narrow source diff,
+syntax/lint and existing finite observer contracts. Run the mandatory full local repository
+gate once on the frozen changed source, then obtain native full-scenario and canonical CI
+results after publication to the already authorized prototype branch. A Windows platform
+skip does not prove Linux flock behavior. Keep historical reduced diagnostics at their old
+120-second threshold as comparators, and label their result separately from new acceptance.
+No fake-clock speedup, removed assertion, skip, workflow threshold change or local PID0
+workaround is permitted. Independent Standards and Spec reviews use published a1ae985 as base.
+
+### Out of Scope
+
+Production code, new performance optimization, other timeout budgets, dependencies, pipeline
+rewrites, new release archives, VPS mutation and deployment. If a source-bound diagnostic
+cannot consume this exact change without further edits, report it before expanding scope.
