@@ -416,7 +416,7 @@ async function runE2E() {
     const authenticatedPage=authenticatedHarness.page;
     const evaluatedWritingTasks = [];
     const evaluatedWritingWorks = [];
-    await authenticatedPage.route('**/api/v1/ai/evaluate-writing', async (route) => {
+    const evaluateWriting = async (route) => {
       const request = route.request();
       const input = request.postDataJSON();
       const task37 = input.taskType === 'writing_37';
@@ -487,7 +487,7 @@ async function runE2E() {
           },
         }),
       });
-    });
+    };
     await authenticatedPage.goto(baseUrl, { waitUntil: 'networkidle' });
     await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
     try {
@@ -587,6 +587,9 @@ async function runE2E() {
     assert.equal(await authenticatedPage.evaluate(() => window.S.grammarMastery[1].stage), 'learned');
     console.log('e2e: built-in word and grammar tasks work offline');
     await authenticatedContext.setOffline(false);
+    // Register HTTP interception after the offline scenario: even an unrelated route changes
+    // Firefox's cache behavior. Keep the writing boundary mocked before any writing action.
+    await authenticatedPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
 
     // Grammar 2.0 keeps only stable item IDs in the owner-bound in-progress snapshot. Opening
     // the rule before an answer freezes the whole session as assisted, including after reload.

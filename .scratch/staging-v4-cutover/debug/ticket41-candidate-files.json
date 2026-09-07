@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/debug/firefox-offline41.mjs",
+    ".scratch/staging-v4-cutover/debug/ticket41-candidate-files.json",
+    ".scratch/staging-v4-cutover/issues/41-firefox-offline-grammar.md",
+    "e2e/demo.test.js"
+  ]
+}
