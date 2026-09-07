@@ -3790,3 +3790,417 @@ historical entries remain historical and checkpoint remains append-only. Reviewe
 production source remain frozen. Next: exact candidate source scan/diffcheck, single scoped
 commit, full source/history scan, normal same-prototypepush and exact-SHA completeCI. No server,
 archive/provider/deploy or unknown Windows-control action. User's full step1 authority persists.
+
+### Ticket38 published; exact-SHA CI144 running — 2026-09-07 17:14UTC
+
+Commitfde5192ab62b9c7b45c5aa46e0f6fb301f4da805, test(recovery): separate retention readiness
+from race assertions, contains exactly11manifestpaths. Root verified indexnames and raw staged
+test/diagnostic bytes against the tested frozen files. Pre/post source scansPASS1623uniquefiles/
+848DockerCOPY; full new historyPASS410commits, session6132 CLOSED0. Normal non-force prototype
+push461813d..fde5192 succeeded; independentls-remote confirms exactfde5192. No unrelatedfiles.
+
+CI144 run34146701410/job101820191032 started2026-09-07T17:13:38Z on exactfde5192:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34146701410/job/101820191032
+Audit/stagingvalidation PASS, PostgreSQL completed and canonical step is nowrunning. Full
+canonical and Android/Firefox/WebKit/quality results remain pending. Agent uses one new working
+browser tab10 because its previous tab8 was already closed; original usertab1 is untouched.
+Do not rerun oldCI143 or dispatch an unrelated native workflow. All local gates/reviews/scans
+are closed. Only currentCI is active; source/test bytes remain frozen. Status-only updates
+stay local; no server/archive/provider/deploy or Windows-control cleanup was performed.
+
+CI144 read-only monitor is functions cell523, exactjob101820191032/headfde5192, bounded
+publicAPI polling every120s. It stops at terminal result, verifies identity on everyread,
+and stores compact state under ci144monitor; do not start a duplicate monitor. Agenttab10
+shows genuineLinux tests through2820 and the next unchanged full-installed scenario is
+running. Live DOM is virtualized: absence of visible failure is NOT proof of wholeunitPASS;
+collect terminal complete rawlog before acceptance. No other local test/build session remains.
+
+### CI144 terminal result; retention repaired, next Practice E2E boundary — 2026-09-08 local
+
+ExactSHAfde5192ab62b9c7b45c5aa46e0f6fb301f4da805/run34146701410/job101820191032 completed
+FAILURE at2026-09-07T18:01:09Z,47m31s. Monitorcell523 CLOSED after24polls/0errors; do not
+reuse523 or start an unchanged retry. Root read full authenticated rawlog1410254characters
+using temporaryagenttab11, not the expired usertab1; no signed URL is saved or repeated.
+
+PostgreSQL51/51/0skipPASS14736.522664ms; full unit3323total/3256pass/67existing skips/0fail/
+0cancel,2508193.405842ms. Both original and delayed retention cases1508/1509 PASS13.937481/
+162.321958ms. Both trueBash cwd1427/1428 and all22host-guard2735–2756 PASS. Original full
+installed native2821 PASS677728.6672ms, preserving originalretainedmarker/SIGKILL70 assertions.
+Lifecycledeploy barrier72938/exit208236ms; rollback91744/149249ms; recovery198083/241029ms;
+killed-build71233/76412ms. These are complete currentcandidate proofs, not prior-run claims.
+
+Audit/stagingvalidation/lint/check/source scanPASS1623tracked+92explicit/848DockerCOPY/
+1623unique; build553assets, artifactf6923c77cab2116520ed4ac5f9bbba0b597c1d27afd91dd2bdd61e41fb6d9d6d
+verified; postbuild1/1/0skipPASS529.703885ms. Seven fullChromiumscriptsPASS in order: demo,
+aisy-pwa-release,aisy-first-launch,aisy-shell,aisy-today,aisy-accessibility,aisy-learner-release.
+PWA verified exactpredecessor, consent/quorum,offlinecurrentcache,provenance,privatebypass/prune.
+These browser proofs use fake/local providers only; they are not liveVK or device acceptance.
+
+Eighth script e2e/aisy-practice.test.js fails177:62: locator.press Timeout30000ms, awaiting
+reading-row button named «Открыть: Чтение» after the second Back from resumedWords. Fullcalllog
+contains only that awaitinglocatorline; no focus,screen,API or scheduler metadata. Laterbrowser,
+performance,history andAndroid/Firefox/WebKit/quality were not executed. Local prepushhistory
+410commitsPASS is historical publication proof, not the skipped CIhistory phase.
+
+Ticket38 is done for its bounded proven fixture repair and publishedcommit. Overallstep1 and
+tickets35–37 completecanonical/platform acceptance remain unfinished. Spec/ticket39/progress/
+readiness updated under existingowner full-CI permission; no new userapproval gate. Freshworker
+practice_ci39 owns bounded realbrowser diagnosis/repair; root owns docs/review/fullgates/publication.
+Two originallocalrunsPASS, so neitherstaleselector nor productdefect is proven. Controlledreal
+browser feedback is being built. Ranked hypotheses shown to owner before controlledcontrasts:
+lateRAFfocus stealsBackkey; unfinished/cancelledBacktransition; alternate readingstate/name;
+access/module/API failure. No production/e2esource file is yet claimed/edited. Worker claims
+only newdebug/practice-transition39.mjs; strict sanitizer/loopback network boundary remains.
+
+Independent read-only contract check completed byhost_guard_recovery36: preserveowninghubfocus,
+deepnavhidden+inert, Wordsowner/attempt/WI/WQ/phase, Readinganswers/pause, nativekeyboard and
+labelprecedence continue>review>recommended>available. Suggestedaffectedset Practice/Shell/
+Vocabulary E2E plusfrontendPractice/Shell/Words unit; conditionalrouter/reading checks only if
+that boundary changes. This is contractverification, not a staticrootcauseclaim. No heavy root
+test is running. OldWindowscontrol, server/archive/provider/deploy and unrelatedissue05 untouched.
+
+### Ticket39 focus correction frozen; final regression RED/GREEN — 2026-09-07 18:27UTC
+
+Controlled native-frame diagnostic reproduces exact missing Reading action through delayed
+Practice entry focus overriding Back. Root reproduced baselineRED2841ms. Root's first ready
+contrast failed earlier at initial task start and is NOT recorded as GREEN. Worker isolated
+initial main/task-heading readiness; a full scenario focus trace found an earlier independent
+taskheadingcallback(w_session_title), so final test waits for that existing public initial
+heading condition within5000ms before targeting resume. No separate vocabulary behavior changed.
+
+Worker then applied only its Practice rAF wrapper back for the controlled finaltest comparison:
+same final E2E with headingreadiness RED3265ms(fullcommand3748), actualfocusMAIN(not title),
+activeWords and correctReadinglabel. Restored synchronous Practicefocus/build553 gives same
+final E2E GREEN6594ms, all original keyboard/Wordsprogress/Readinganswers/Writingdraft/offline/
+desktop assertions intact. This establishes the modeled focus cause, not an invented hostedtrace.
+
+Frozen3files: public/screens/practice.js e8df1fd67a931fae0ff75e8414ecd23e45adab589cf746edf45a8076c41326b3;
+e2e/aisy-practice.test.js e84ba32aefce4f0d75a68c32cdd172350ed8f9d71f9bd0b37c564650c59af3e8;
+debug/practice-transition39.mjs a41717ca468cdff8c2f54a6657e486e2b916cb7185d0a48e900ce9bd534b284c.
+Root independently rehashed all. Finalartifact06176e8ee7e9c3cde4883b693440bb0dccdd0e1e0c32134f39cac819dacc67cd,
+553assets; sameartifact Shell3125ms/Vocabulary6859ms PASS, unit33/33(131.2711ms), scopedlint/
+3syntax/diff PASS. Allworker children/ownfixtures closed. No unknown retainedWindowscontrol action.
+
+Root accessibility23833 CLOSED0. Performance preflight67767 CLOSED0: firstload90.0KBgzip,
+LCP132ms,CLS0,INP96ms,AIindicator109ms,adaptiveoverview152ms/preview41ms; alloriginalbudgetsPASS.
+Its sanitized standalone in-memory loopbackguard disables HTTPcache; report it only as local
+diagnostic, not final unchanged hostedperformance. No build/source changed during these checks.
+Independent Standards39 ZERO_FINDINGS; Spec39 inprogress. Remainingexistingbrowser preflight
+being prepared read-only before mandatoryhourlonggate. Fullgate39/remoteCI notstarted. Manifest
+ticket39-candidate-files.json scopes exactly13candidate paths; no unrelated untracked integration.
+
+Independent Spec39 also ZERO_FINDINGS and verified all frozen hashes; both axes are clear.
+Root started remaining18existing browser standalone preflight in exec96279 with sanitized
+environment and per-context firstexactloopbackorigin guard; all fixture provider overrides,
+serviceworker options, original routes and assertions are preserved. This avoids the old
+unproven Windows supervisor control without changing/replacing any control namespace: existing
+individual triage tests are invoked directly, not the global release runner. It is diagnostic
+preflight, not a substitute for canonical supervision or native platform acceptance. The
+read-only preflight reviewer identified deliberate offline/error responses; no blanket new
+network-error assertion was added. Fullgate39 still waits for this bounded preflight outcome.
+
+### Remaining preflight found oral image measurement boundary40 — 2026-09-08 local
+
+Exec96279 CLOSED1. First14of18 remaining scriptsPASS in order: adaptive16955ms,grammar11720,
+vocabulary10775,reading/listening12395,writingpaper16746,writingoffline7546,speakingtask4
+11467,speakingfull16871,pronunciation6471,speakingpaper7083,asya6651,asyapaper8038,egehub
+11599,egewritten19565. Fifteenth e2e/ege-mock-oral.test.js exits1 after44633ms, assertion409
+task42compositewidth0<240. Its complete visited11response assertion immediately beforepassed;
+visiblewait397 completed but separateboundingBox398 gave0/null. No hostedCI or productcause
+claim. Prior synchronousPractice fix/reviews/frozenbytes remain unchanged. No fullgate launched.
+
+Owner's fullstep1 authority covers this next boundary; root added spec/ticket40 and assigned
+fresh oral_browser40 for ranked hypotheses/realRED/minimalfix. Production files stay read-only
+until cause-backed claim. Root starts last3existing standalone scripts separately in54299 on
+same frozen39dist; no rebuild while these run. Fullpreflight serviceworker/fixture behavior
+unchanged, so no test weakening or blind repeat. Scanner passed1623tracked+13explicit/848COPY/
+1626unique; exact13manifest includes all10tracked changes plus3new, indexempty. This is a
+preliminary39manifest and must be adjusted deliberately for scoped39/40 publication later;
+new40ticket is not silently staged. OldWindowscontrol/server/archive/provider/deploy untouched.
+
+Last3preflight54299 CLOSED0: egeresult10705ms,egerelease29742ms(all42positions),progressprofile
+13895ms. Thus17of18 remaining scriptsPASS on frozen39artifact; sole observedfailure is oral40.
+Root reverified artifact553/06176e8e and postbuild1/1/0skipPASS686.5798ms. Quality engineering
+check exit0, localdataset3cases/6storedruns, releasefalse; this is tooling-fixture evidence only,
+not realprovider or methodological release acceptance. Allroot testchildren are closed.
+
+Read-only platform preflight review confirms package Android/Firefox/WebKit directdemo variants
+are ordinaryindividualtests without release supervisor/control access. Existing Windows caches
+firefox1538/webkit2336 have executables+installation/dependency markers; no download performed.
+Futurelocalplatform checks must preserve explicitfixture localWSprovider overrides and use
+sanitizer(application E2E_BROWSER/E2E_PROFILE), not inheritedselectors. These are emulateddevices,
+not physical. Root holds platformbrowser/fullgates while worker40 controlledtrace runs, avoiding
+concurrentCPU timing confounds. Worker40 has readallrequiredskills, claimedonly E2Eoral+one
+debug/oral-image40.mjs; product remains readonly. Ranked hypotheses relayed beforecontrasts:
+same-task DOMreplacement betweenwait/box; acceleratedstageadvance; persistentmissing/zeroimage.
+
+### Oral40 controlled width0 cause established; test-only correction authorized — 2026-09-08 local
+
+Observed full original oral run73436ms had three valid282px images before locator timeout30s;
+that is not mislabeled as exact root width0RED. Subsequent minimal real-browser task42ready
+contrast CLOSED1 in10198ms: starting image282x188, realkeyboardstageadvance replaces the DOM
+element, currentimage remainsconnected282x188/natural1536/exact42heading; oldresolvedelement
+geometrynull becomeswidth0. Atomic current-DOM contrast reports282; terminalexit pending.
+Root authorizes only testfirst-ready single-turn visiblegeometry scalarcapture within5000ms,
+beforeexistingadvance; don't overwrite recordedfact after legitimate acceleratedstage removal.
+Keep final>=240 outside readiness, allvisited11responses/44pxtargets/keyboard/progress/owner/
+no-paid assertions, deadlines and production/CSS/images unchanged. Addednegative narrowlayout
+contrast must failmin240. Worker owns e2e/ege-mock-oral.test.js + debug/oral-image40.mjs only.
+No rootbrowser/fullgate active; platformpreflight waits until diagnosis/timingchecks close.
+
+### Oral40 frozen; native platform blockers41/42 isolated — 2026-09-08 local
+
+Final40: atomicGREEN10022ms/282px; deliberately narrow visible120x80 remainsRED9975ms.
+Complete original oralGREEN48056ms with all11responses, owner/cross-tab/offline/reload and
+11fakeuploads/4evaluations checks retained. Focused39/39PASS319.2195ms; lint/syntax/diffPASS.
+E2E hash9612a2d2cfe001347b92a97abf964e3ccad5e97849dd4b1d55ff693bb0fb0ddf;
+debug hash1d1b3479a98c8fcb1ffd2a15b023511ebc43885eb6e6037597d3358356c9c797.
+Root rehashed; independent Standards40 ZERO_FINDINGS, Spec40 ZERO_FINDINGS. No productchange.
+
+Platform preflight65856: AndroidPASS58177ms; FirefoxFAIL21218ms atdemo575 Grammar5000ms.
+Native sanitized Firefox38609 alsoFAIL20289ms. Removing the extra guard did not remove the
+original fixture's evaluate-writing page.route, so that result does not establish normalcache.
+Native sanitized WebKit89308 CLOSED1 after17556ms: initial stored42 passes, offline network-
+unknown/scr5 checks pass, later learned assertion557 returns0. No extra route instrumentation.
+Root opened41/42 with independent fresh workers; fullgate/newCI remainsnotstarted.
+
+Worker41's proposed APP_SHELL ignoreVary runtimefallback plus candidate unit seam did not fix
+nativeFirefox: rejectedcandidate build553/749c1afd3b6d3d3a94359d003833f6a2566f71e014d1f583b0d23fd17273d193,
+67860 CLOSED1 after20275ms, same575. Both production and candidate-only unit edits fully
+reverted; root gitstatus confirms no serviceworker/offline-contract diff. Restored build553
+06176e8ee7e9c3cde4883b693440bb0dccdd0e1e0c32134f39cac819dacc67cd.
+
+Controlled41 contrast moves only writing route registration after original offline section,
+retaining callback/allassertions: complete Firefox85319 CLOSED0 in64354ms. Final test-only
+e2e/demo.test.js correction then native28885 CLOSED0 in62739ms. Final diagnostic --early-writing
+restores original timing and exact Grammar5000ms RED39028 CLOSED1 in20179ms. Scopedlint,
+syntax/diffPASS. Android20792 stillrunning;41 retains browser lane pending focusedchecks/freeze.
+42 created isolated bounded storage-observation harness only, no browser/source repair yet;
+shared demo edits wait for41freeze. Frozen39/40 untouched. No root testsessions, fullgate,
+remoteCI, newcommits or push. Server/archive/provider/oldWindowscontrol remain untouched.
+
+### Firefox41 freeze/reviews; WebKit snapshot contrast and later Grammar43 — 2026-09-07 19:18UTC
+
+Android41 full20792 CLOSED0 in57562ms; focused offline/PWA109/109 PASS379ms. Demo frozen
+dc85e2ca5463fd9dbd392ae34bf6121696e0811eb5590a9521ca496844c2052e; debug41 frozen
+e731fbf7db93ab3f1e9b551b80cd065cb783d9cb3bf3e52be35cc92e58740d4a. Root plus both independent
+reviews matchedbytes; Standards41 ZERO_FINDINGS, Spec41 ZERO_FINDINGS. All39/40 hashes intact.
+41lane released; isolated41diff is held in root session memory for later separate scopedcommit.
+
+Native WebKit42 observation93988 CLOSED1 in23642ms: snapshot42 remains, sameowner/generation0;
+bootstrap0 at717ms, wMigrate0 at722ms, fixtureseed42 at1273ms afterToday active. Later original
+offlineGrammar575 timesout5000ms, before41's Writing route registration. Exactlyone restored
+early-writing contrast63669 CLOSED1 in22506ms likewise passes42 thenfailsGrammar. Its trace
+seeds42 at709ms while splash/locked, switchesoffline712ms, bootstrap restores42 at737ms and
+wMigrate writes42 at743ms. No actual zero overwrite observed in eithertrace, so neither is a
+confirmed42repair or fullWebKitPASS. Root approved one held realbootstrap/progress response
+contrast to distinguish fixture readiness before choosing42sourcechange. Original42RED17556ms
+remains recorded.43new freshworker prepares laterGrammar read-only; no tests/builduntil42release.
+Shared demo41review reads complete, no broader sourceauthority required fromowner. No fullgate,
+remoteCI, commit/push/server/provider/oldcontrol action. Last hostedresult stillCI144failure.
+
+### Snapshot42 frozen/reviewed; WebKit43 actual SW evidence pending — 2026-09-07 19:29UTC
+
+Held route42 probe57670 capturefailure was discarded, not counted as targetRED. Actual fetch
+response-delivery gate43976 CLOSED1/17108ms: serveromittedlearned normalizes0, fixture42@809ms,
+bootstraprestore0@811ms/hook0@815ms beforeoffline819ms, originaldenial preserved butsnapshot0.
+Matchedresponse gate plus publicToday readiness13076 CLOSED0/16783ms: restore0@798/hook0@803,
+then seed42@839/offline840, final42 with no postseedwrites. Minimal2line testprecondition at
+firstreload only; productunchanged. Final native snapshot-only42877 CLOSED0/16646ms,61focused
+PASS, scopedlint/syntax/diffPASS. Demoa336d61690d4391aaaac71ef91ddb8f6fc934ac65885df7a38bf7f0c235671fa;
+debug996c7b85d80b492f621c0ad4b9f30d294351d2669aeaae70cd2f519add8672b4. Root and bothfreshreviews
+matchedhashes, Standards42 ZERO_FINDINGS/Spec42 ZERO_FINDINGS. FullWebKit stillpending43.
+
+For later per-ticket publication without rewriting worktree, root saved exact verified demo
+blobs in Git objectstore only:41blob14a2356063a39920377477f3cd0e556cc8d9ff46,42blob
+b53bfebdcedbd355f9accc772b1fb5ea8f78da50. Reconstructed41 rawSHA matched originaldc85e2ca...
+before hash-object; current42 rawSHA matcheda336d616...; index and source unchanged. These are
+notcommits. Preliminary manifests39=5,40=4,41=4,42=4; commonstatus/spec documents move to the
+last43scoped manifest once its exactrepairfiles are known. No unrelated448untracked integration.
+
+43 firstnative diagnostic57132 CLOSED1/23805ms on exact42bytes. Original577 Grammarwait5000;
+prior snapshot/access assertionsPASS.3failedJS(grammar,learning-activity-recorder,grammar-catalog)
+each WebKitinternalerror. Currentcache56entries includesall3status200javascript/VaryAccept-Encoding/
+encodingbr; page-reconstructednormal/ignoreVarymatchesalltrue. Nativecontroller present,offline,
+activeToday/accessactive, grammar notloaded. This doesnotproveVary cause. Root approved temporary
+SWcurrentRuntimeFallback observation of actualRequest/match only, returningoriginalresponse,
+thenrestore;43mayrebuild fordiagnosis. No productrepair retained yet. Rootno tests/fullgate/CI.
+
+### WebKit43 native-emulation cause independently verified; actual TCP fixture repair — 2026-09-07 19:39UTC
+
+SWfallback observer55931 CLOSED1/23691ms on diagnosticartifacte472e8a9; noofflineobservations.
+Entry/result positivecontrol23617 CLOSED1/23676ms on diagnosticartifactc4472194: onlineJS/CSS/
+fonts/taskbank messages proveobserverworks, but3offlineGrammarrequests neverenterSW. Removing
+allpriorcontexts46104 CLOSED1/13600ms stillfails; no speculativebrowserrelaunch. AlltemporarySW
+changes restored; rawSWd7e24a40af52a076e96b45d90f7d67ec373d148d27f4a3c1d675d88b35e387e2,
+gitdiffempty, exactbaseline553/06176e8e rebuilt and noDEBUG marker retained.
+
+Tiny no-app/no-auth/no-route/no-compression counterexample firstFirefoxPASS was rejected ascache
+proof becauseSWcouldstillhitserver. Correctedtriple closesownlistener+allsockets beforeprobes:
+WebKitnativeofflineRED720ms/noSWofflineevents; FirefoxnativeofflineGREEN8464ms/cache42+43;
+sameWebKitwithoutnativeflagchange GREEN4815ms/cache42+43 withserverunreachable. No postclosure
+serverrequests. This is notphysicalSafariacceptance. Initialdiagnosticfreeze5664cb8af79693d93295
+bf5a0080b411719e205998a1e90771782334e21f9d98; willchangeforfinalmodecomments.
+
+Fresh independentwebkit_port_contract43 found exact version-matched Playwright1.62.0 native
+bootstrap.diff17905–17908: m_emulateOfflineState schedulesinternalfailure andreturnsbeforethe
+NetworkProcess/SWdispatch. TheguardhasnoWindowsconditional. InstalledcoreBundle47118 matches
+Network.setEmulateOfflineState; Browser2336 matchesv1.62manifest. Source physicalanchorsverified:
+https://github.com/microsoft/playwright/blob/v1.62.0/browser_patches/webkit/patches/bootstrap.diff#L17905
+Earlierproposal tojustawaitunchangedLinuxCI is superseded by thiscommon-code evidence.
+
+Root approved bounded43fixture repair: e2e/loopback-transport-gate.js + realTCP unit regression +
+e2e/demo.test.js onlysixauthenticatedWebKittoggles/privatebackendport/publicgateorigin. RawTCP,
+127.0.0.1only, closeownpipes/denynewbeforeupstream, noforwardingwhileoffline, exactorigin/cookies,
+idempotentowncleanup. Positive→negative→positive browser uncached privatehealthproof required.
+OtherenginesnativeofflineandearlierlaunchRace(serviceworkersblocked) unchanged; alloriginal
+assertions/data/budgets/39–42 retained. navigator.onLine naturallytrue inthisWebKittransportlane;
+noOSofflineevent/automaticonline-sync claim or syntheticproperty/event. Otherenginesanddedicated
+PWA/accessibilitysignalcoverage staynative. Cacheofflinecontinuity notspecificSWsourceclaim
+unlessseparatelyobserved. Spec/ticket/manifests updated, test-first work ongoing. No fullgate,
+newCI, commit/push orserver/archive/provider/oldWindowscontrol action.
+
+### Fixture43 frozen/reviewed; Writing44 native diagnosis — 2026-09-07 19:55UTC
+
+Final TCP helper real-unit2/2 PASS96ms; ignored-outage sensitivity contrast fails new upstream
+connection count2 !=1. Full original Firefox30336 CLOSED0/62411ms and Android83504 CLOSED0/
+57585ms on final demo. WebKit59288 CLOSED1/64495ms after all three real outages, snapshot/access,
+offline Words/Grammar and the complete Grammar2.0 block; later Writing37 score6 fails5000ms.
+That WebKit run preceded cleanup-only nestedfinally; exact final full WebKit remains pending.
+No product SW changes; artifact553/06176e8e preserved; all43 owned children closed.
+
+Frozen43 SHA256: demo d26fe9afae25bb9094effa363c609ca9526a7fd79ffcd8833d1a7b479a52a87a;
+helper d9067f2462153691e1df18b6a9d0bb5e58e925ca1897e58f55f155c6c2022c6c;
+unit94e209ecb31e7ed5fb8b8065095c3f0eea3cb28cd5704d4eba5c9a92ede894a1;
+debug99c16270b4980a06e6693b1959cc9fcd62830fad81c25b9ec59ce05b585daf66.
+Fresh Standards43 and Spec43 independently verified exact hashes and42→43 blob diff, both
+ZERO_FINDINGS. Saved demo Git blob de3e0db3eb798ebe17d59f06d5bfd1fda707889a, not a commit.
+Root released44 browser lane, then shared-file edit lock after both reviews. Common status/spec
+documents moved from provisional43 manifest to new44 manifest; final repair inventory pending.
+
+44 observer66894 CLOSED1/64411ms reproduces the exact original score6 timeout. One expected-owner
+Writing37 POST with idempotency, zero route callback/fulfill events, actual local503
+WRITING_EVALUATION_SETTLEMENT_UNKNOWN. Same owner/generation0, navigator.locks available,
+SW-controlled, visible error “Результат ещё не подтверждён”, hidden result, score—. No answer,
+cookie or key collected. This proves the test response is bypassed, not successful-response UI
+latency. Controlled route/reload contrast continues in44 diagnostic only; no cause-backed
+source claim yet. No full gate, new CI, staging, commit, push, server or provider action.
+
+### Combined39–44 local platform GREEN; full pinned gate started — 2026-09-07 20:03UTC
+
+44 controlled reduced allow-SW contrasts remain RED with one reload13623ms, late registration
+13648ms, context.route13147ms and no reload12371ms: same onePOST/zero fixture/actual503. Only
+serviceWorkers:block makes original Writing37=6/Writing38=14/verdicts/exact2calls pass8392ms.
+Root confirmed the narrower Writing-only fixture decision in spec: separate sameprofile/origin/
+server-confirmed owner native WebKit context without SW; identical mock before navigation,
+original SW context kept alive for all offline/Grammar and downstream Voice/Speaking/privacy.
+No product change, no SW-controlled Writing claim or weakened expected values/deadlines.
+
+Final demo f5ec74d8e91ea327c0717c6568ad1d65a0b22d078c933c59ff6bb66ecd3b535a;
+debug461a9448b149c44d8a7c83dfc8aafeb1aa5c8cf9cfc55739e094ec737d12d98d.
+Full native uninstrumented WebKit43442 CLOSED0/91904ms; Firefox52956 CLOSED0/63848ms;
+Android60990 CLOSED0/57719ms, exact same bytes. Scoped lint/2syntax/diff PASS. All worker44
+children closed, browser lane released. Independent Standards44/Spec44 verified both hashes
+before/after and isolated43→44 diff, both ZERO_FINDINGS. Exact saved44 Git blob
+b6fd84ccb28902d0b17c6187d632236064fbf8fd is not a commit; worktree/index untouched by saving.
+
+Root verified unchanged artifact553/06176e8ee7e9c3cde4883b693440bb0dccdd0e1e0c32134f39cac819dacc67cd,
+postbuild1/1/0skip/0fail742.0941ms. Manifests39–44 now5/4/4/4/6/12 paths,32unique, every current
+tracked change covered and index empty. Unrelated files remain excluded. A separate read-only
+inventory independently verified intermediate41/42/43 blob strategy and required CI stages.
+
+Mandatory run-pinned-windows-gate.mjs tickets39-44-final-a started session52831/process11904,
+Node22.23.2/GitBash same Node/concurrency2,16 frozen inputs (earlier3+6behavior+6diagnostics+runner).
+Sequential lint/check/fullunit, exclusive artifact logs. No concurrent browser/build or source
+changes while frozen. No commit/push/newCI or server/provider/unknown-control action. Continue
+to final local result, scoped per-ticket commits and one normal push, then exact terminal CI.
+
+### User requests a resumable pause; no new actions — 2026-09-07 20:45UTC
+
+User asks whether the process can pause without losing progress and resume at the exact place.
+All implementation39–44, diagnostics, reviews and platform results are saved on disk. Root
+reverified all six current behavior/test hashes plus44 diagnostic; all match the frozen values
+above. HEAD remains fde5192ab62b9c7b45c5aa46e0f6fb301f4da805, index empty, no commits or push.
+
+Coordinator starts no new changes, scans/publication or CI while clarifying whether the machine
+must stop immediately. Existing full local gate52831/process11904 is STILL RUNNING, not paused
+or cancelled. Lint0/10549ms and check0/23472ms passed with unchanged hashes. Unit log currently
+reports2660 completed cases,92 skips, zero reported failures; last completed case is “deploy
+refuses a legacy active tree without a verified retained source archive”. This is partial output,
+not unit PASS. Some Node test output is buffered. Existing unit run began20:03:48UTC and the
+previous full run took about59minutes; remaining time is not guaranteed.
+
+Exact ongoing log: .scratch/staging-v4-cutover/artifacts/windows-unit-tickets39-44-final-a.log.
+Runner logs lint/check separately with the same tickets39-44-final-a label. Timed integration
+tests cannot safely be suspended and resumed mid-timer; stopping the computer/process preserves
+source and prior evidence but requires a fresh full gate, not a claimed resume at test2661.
+Do not kill or mutate unknown Windows job-control namespaces. No worker is running now.
+
+Resume first checks session52831 and final log/process outcome, then verifies the16 frozen input
+hashes. If the current gate finished successfully, continue from scans/scoped commits/one normal
+prototype push and exact complete CI; do not repeat the already successful platform work. If
+interrupted or failed, record that outcome and handle it honestly before any commit. Saved
+intermediate demo blobs41–44 and32-path candidate manifests remain available above.
+
+### SAFE PAUSE — full local gate PASSED, no active test — 2026-09-07 21:03UTC
+
+User chose to wait for the current test, then pause. Gate tickets39-44-final-a/session52831
+completed EXIT0; process11904 is no longer running. No test was suspended, cancelled or rerun.
+Lint PASS10549ms; check PASS23472ms; full unit3353 total/3192 pass/161 existing platform or
+environment skips/0 fail/0 cancelled,3549539.2878ms (runner step3549866ms). All16 frozen input
+hashes remained unchanged after every step. This is a successful full local gate, not new CI.
+Root rechecked the terminal TAP summary, absent runner process, unchanged HEADfde5192, empty
+index and git diff --check. No commit, push, source/history scan or new CI was started.
+
+Implementation39–44, native WebKit/Firefox/Android PASS and both independent review axes are
+saved. No workers or test runs remain active for this work. Coordinator is PAUSED by user request;
+do not start publication or any further checks until the user says to continue. Closing Codex
+now does not interrupt this completed test. Existing unrelated Windows controls remain untouched.
+
+Resume from the completed gate: verify candidate source hashes/HEAD and source inventory,
+perform scoped source scans, one commit per ticket39–44 with saved intermediate demo blobs,
+full history scan, one normal prototype-branch push and complete exact-SHA CI. Do not repeat the
+successful full gate or native platform runs if their source and relevant environment remain
+unchanged. If anything changed, assess the affected verification honestly. Deployment remains
+owner-only and outside this first step. Current hosted CI is still failed144 on oldfde5192.
+
+Final16-input freeze (SHA256; historical intermediate demo hashes above are NOT current):
+```
+test/staging-release-lock.integration.test.js 750c32065e18f30032fea82bd42dcabd7150e5a4a76bb626ce73c74910f45f7e
+test/postgres-restore-recovery.test.js 041908045a928d21635f953abee294ec0c9cbc5e4f6e8d94b3e3cb03671135ab
+.github/workflows/ci.yml f95f146852fc8bc116167032a438abcfc338ad62d0fed5333730fd624326442c
+public/screens/practice.js e8df1fd67a931fae0ff75e8414ecd23e45adab589cf746edf45a8076c41326b3
+e2e/aisy-practice.test.js e84ba32aefce4f0d75a68c32cdd172350ed8f9d71f9bd0b37c564650c59af3e8
+e2e/ege-mock-oral.test.js 9612a2d2cfe001347b92a97abf964e3ccad5e97849dd4b1d55ff693bb0fb0ddf
+e2e/demo.test.js f5ec74d8e91ea327c0717c6568ad1d65a0b22d078c933c59ff6bb66ecd3b535a
+e2e/loopback-transport-gate.js d9067f2462153691e1df18b6a9d0bb5e58e925ca1897e58f55f155c6c2022c6c
+test/e2e-loopback-transport-gate.test.js 94e209ecb31e7ed5fb8b8065095c3f0eea3cb28cd5704d4eba5c9a92ede894a1
+.scratch/staging-v4-cutover/debug/practice-transition39.mjs a41717ca468cdff8c2f54a6657e486e2b916cb7185d0a48e900ce9bd534b284c
+.scratch/staging-v4-cutover/debug/oral-image40.mjs 1d1b3479a98c8fcb1ffd2a15b023511ebc43885eb6e6037597d3358356c9c797
+.scratch/staging-v4-cutover/debug/firefox-offline41.mjs e731fbf7db93ab3f1e9b551b80cd065cb783d9cb3bf3e52be35cc92e58740d4a
+.scratch/staging-v4-cutover/debug/webkit-snapshot42.mjs 996c7b85d80b492f621c0ad4b9f30d294351d2669aeaae70cd2f519add8672b4
+.scratch/staging-v4-cutover/debug/webkit-offline43.mjs 99c16270b4980a06e6693b1959cc9fcd62830fad81c25b9ec59ce05b585daf66
+.scratch/staging-v4-cutover/debug/webkit-writing44.mjs 461a9448b149c44d8a7c83dfc8aafeb1aa5c8cf9cfc55739e094ec737d12d98d
+.scratch/staging-v4-cutover/debug/run-pinned-windows-gate.mjs 6c50ae88994b60ec1b7efb268db6a1b33f1aaf491b552782c761996c858d70b2
+```
+
+### RESUMED — frozen local gate retained; publication preparation — 2026-09-08 Omsk
+
+User explicitly says “продолжай работу”. Root verified all16 frozen SHA256 inputs against
+the completed gate, unchanged local and remote HEADfde5192, empty index and diff check PASS.
+No successful full unit/platform test is repeated. Read-only independent inventory audits
+the32-path union and exact intermediate demo blobs while root prepares scoped secret scans.
+Next: one normal commit per39–44, full history scan, one normal prototype-branch push and
+complete exact-SHA canonical/platform/performance/engineering CI. Publication was previously
+authorized; server/deploy/providers/unknown Windows controls/unrelated files remain excluded.
+
+### Scoped commits39–43 prepared — 2026-09-07 22:51UTC
+
+Independent read-only inventory returned clean:32unique paths cover12tracked changes and20new
+candidate files;448 unrelated untracked files excluded. Binary-safe checks confirm all41–44
+demo blobs/raw SHA256 and final worktree equality; chronological diffs isolate their tickets.
+Source scans39/40/41/42/43 PASS with1626/1629/1632/1635/1640 unique files read respectively;
+all848 Docker COPY inputs verified each time. Exact staged paths and diff check verified before
+each normal commit.39=a63bd36,40=dca4670,41=d053f45,42=a2d7faa,43=4e91cef.
+Intermediate demo objects were staged through update-index, without rewriting final worktree.
+44 remains to commit, then full history scan and one normal push. No hosted CI started yet.

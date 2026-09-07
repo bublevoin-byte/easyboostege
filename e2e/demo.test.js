@@ -621,8 +621,9 @@ async function runE2E() {
     console.log('e2e: built-in word and grammar tasks work offline');
     await setAuthenticatedOffline(false);
     // Register HTTP interception after the offline scenario: even an unrelated route changes
-    // Firefox's cache behavior. Keep the writing boundary mocked before any writing action.
-    await authenticatedPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
+    // Firefox's cache behavior. WebKit's controlled page bypasses this HTTP interception, so
+    // its Writing fixture is registered on a separate worker-free page below.
+    if (browserEngine !== 'webkit') await authenticatedPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
 
     // Grammar 2.0 keeps only stable item IDs in the owner-bound in-progress snapshot. Opening
     // the rule before an answer freezes the whole session as assisted, including after reload.
@@ -1089,40 +1090,64 @@ async function runE2E() {
 
     await authenticatedPage.evaluate(() => window.tab('scr1'));
 
-    await authenticatedPage.evaluate(() => window.nav('scr8'));
-    await authenticatedPage.locator('#scr8.on').waitFor({ state: 'visible', timeout: 5_000 });
-    await authenticatedPage.getByRole('radio', { name: '37 · Письмо', exact: true }).click();
-    await authenticatedPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
-      Array.from({ length: 105 }, (_, index) => `word${index + 1}`).join(' '),
-    );
-    await authenticatedPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
-    await authenticatedPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
-    await authenticatedPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
-    await authenticatedPage.waitForFunction(
-      () => document.querySelector('#rv_score')?.textContent === '6',
-      null,
-      { timeout: 5_000 },
-    );
-    assert.equal(await authenticatedPage.locator('#rv_score').textContent(), '6');
-    assert.equal(await authenticatedPage.locator('#rv_verdict').innerText(), 'Задание 37 проверено');
+    // WebKit routes cannot fulfill the mocked evaluation on a service-worker-controlled page.
+    // Keep the completed offline/Grammar context intact and isolate only this HTTP fixture.
+    const writingHarness = browserEngine === 'webkit'
+      ? await createActiveSubscriptionPage(browser, {
+          baseUrl, username: 'e2euser', jwtSecret,
+          contextOptions: contextOptions({ serviceWorkers: 'block' }),
+        })
+      : null;
+    const writingPage = writingHarness?.page ?? authenticatedPage;
+    try {
+      if (writingHarness) {
+        await writingPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
+        await writingPage.goto(baseUrl, { waitUntil: 'networkidle' });
+        await writingPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
+        const writingOwner = await writingPage.evaluate(() => window.EasyBoostStore.readCurrentOwner()?.owner);
+        assert.equal(writingOwner, writingHarness.session.username, 'Writing uses its server-confirmed session owner');
+        assert.equal(writingOwner, await authenticatedPage.evaluate(() => window.EasyBoostStore.readCurrentOwner()?.owner),
+          'the isolated Writing fixture keeps the original learner owner');
+        assert.equal(await writingPage.evaluate(() => Boolean(navigator.serviceWorker?.controller)), false,
+          'the mocked Writing HTTP boundary must be reachable without service-worker interception');
+      }
+      await writingPage.evaluate(() => window.nav('scr8'));
+      await writingPage.locator('#scr8.on').waitFor({ state: 'visible', timeout: 5_000 });
+      await writingPage.getByRole('radio', { name: '37 · Письмо', exact: true }).click();
+      await writingPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
+        Array.from({ length: 105 }, (_, index) => `word${index + 1}`).join(' '),
+      );
+      await writingPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
+      await writingPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
+      await writingPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
+      await writingPage.waitForFunction(
+        () => document.querySelector('#rv_score')?.textContent === '6',
+        null,
+        { timeout: 5_000 },
+      );
+      assert.equal(await writingPage.locator('#rv_score').textContent(), '6');
+      assert.equal(await writingPage.locator('#rv_verdict').innerText(), 'Задание 37 проверено');
 
-    await authenticatedPage.getByRole('button', { name: 'Исправить' }).click();
-    await authenticatedPage.getByRole('radio', { name: '38 · Проект', exact: true }).click();
-    await authenticatedPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
-      Array.from({ length: 205 }, (_, index) => `project${index + 1}`).join(' '),
-    );
-    await authenticatedPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
-    await authenticatedPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
-    await authenticatedPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
-    await authenticatedPage.waitForFunction(
-      () => document.querySelector('#rv_score')?.textContent === '14',
-      null,
-      { timeout: 5_000 },
-    );
-    assert.equal(await authenticatedPage.locator('#rv_score').textContent(), '14');
-    assert.equal(await authenticatedPage.locator('#rv_verdict').innerText(), 'Задание 38 проверено');
-    assert.deepEqual(evaluatedWritingTasks, ['writing_37', 'writing_38']);
-    console.log('e2e: writing tasks 37 and 38 received structured reviews');
+      await writingPage.getByRole('button', { name: 'Исправить' }).click();
+      await writingPage.getByRole('radio', { name: '38 · Проект', exact: true }).click();
+      await writingPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
+        Array.from({ length: 205 }, (_, index) => `project${index + 1}`).join(' '),
+      );
+      await writingPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
+      await writingPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
+      await writingPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
+      await writingPage.waitForFunction(
+        () => document.querySelector('#rv_score')?.textContent === '14',
+        null,
+        { timeout: 5_000 },
+      );
+      assert.equal(await writingPage.locator('#rv_score').textContent(), '14');
+      assert.equal(await writingPage.locator('#rv_verdict').innerText(), 'Задание 38 проверено');
+      assert.deepEqual(evaluatedWritingTasks, ['writing_37', 'writing_38']);
+      console.log('e2e: writing tasks 37 and 38 received structured reviews');
+    } finally {
+      if (writingHarness) await writingHarness.context.close();
+    }
 
     await authenticatedPage.evaluate(async () => {
       window.__e2eMicrophoneMode = 'success';

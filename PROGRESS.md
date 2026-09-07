@@ -292,30 +292,40 @@ Premium; внутренний Base может сохраниться тольк�
 | 32 | Одинаковое ожидание пяти минут на четырёх этапах одного теста | done/publishedd77870c; Windows3312/3184pass/128skip/0fail; native13 recovery exit125at170159ms; CI1373213pass/4fail/67skip (early125at175694ms и3отказа100ms); полная приёмка не пройдена |
 | 33 | Сохранить начало ошибки служебного процесса в журнале теста | done (diagnostic only)/published8a3edde; Windows3317/3189pass/128skip/0fail, reviews0/0, scans passed; native14 early125at167732ms и CI1383221pass/1fail/67skip, PG51/51, early125at171504ms: ошибки disposal контроллера после доказанного завершения сессии; вложенная причина не печатается; production/таймеры неизменны, ремонт не завершён |
 | 34 | Увидеть точную первопричину отказа установки | done/published9bfaf7d; native15 и CI139 подтвердили одно исчерпание1024 служебных мест; CI3222pass/1fail/67skip, PG51/51; диагностическая задача завершена, деплой ещё не исправлен |
-| 35 | Исправить подтверждённую причину и пройти установку с восстановлением | in progress — прежний полный installed-сценарий повторно PASS в CI143 на461813d (1037248ms); общий release gate не завершён из-за отдельного100ms отказа подготовки retention-теста. Сервер не менялся |
-| 36 | Безопасно освободить блокировку погибшей установки, сохранив отметку о восстановлении | in progress — все22host-guard сценария и исходный installed SIGKILL→70 снова PASS в CI143; общая приёмка не завершена из-за соседнего неизменённого retention-теста |
-| 37 | Запускать браузерные проверки из правильной папки проекта | in progress — опубликован461813d; full localPASS3350/3189pass/161skip/0fail, Standards0/Spec0, scans1620files/409commits. Обе подлинные Linux cwd-регрессии PASS в CI143; unit3254pass/1fail/67skip остановил цепочку до браузеров. UI/сервер не менялись |
-| 38 | Устранить подтверждённый отказ подготовки retention-теста | in progress — fixture-only исправление готово: RED→GREEN, affected69/69, Standards0/Spec0. Full pinned gate PASS3351/3190pass/161skip/0fail, все13хешей неизменны. Следом scoped publication и полный LinuxCI. Production/сервер не менялись |
+| 35 | Исправить подтверждённую причину и пройти установку с восстановлением | in progress — полный installed Linux-сценарий PASS в CI144 наfde5192 (677729ms); весь unit тоже PASS. Общий release gate ждёт отдельного Practice E2E исправления39. Сервер не менялся |
+| 36 | Безопасно освободить блокировку погибшей установки, сохранив отметку о восстановлении | in progress — все22host-guard случая и исходный installed SIGKILL→70 PASS в CI144; общая приёмка не завершена из-за Practice E2E39 |
+| 37 | Запускать браузерные проверки из правильной папки проекта | in progress — оба Bash cwd-теста и7полных Chromium сценариев PASS в CI144; запуск E2E теперь фактически работает. Общая canonical/platform приёмка ждёт отдельного Practice E2E39 |
+| 38 | Устранить подтверждённый отказ подготовки retention-теста | done/publishedfde5192 — RED→GREEN, affected69/69, Standards0/Spec0, local3351/3190pass/161skip/0fail, scans1623files/410commits. CI144 unit3323/3256pass/67skip/0fail; оба исходный/slow retention кейса PASS. Весь CI ещё не зелёный |
+| 39 | Исправить подтверждённый браузерный отказ перехода из «Практики» в «Чтение» | in progress/local commita63bd36 — RED3265ms→GREEN6594ms; Shell/Vocabulary/accessibility/unit33/33/local performance PASS; Standards0/Spec0. Общий lint/check/unit и source scan PASS; push/новыйCI впереди |
+| 40 | Исправить подтверждённый отказ измерения изображения в браузерном устном ЕГЭ | in progress/local commitdca4670 — atomic visible width, RED0→GREEN282; narrow120 по-прежнему RED. Полный oral48056ms и unit39/39 PASS, Standards0/Spec0. Все17neighbors, общий lint/check/unit и source scan PASS; push/новыйCI впереди |
+| 41 | Исправить подтверждённый Firefox offline-переход к грамматике | in progress — только тест: тот же Writing mock включается после offline-сценария; nativeFirefox62739ms/Android57562ms PASS, возврат старого порядка RED20179ms, unit109/109. Frozen2files, Standards0/Spec0; product без изменений |
+| 42 | Сохранить локальный прогресс при отказе входа без сети в WebKit | in progress — Today-ready beforeseed, controlledRED→GREEN,61units, Standards0/Spec0. Весь WebKit с44 прошёл91904ms; общий локальный gate52831 PASS |
+| 43 | Восстановить открытие грамматики без сети в WebKit | in progress/local commit4e91cef — реальный TCP-обрыв с negative health/no-forwarding proof;2/2unit, Standards0/Spec0. WebKit91904ms/Firefox63848ms/Android57719ms, общий lint/check/unit и source scan PASS; push/новыйCI впереди |
+| 44 | Восстановить проверку результата письма в WebKit | in progress — Writing fixture изолирован, исходный SW-контекст сохранён. Все3платформы PASS, Standards0/Spec0. Общий lint/check/unit52831 PASS:3353total/3192pass/161skip/0fail; подготовка последнего scoped коммита перед одной публикацией |
 
-Последний подтверждённый итог: CI143/job101780459130 на461813d завершён FAILURE
-2026-09-07 15:30:37UTC (53m03s):3322total/3254pass/1fail/67skip/0cancel,3098620.754469ms.
-Новые две Bash cwd-регрессии, все22host-guard случая и unchanged full-installed прошли.
-Audit/stagingvalidation/PostgreSQL51/51/lint/check PASS. Единственный отказ — подготовка старого
-теста test/postgres-restore-recovery.test.js:1191: retention не уложился в заданные самим тестом100мс,
-до проверки подмены каталога. В опубликованном CI143 весь test и host-operation-lock.js были
-неизменны относительно6b2276e; текущая fixture-only правка38 ещё не опубликована.
-Root и независимый агент подтвердили: это подготовка до самой проверки подмены. Причина задержки
-и успех операции не доказаны — журнал не содержит settlement/cause metadata. Новое разрешение
-владельца распространяется на диагностику/ремонт и полностью успешный CI без новых внутренних
-согласований. Свежий агент завершил исправление38, оба независимых review прошли без замечаний;
-реальные защиты/проверки не ослабляются,
-прежняя граница разрешения37 больше не блокирует нормальные необходимые CI-правки.
-CI143 не дошёл до secrets/build/artifact/Chromium/performance/history и остальных браузеров;
-их прежний PASS на6b2276e не переносится на новый SHA. Монитор423 закрыт после25read-only polls,
-старые локальные gates закрыты. Новый полный gate86143 для исправления38 завершён с code0:
-lint10621ms/check23084ms/unit3545720.5932ms,3351total/3190pass/161skip/0fail/0cancel;
-все13файлов остались неизменными. Нового commit/push или архива пока нет; scoped scans и
-публикация следующие, полностью успешный LinuxCI ещё требуется.
+Работа возобновлена по «продолжай работу» 2026-09-08 после безопасной паузы. Полный локальный
+прогон39–44 завершён успешно за59мин10с (unit); повторная сверка всех16 контрольных сумм
+прошла, локальный и удалённый HEAD остаютсяfde5192, index пуст. Успешный тест не повторяется.
+Текущий этап: scoped source/history scans, отдельные коммиты39–44, одна публикация ветки
+и новый полныйCI. Все локальные проверки общего кандидата пройдены, hosted-приёмка впереди.
+Это не объявление успешного CI: опубликованным остаётся старыйfde5192 с failedCI144.
+
+Последний подтверждённый итог: CI144/run34146701410/job101820191032 наfde5192 завершён FAILURE
+2026-09-07T18:01:09Z (47m31s). Полный unit3323total/3256pass/67skip/0fail/0cancel,
+2508193.405842ms; PostgreSQL51/51. Оба retention кейса1508/1509 PASS13.937481/162.321958ms,
+все22host-guard, обе cwd-регрессии и full installed2821 PASS677728.6672ms. Исходные защиты сохранены.
+Audit/stagingvalidation/lint/check/secrets/build553/artifact и7Chromium сценариев PASS,
+включая PWA, first-launch/localVK, Today, accessibility и learner release. Новый отказ в8-м:
+e2e/aisy-practice.test.js:177 не находит кнопку «Открыть: Чтение» после возврата из Words,
+press timeout30000ms. Контролируемая диагностика воспроизвела такой отказ через потерю
+клавиатурного фокуса; сам hosted log фокус не записывал. Прежний отказ retention устранён.
+Performance/history и остальные платформы этим CI не выполнены; local history410commits PASS
+перед публикацией не подменяет невыполненный этап CI. Монитор523 закрыт после24polls/0errors.
+Все старые gates закрыты, нового общего прогона нет. Исправления39/40 заморожены и прошли
+оба review;41 прошёл Firefox/Android,42 диагностируется на той же сборке. Весь первый шаг
+выполняется в полном автопилоте по разрешению владельца, без дополнительных внутренних вопросов.
+Текущие status-notes остаются локальными до следующей
+scoped публикации. Полностью успешный CI и весь первый шаг ещё не завершены.
 Текущий остаток до учеников: .scratch/staging-v4-cutover/first-pupils-readiness-20260907.md.
 Сервер, старый архив b407, recovery authority и live VK не изменялись.
 

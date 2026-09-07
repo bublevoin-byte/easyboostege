@@ -1808,3 +1808,359 @@ No staging/production connection, archive packaging, helper installation, recove
 live VK/provider/paid calls, new dependencies, main merge/history rewrite, unrelated untracked
 work integration, UI redesign, release-condition waiver or invitation of pupils. A green CI is
 completion of step one, not acceptance of steps two through five or proof of a healthy live server.
+
+### Autonomous Practice browser-transition repair — 2026-09-08
+
+#### Problem Statement
+
+CI144 on the published retention correction passes the full unit phase, original installed Linux
+scenario, build/artifact and seven Chromium scenarios. The next Practice test cannot find the
+Reading entry button after returning from a resumed Words exercise. It times out before opening
+Reading. This is a new concrete boundary inside the owner's already authorized full-CI step.
+
+#### Solution and User Stories
+
+1. As a learner, I want to return from Words to Practice and open Reading using the keyboard.
+2. As a learner, I want resuming Words to preserve its exact active card and attempt.
+3. As a learner, I want Reading answers and Writing drafts preserved when navigating away and back.
+4. As a maintainer, I want the test to distinguish an absent/inaccessible action from a delayed
+   transition or stale test expectation, rather than suppressing the original failure.
+5. As the owner, I want a short real-browser reproduction before the minimal demonstrated fix.
+6. As the owner, I want the remaining whole CI verified without new questions for each repair.
+
+#### Implementation Decisions
+
+- Begin at the existing public keyboard navigation seam: Practice → Words → back → resume Words
+  → back → Reading. Observe visible screens and accessible actions in a real browser.
+- Diagnose before choosing product or fixture changes. Do not change the approved visual concept,
+  button semantics or learner behavior merely to satisfy a stale selector. If the transition is
+  genuinely broken, fix only the demonstrated navigation/state boundary and preserve resumability.
+- Keep timing budgets and all original correctness, access, keyboard, layout and data-preservation
+  assertions. No locator broadening that silently accepts the wrong action, forced clicks, sleeps,
+  skipped coverage or retry-to-green. Explicitly waiting for a proven public transition is acceptable
+  only when justified by reproduced evidence and still bounded by existing test budgets.
+- Use the existing loopback/fake-provider test boundary and strict environment sanitizer. Isolate
+  each fixture in its own temporary directory and close only its own browser/server processes.
+- No new architecture or dependency. One fresh worker owns this bounded repair; root owns tracker,
+  independent reviews, mandatory frozen full checks, scoped publication and terminal CI collection.
+
+#### Testing Decisions
+
+Run the unchanged failing scenario with safe real-browser observation, reproduce the exact missing
+Reading action, then minimize to its load-bearing public steps. Present ranked falsifiable causes
+before contrasting them. Preserve the actual learner route and original answer/attempt assertions;
+do not mock internal navigation. Execute the original scenario after the fix and closely related
+already-existing browser cases. Before the behavioral commit, complete mandatory pinned lint/check/
+unit, independent Standards/Spec review, source/history scans and scoped normal prototype push.
+Collect the complete subsequent canonical, PWA, performance and remaining platform results.
+
+#### Out of Scope
+
+No server connection, archive/deploy/recovery, live VK/provider/paid calls, secret handling, new
+dependencies/downloads, UI redesign, new release conditions, broad unrelated lock repair, cleanup
+of the retained old Windows E2E control, main merge or history rewrite. Prior passed CI phases are
+evidence, not permission to skip required final-candidate checks or declare the whole CI green.
+
+#### Confirmed focus-order decision
+
+The controlled native-frame browser reproduction preserves the exact Reading label but loses
+Back's focus to the deferred Practice entry focus, so Enter remains on Words. Root independently
+reproduced this in2841ms; original hosted focus metadata is absent, so this is causal modeled
+evidence of the same public failure pattern, not an invented hosted trace. The added permanent
+browser assertion also fails before product changes. Complete the one Practice entry focus
+synchronously inside its existing current-navigation callback, after route activation/hooks and
+before the next input task. Preserve the visible-screen guard, main target, tabindex and preventScroll.
+No router redesign or animation/token change. Browser/frame-order regression must preserve new
+user focus, original Back/Reading operations and all existing progress/keyboard/layout assertions.
+Apply ui-ux-pro-max's bug-fix route: focus-on-route-change, predictable Back and nonblocking input;
+the approved phone visual system remains unchanged. Verify accessibility and performance along
+with the affected browser routes; a new design-system generation is not part of this repair.
+
+The full scenario also contains an earlier task-heading focus scheduled when the first vocabulary
+card is created. Focus-event observation identified that distinct writer as w_session_title,
+not the Practice main target. Finish this existing initial-task setup by awaiting its public
+heading focus within the existing5000ms budget before the first Back. The permanent resume
+regression must still fail on baseline Practice code after this isolation, then pass with the
+minimal synchronous focus correction. Do not weaken its Back-focus assertion or change the
+separate vocabulary task-focus implementation as part of this ticket.
+
+### Autonomous oral-exam browser measurement repair — 2026-09-08
+
+#### Problem Statement and User Stories
+
+The remaining-browser local preflight on frozen39 passed14of18 scripts, then the existing oral
+EGE test failed at409: the verified task42 composite width was0 instead of at least240px.
+The visited-response assertion immediately before it passed. This is a local preflight failure,
+not a new hostedCI result. Identify whether the image/layout disappears in the product, a pending
+render invalidates the measurement, or the accelerated fixture advances during observation.
+As a learner I need the verified task42 composite readable, keyboard controls usable, every oral
+response retained and restored, and no paid evaluation triggered by viewing or reconnecting.
+As owner I want the full existing suite green without hiding failures or another approval loop.
+
+#### Implementation and Testing Decisions
+
+- Fresh worker40 diagnoses the unmodified existing real-browser scenario first; record ranked
+  falsifiable hypotheses and a controlled RED contrast before selecting a correction.
+- Preserve every original oral-stage/visited-response, image readability minimum240px, target
+  size44px, mobile/desktop, recorder-owner, draft/reconnect, exact command and no-paid-call assertion.
+- Keep original time budgets and coverage. No sleep/retry-for-green, skipped test, weakened width
+  assertion, forced clicks, altered business timing, or broad new framework. A proven transient
+  public readiness/measurement boundary may be made explicit within existing budgets.
+- Prefer the smallest causal product or fixture correction. Product files remain read-only until
+  a cause-backed claim; no approved visual redesign, changing verified source images or new assets.
+- Use existing standalone fixtures, strict environment sanitizer and loopback browser boundary;
+  retain intentional fake-provider routes and worker/cache options. Dispose only owned resources.
+- Frozen39 source must stay untouched. Root owns status, independent Standards/Spec reviews,
+  mandatory pinned full gates, scoped per-ticket commits and exact publishedCI completion.
+
+#### Out of Scope
+
+No VPS/server access, archive/install/recovery/deploy, liveVK/provider/paid call, dependencies or
+downloads, old Windows control cleanup or replacement, unrelated untracked issue05, main merge,
+history rewrite, release-condition waiver or pupil invitation. Local guarded preflight is not
+canonical or physical-device acceptance. Continue subsequent provenCI blockers autonomously.
+
+#### Confirmed image-measurement decision
+
+Worker's bounded task42-only real-browser contrast starts with a visible282x188 image, then
+uses the real keyboard stage-advance action. The old resolved element is detached and yields
+null geometry/width0, while the current same-task image is still connected282x188 with verified
+naturalWidth1536. This matches the original public width0 failure. A one-browser-turn current
+DOM sample retains282 instead. Fix the test only: capture one scalar width from the first visible
+task42 ready state, before its existing advance action, within the original5000ms. Do not later
+overwrite the captured observation after accelerated stages legitimately replace/remove the image.
+The readiness predicate must not wait for the240px minimum: return the actual positive visible
+geometry and retain the original final minimum assertion. A deliberately narrow visible-image
+diagnostic must still fail that assertion. All stage/keyboard/target-size/progress/no-paid checks,
+fixture deadlines, production source, CSS and verified image assets remain unchanged.
+
+### Autonomous Firefox offline Grammar repair — 2026-09-08
+
+#### Problem Statement and User Stories
+
+After39/40 fixes passed focused/neighbor checks, local Android platform preflight passed58177ms.
+Firefox desktop failed opening offline Grammar at e2e/demo.test.js575: #scr3.on not visible within
+5000ms. Both guarded preflight21218ms and original documented direct test20289ms fail at the
+same boundary, so removing extra HTTP routing did not resolve it. The latter used only strict
+environment sanitation, but still contained the demo's original evaluate-writing HTTP route;
+therefore it was not a no-interception cache baseline. The local fake provider was preserved.
+This is a Windows Firefox preflight failure, not a new hostedLinuxCI outcome. No new CI started.
+
+As a learner with a confirmed active session I need both built-in Words and Grammar available
+offline without treating stored progress as fresh access permission. As owner I need every
+canonical/platform stage verified, without repeated approval gates or green-only retries.
+
+#### Implementation and Testing Decisions
+
+- Fresh worker41 diagnoses native original Firefox first, using read-only browser/page/request,
+  navigation and serviceworker/cache evidence. Distinguish missing readiness/cached lazy assets,
+  navigation cancellation and a browser/harness-specific constraint before choosing a fix.
+- Record ranked hypotheses before controlled contrasts and show executed real-browser RED.
+  Do not assume Chromium behavior is Firefox proof, or a local failure is a hostedtrace.
+- Preserve original5000ms transition budgets, actual offline state, original Words/Grammar
+  assertions, owner/session boundaries and network-unknown access denial. No sleeps/retries,
+  forced online state, skipped browser coverage, preload that bypasses the learner contract,
+  test-only internal-navigation mocks, or weakened assertions to manufacture success.
+- Claim smallest demonstrated product or fixture files before repair. Keep frozen39/40 unchanged;
+  no UI redesign, dependency/download or new browser/hosting architecture.
+- Run documented individual platform tests with sanitized environment and intentional local
+  fake provider overrides preserved. Read-only observation must not accidentally disable HTTP
+  caching in a cache diagnostic. No real provider credentials/calls or paid audio/AI execution.
+- Root owns tracker, independent Standards/Spec review, final pinned complete gates, scoped
+  per-ticket local commits and one normal existing-prototype publication of the final candidate.
+  No whole gate until known preflight blockers are resolved on frozen final bytes.
+
+#### Out of Scope
+
+No VPS/server access, archive/helpers/install/recovery/deploy, liveVK/provider/paid calls,
+downloads/newdependencies, retained Windows supervisor control cleanup/replacement, unrelated
+untracked issue05, main merge/history rewrite or release-condition waiver. Local platform
+emulation is not physical-device acceptance. Continue necessary CI repairs autonomously.
+
+#### Confirmed fixture-interception decision
+
+The speculative serviceworker Vary correction failed the original Firefox scenario and was
+fully reverted, including its candidate-only unit edits. Product bytes and built553 artifact
+06176e8ee7e9c3cde4883b693440bb0dccdd0e1e0c32134f39cac819dacc67cd were restored.
+Moving only the existing writing-route registration until after the offline Words/Grammar
+section allowed the complete original Firefox scenario to pass; its callback and responses
+were unchanged and installed before any writing action. The final native corrected scenario
+passed62739ms. Restoring the original earlier registration in the isolated diagnostic reproduced
+the exact Grammar5000ms timeout in20179ms. Keep this test-only correction: no production cache,
+serviceworker, offline flag, assertions, time budgets or fake-provider boundaries are changed.
+
+### Autonomous WebKit offline snapshot preservation repair — 2026-09-08
+
+#### Problem Statement and User Stories
+
+The original documented iPhone/WebKit test with sanitized environment and no extra browser
+HTTP routing failed at e2e/demo.test.js557: local snapshot learned0 instead of42 after offline
+startApp correctly shows network-unknown/scr5. Script17556ms, childclosed1; no hostedCI claim.
+This is distinct from the later Firefox Grammar failure and shares the same test file.
+As a learner I want denying fresh access while offline to preserve my already saved progress.
+As owner I want a cause-backed fix, not artificially writing expected data back into the test.
+
+#### Implementation and Testing Decisions
+
+- A fresh worker42 may investigate read-only alongside41. Serialize edits to the shared demo
+  scenario and browser timing experiments; begin42 implementation after41 source is frozen or
+  root explicitly establishes disjoint claimed boundaries. Preserve all frozen39/40 repairs.
+- Diagnose authoritative startup/restore/sync ordering versus an inconsistent test snapshot and
+  browser-specific storage behavior. Observe owner/generation and public values without secrets.
+  Record ranked hypotheses and controlled executed RED before selecting any repair.
+- Keep trueoffline, network-unknown access denial, original learned42 preservation assertion,
+  user/owner separation and all other original platform tests. No arbitrary sleeps, added retry,
+  skips, timebudget increases, forceonline, expected-value rewrite or internalstate mock for green.
+- Use sanitized native original platform tests with existing local fakeprovider overrides;
+  no HTTPcache-mutating instrumentation in the baseline. No realpaid/provider calls or secrets.
+- Root owns docs/reviews/combined final complete gates, per-ticket commits and exact finalCI.
+  No source redesign/dependency change without a demonstrated cause and exact file claim.
+
+#### Out of Scope
+
+No liveVK/provider/paid execution, server/VPS/archive/install/recovery/deploy, new dependencies
+or downloads, oldWindowscontrol mutation/replacement, unrelated issue05, main/history rewrite
+or release-condition waiver. Emulated iPhone testing is not physical-device acceptance.
+
+#### Confirmed startup-fixture readiness decision
+
+The bounded real-WebKit contrast gates the actual bootstrap /progress fetch response without
+HTTP routing or replacement payload. It reproduces original learned0!=42 after the correct
+network-unknown/scr5 denial: fixtureseed42 at809ms while splash/locked; the released authoritative
+response (omitted learned normalizes0) restores42→0 at811ms, then wMigrate writes0 at815ms.
+The offline transition follows at819ms. Owner/generation0 and storage key are unchanged.
+This demonstrates a fixture seeded before legitimate startup completion, not authority loss.
+The matched contrast must differ only by releasing the same response and awaiting the existing
+public #scr1.on milestone before seeding. If it passes, add that same5000ms public readiness
+after the original reload, keeping the fixture data, offline denial and all original assertions
+unchanged. No app/store/sync behavior change. Later native WebKit Grammar43 remains separate;
+full platform acceptance waits until it passes on the combined final candidate.
+
+### Autonomous WebKit offline Grammar repair — 2026-09-08
+
+#### Problem Statement and User Stories
+
+After the confirmed41 writing-route timing correction, native WebKit snapshot diagnostic93988
+passes original42 preservation, then fails the original offline Grammar #scr3.on5000ms atdemo575.
+No Writing interception is installed during that offline section. This later failure is distinct
+from the preceding snapshot assertion and must not be labeled a full WebKit success.
+As an active-session learner I need built-in Words and Grammar to remain available offline.
+As owner I need all CI platforms verified without weakening an existing contract.
+
+#### Implementation and Testing Decisions
+
+- Fresh worker43 prepares hypotheses/source inspection read-only while42 completes its contrast.
+  Serialize browser/build experiments and shared-file edits. Record executed RED and exact file
+  claim before the smallest causal correction; product source starts read-only.
+- Distinguish actual SW controller/fetch/cache/module failure from emulated offline/network/cache
+  behavior. Observe exact asset paths/statuses/current cache identity without private data.
+- Preserve real offline transitions, controller readiness, original Words/Grammar/migration,
+  access-denial/owner assertions and all existing time budgets. No sleeps/retries/skips, forceonline,
+  expected-value writes, artificial preload, internal-navigation mocks or broader visual redesign.
+- Frozen39/40 and the confirmed41 route timing must remain intact. Do not retain a speculative
+  production cache fix that fails its causal check. Existing cache provenance/private API/no-store,
+  predecessor/query/digest and update-consent protections stay unchanged.
+- Run the complete original native WebKit plus affected neighboring tests on the final candidate;
+  a diagnostic partial PASS is not platform acceptance. Use existing pinned/cached runtimes and
+  sanitized local fake-provider configuration, no downloads or real paid/provider calls.
+- Root owns status, independent Standards/Spec reviews, one final combined full pinned gate,
+  scoped per-ticket publication and exact terminal canonical/platform/performance CI.
+
+#### Out of Scope
+
+No VPS/server/archive/install/recovery/deploy, live VK, unknown old Windows control cleanup or
+replacement, unrelated issue05, dependencies/downloads, main/history rewrite, release waiver or
+pupil invitation. Continue only demonstrated blockers to the already-authorized first step.
+
+#### Confirmed native-emulation cause and transport-fixture decision
+
+Passive actual-SW observations have a working online positive control but no offline Grammar
+FetchEvents. Removing prior contexts does not resolve it. A tiny independent real SW fixture
+without application/auth/interception/compression reproduces it with the loopback listener and
+sockets actually closed: WebKit setOffline(true) fails import/fetch before SW; Firefox reaches
+the same cached42/43 values; the same WebKit reaches them when only TCP transport is unavailable
+and its native emulation flag is untouched. All temporary product instrumentation was reverted.
+Version-matched Playwright1.62.0 bootstrap.diff17905–17908 contains an unconditional native
+scheduleLoad early failure for m_emulateOfflineState, before network-process/SW dispatch.
+There is no Windows guard, so an unchanged Linux CI is not presumed to solve this mechanism.
+Source: https://github.com/microsoft/playwright/blob/v1.62.0/browser_patches/webkit/patches/bootstrap.diff#L17905
+
+Repair only the demo fixture for the authenticated WebKit offline-continuity block. Use a small
+owned TCP forwarding gate bound only to127.0.0.1, with a private backend port and unchanged public
+APP_URL/browser origin. Forward raw bytes/Host/cookies unmodified. While the gate is offline,
+reject new sockets before upstream creation and cut both ends of every owned existing pipe;
+restoring it allows normal transport again. close must be idempotent and leave the upstream
+application alive for its existing cleanup. Validate input before binding. No production changes.
+
+Replace only the six authenticated-context offline toggles with an explicit helper: other
+engines still call their native context.setOffline. Keep the earlier launchRaceContext native
+offline switch with serviceWorkers:block and all its original assertions. All original learner
+actions/assertions/data/timeouts and39–42 repairs remain. No HTTP interception/fulfillment,
+synthetic cached responses, artificial app preload, navigator.onLine mock or forcedonline flag.
+For WebKit navigator.onLine naturally remains true; this lane tests actual backend transport
+loss, not OS offline events. Native early-offline and event paths remain in the other engines;
+do not generalize this adapter into accessibility/PWA tests that assert the native signal.
+
+Prove the gate independently with realTCP tests: exact bytes including Host/cookie, existing
+pipe cut, new traffic rejected, no upstream requests/forwarded bytes during outage, restore,
+and gate-only cleanup. A pass-through/ignored outage must fail the negative test. The WebKit
+browser additionally requires an uncached private /health/ready fetch to reject during outage
+and the forwarding counter to remain unchanged before reconnect. Complete the original full
+WebKit scenario and affected Firefox/Android on the frozen combined candidate. Unit absence
+RED alone is not behavioral outage proof. Root still requires independent review and fullCI.
+
+### Autonomous WebKit Writing result repair — 2026-09-08
+
+#### Problem Statement and User Stories
+
+With43's real WebKit transport-outage fixture, original59288 passes offline continuity and
+the complete Grammar2.0 section, then fails atdemo1101: #rv_score is not6 within5000ms after
+Writing37 navigates toscr12 within10000ms. This newly reached boundary is not a failed Grammar
+fix or a full platform PASS. As a learner I need the expected Writing review, saved work and
+correct owner/scoring semantics; as owner I need truthful complete CI without repeated approvals.
+
+#### Implementation and Testing Decisions
+
+- Fresh worker44 prepares source/hypotheses read-only alongside43 neighboring platformchecks.
+  Serialize browser/build and shared demo edits. Preserve all frozen39–43 repairs.
+- Use real current-browser response/route/visible result/access evidence to distinguish missing
+  fake response, delayed/replaced UI, stale owner and actual product scoring failure. Report
+  executed controlled RED and an exact file claim before the smallest causal correction.
+- Keep every original Writing37/38 score and structured-review assertion, owner/header/draft
+  boundaries, exact request counts and no-paid-call coverage. All current deadlines remain.
+- No skipped test, retry-for-green, added sleep, budget increase, changed expectedscore,
+  forcedclick, synthetic successful internal state or broad product/design/cache change.
+- Run the full original WebKit and affected neighboring platforms on the final combinedbytes;
+  partial prefixes are diagnostic evidence only. Strict sanitizer/local fakeprovider only.
+- Root owns docs/reviews/final pinned full gate, scoped per-ticket publication and completeCI.
+
+#### Out of Scope
+
+No server/VPS/archive/install/recovery/deploy, live VK/paid/provider call, dependencies/downloads,
+unknown retained Windows control mutation/replacement, unrelated issue05, main/history rewrite
+or release-condition waiver. No physical-device or whole-CI claim from local prefix success.
+
+#### Confirmed interception cause and Writing-only fixture isolation
+
+Native passive RED66894 reaches the actual local Writing endpoint (503 settlement unknown),
+with one expected-owner POST and zero existing fixture callback entries. In the reduced real
+browser scenario, allowing service workers stays RED with one reload, late route registration,
+context.route, or no reload. Changing only serviceWorkers to block makes the original Writing37
+score6, Writing38 score14/verdicts and exact two callback assertions pass. Route timing is not
+the cause. This isolates a WebKit interception boundary, not a product rendering/score defect.
+
+For WebKit only, execute the existing Writing37/38 section in a separate native context with
+serviceWorkers:block, the same device profile, public origin and expected authenticated owner.
+Register the identical evaluateWriting handler before navigation. Verify the new page owner
+matches the original. Preserve every original action, score/verdict/request assertion, payload,
+owner/idempotency boundary and deadline. Close only this owned context in finally.
+
+Keep the original authenticated SW-controlled context alive and unchanged: its complete offline,
+snapshot and Grammar checks must still run first, and Voice/Speaking/privacy continue there
+afterwards. Firefox/Android retain the original single page and existing41 route timing. Do not
+copy successful result state, rewrite progress, add retries or change application/cache code.
+This isolated fixture verifies native WebKit Writing UI against its existing deterministic HTTP
+contract; it does not claim SW-controlled Writing acceptance. Existing dedicated Writing/PWA
+scenarios and actual-device release conditions are not removed or replaced. Full combined
+native WebKit and neighboring platform scenarios, fresh independent reviews and full CI remain
+required before declaring the first step complete.

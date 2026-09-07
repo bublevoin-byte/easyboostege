@@ -1,6 +1,6 @@
 # 38 — Correct the confirmed retention setup failure without weakening recovery tests
 
-Status: in-progress
+Status: done
 Blocked by: —
 Spec: .scratch/staging-v4-cutover/spec.md#approved-autonomous-completion-of-the-first-release-step--2026-09-07
 
@@ -39,8 +39,8 @@ cause. Root continues the entire canonical CI outcome under the owner's full-aut
 - [x] Minimal correction makes the real original race/preservation test pass without weakened assertions.
 - [x] Explicit timeout/error/ownership boundaries and focused regression checks remain effective.
 - [x] Independent Standards and Spec review on frozen bytes passes.
-- [ ] Full pinned lint/check/unit and scoped publication checks pass; one repair commit published.
-- [ ] Complete exact-SHA canonical/platform result is collected, with any separate blocker recorded honestly.
+- [x] Full pinned lint/check/unit and scoped publication checks pass; one repair commit published.
+- [x] Complete exact-SHA canonical/platform result is collected, with any separate blocker recorded honestly.
 
 ## Comments
 
@@ -90,3 +90,21 @@ platform-environment skips/0fail/0cancel,3545720.5932ms (runner step3546053ms). 
 source/test/workflow hashes remained identical. Both original and delayed directory-swap
 cases1508/1509 passed. No weakened assertions or duplicate full run. Scoped publication and
 complete exact-SHA canonical/platform CI remain pending; no live action or deployment.
+
+Published fde5192ab62b9c7b45c5aa46e0f6fb301f4da805 with exactly11scoped paths; root verified
+the staged test/diagnostic bytes against the frozen files. Source scan1623files/848DockerCOPY,
+full history410commits PASS. Normal prototype push and independent remote-SHA verification
+PASS. CI144 run34146701410/job101820191032 started2026-09-07T17:13:38Z on that exactSHA;
+terminal canonical/platform result remains pending. No status-only follow-up publication.
+
+### CI144 fixture acceptance; separate Practice E2E blocker
+
+Run34146701410/job101820191032 completed FAILURE at2026-09-07T18:01:09Z,47m31s; full rawlog
+1410254characters inspected. Unit3323total/3256pass/67existing skips/0fail/0cancel,
+2508193.405842ms. Original and added delayed directory-swap cases1508/1509 pass13.937481/
+162.321958ms. All22host-guard cases, both Bash cwd regressions and original full installed
+native2821 pass; the latter677728.6672ms, original recovery-marker assertions intact.
+Build553/artifact/first seven Chromium scripts pass. New separate failure is the Practice
+Reading-button press at e2e/aisy-practice.test.js:177. Ticket39 continues under the same full-step
+authority. This narrow fixture repair is done; overall CI and step1 are NOT complete. Platform,
+performance and later browser acceptance remain pending. No server/deploy actions occurred.

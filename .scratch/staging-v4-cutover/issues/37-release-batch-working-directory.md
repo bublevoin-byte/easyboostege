@@ -1,7 +1,7 @@
 # 37 — Launch release browser checks from their validated checkout
 
 Status: in-progress
-Blocked by: CI143 completes with one retention-test setup timeout before browser execution. Both new real Bash cwd regressions pass. Owner-authorized ticket38 has a reviewed fixture-only correction, with full local and canonical/platform acceptance pending.
+Blocked by: CI144 passes full unit, both real Bash cwd regressions and seven complete Chromium scripts. The next Practice E2E fails at177; ticket39 continues under full-step permission. Complete canonical/platform acceptance remains pending.
 Spec: .scratch/staging-v4-cutover/spec.md#approved-release-batch-working-directory-repair--2026-09-07
 
 ## What to build
