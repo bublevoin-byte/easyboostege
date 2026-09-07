@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/debug/ticket42-candidate-files.json",
+    ".scratch/staging-v4-cutover/debug/webkit-snapshot42.mjs",
+    ".scratch/staging-v4-cutover/issues/42-webkit-offline-snapshot.md",
+    "e2e/demo.test.js"
+  ]
+}

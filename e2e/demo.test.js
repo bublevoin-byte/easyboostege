@@ -527,6 +527,8 @@ async function runE2E() {
     assert.equal(await authenticatedPage.evaluate(() => window.EasyBoostSync.hasPending()), false);
     console.log('e2e: queued progress synchronized');
     await authenticatedPage.reload({ waitUntil: 'networkidle' });
+    // Bootstrap restores progress after network activity settles; wait for Today before seeding a snapshot.
+    await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
     const persisted = await authenticatedPage.evaluate(async () => {
       const marker = window.EasyBoostStore.readCurrentOwner();
       return (await fetch('/api/v1/progress', {
