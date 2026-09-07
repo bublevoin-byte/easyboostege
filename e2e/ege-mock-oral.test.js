@@ -372,7 +372,7 @@ try {
   if (await reopenAccelerated.count()) await reopenAccelerated.click();
   await page.getByRole('heading', { name: /Задание 39/u }).waitFor();
   const visited = new Set();
-  let task42ImageWidth = 0;
+  let task42ImageWidth = null;
   for (let step = 0; step < 40; step += 1) {
     if (await page.getByRole('button', { name: 'Сдать устную часть' }).count()) break;
     const heading = await page.locator('.ege-mock__task h2').innerText();
@@ -392,10 +392,17 @@ try {
         }).length,
       );
       assert.equal(undersized, 0, 'oral controls retain a 44px target on mobile and desktop');
-      if (position === 42) {
-        const task42Image = page.locator('.ege-mock__oral-photos img');
-        await task42Image.waitFor({ state: 'visible', timeout: 5_000 });
-        task42ImageWidth = (await task42Image.boundingBox())?.width || 0;
+      if (position === 42 && task42ImageWidth === null) {
+        // Capture the first ready-stage image before advancing the accelerated fixture.
+        // Read visibility and geometry together: later stages replace/remove this DOM node.
+        const measuredWidth = await page.waitForFunction(() => {
+          const image = document.querySelector('.ege-mock__oral-photos img');
+          if (!image || getComputedStyle(image).visibility !== 'visible') return null;
+          const box = image.getBoundingClientRect();
+          return box.width > 0 && box.height > 0 ? box.width : null;
+        }, null, { timeout: 5_000 });
+        task42ImageWidth = await measuredWidth.jsonValue();
+        await measuredWidth.dispose();
       }
     }
     const advance = page.locator('[data-ege-action="oral-advance"]');

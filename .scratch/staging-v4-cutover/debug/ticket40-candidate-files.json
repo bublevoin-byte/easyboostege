@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/debug/oral-image40.mjs",
+    ".scratch/staging-v4-cutover/debug/ticket40-candidate-files.json",
+    ".scratch/staging-v4-cutover/issues/40-oral-exam-browser-measurement.md",
+    "e2e/ege-mock-oral.test.js"
+  ]
+}
