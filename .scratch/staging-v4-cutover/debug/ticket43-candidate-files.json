@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/debug/ticket43-candidate-files.json",
+    ".scratch/staging-v4-cutover/debug/webkit-offline43.mjs",
+    ".scratch/staging-v4-cutover/issues/43-webkit-offline-grammar.md",
+    "e2e/demo.test.js",
+    "e2e/loopback-transport-gate.js",
+    "test/e2e-loopback-transport-gate.test.js"
+  ]
+}

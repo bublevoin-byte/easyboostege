@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import { chromium, devices, firefox, webkit } from 'playwright';
 import { WebSocketServer } from 'ws';
 import { createActiveSubscriptionPage } from './browser-server-harness.js';
+import { createLoopbackTransportGate } from './loopback-transport-gate.js';
 import { GRAMMAR_CATALOG } from '../public/grammar-catalog.js';
 import { AUTOMATIC_ASSESSMENT_WARNING } from '../shared/automatic-assessment-contract.js';
 
@@ -125,6 +126,7 @@ async function runE2E() {
   let temporaryDirectory;
   let child;
   let browser;
+  let offlineTransport;
     let fakeProviderServer;
     let fakeProviderWss;
   try {
@@ -133,7 +135,8 @@ async function runE2E() {
     const page = await context.newPage();
     temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-e2e-'));
     const port = await findAvailablePort();
-    const baseUrl = `http://127.0.0.1:${port}`;
+    if (browserEngine === 'webkit') offlineTransport = await createLoopbackTransportGate({ upstreamPort: port });
+    const baseUrl = `http://127.0.0.1:${offlineTransport?.port ?? port}`;
     const dataFile = path.join(temporaryDirectory, 'data.json');
     const jwtSecret = 'e2e-test-secret-with-at-least-32-characters';
     const fakeProviderPort = await findAvailablePort();
@@ -414,6 +417,34 @@ async function runE2E() {
     });
     const authenticatedContext=authenticatedHarness.context;
     const authenticatedPage=authenticatedHarness.page;
+    let offlineForwardedBytes = null;
+    let transportProbe = 0;
+    const probeApplicationTransport = () => authenticatedPage.evaluate(async nonce => {
+      try {
+        const response = await fetch(`/health/ready?transportProbe=${nonce}`, { cache: 'no-store' });
+        return { ok: response.ok, status: response.status, online: navigator.onLine };
+      } catch (error) {
+        return { failed: true, error: error.name, online: navigator.onLine };
+      }
+    }, ++transportProbe);
+    const setAuthenticatedOffline = async offline => {
+      if (!offlineTransport) return authenticatedContext.setOffline(offline);
+      // Native WebKit offline emulation rejects before SW dispatch. Cut the actual transport;
+      // navigator.onLine remains natural, and no synthetic online/offline event is dispatched.
+      if (offline) {
+        assert.equal((await probeApplicationTransport()).ok, true, 'the backend must be reachable before the outage');
+        await offlineTransport.setOffline(true);
+        offlineForwardedBytes = offlineTransport.forwardedBytes;
+        const probe = await probeApplicationTransport();
+        assert.equal(probe.failed, true, 'the uncached private health request must reject during the outage');
+        assert.equal(offlineTransport.forwardedBytes, offlineForwardedBytes, 'the outage must not forward traffic');
+        console.log(`e2e: WebKit application transport disconnected; navigator.onLine=${probe.online}`);
+      } else {
+        assert.equal(offlineTransport.forwardedBytes, offlineForwardedBytes, 'no traffic may cross the offline interval');
+        await offlineTransport.setOffline(false);
+        assert.equal((await probeApplicationTransport()).ok, true, 'the backend must be reachable after the outage');
+      }
+    };
     const evaluatedWritingTasks = [];
     const evaluatedWritingWorks = [];
     const evaluateWriting = async (route) => {
@@ -516,13 +547,13 @@ async function runE2E() {
     console.log('e2e: authenticated session restored');
 
     await authenticatedPage.evaluate(() => window.EasyBoostSync.setBaseline({ words: { known: 0 } }));
-    await authenticatedContext.setOffline(true);
+    await setAuthenticatedOffline(true);
     const savedOffline = await authenticatedPage.evaluate(() => window.EasyBoostSync.saveProgress({ words: { known: 1 } }));
     assert.equal(savedOffline, false);
     assert.equal(await authenticatedPage.evaluate(() => window.EasyBoostSync.hasPending()), true);
     console.log('e2e: offline progress queued');
 
-    await authenticatedContext.setOffline(false);
+    await setAuthenticatedOffline(false);
     assert.equal(await authenticatedPage.evaluate(() => window.EasyBoostSync.flush()), true);
     assert.equal(await authenticatedPage.evaluate(() => window.EasyBoostSync.hasPending()), false);
     console.log('e2e: queued progress synchronized');
@@ -551,7 +582,7 @@ async function runE2E() {
       return window.EasyBoostStore.loadLocal(marker.owner, marker.ownerGeneration).learned;
     });
     assert.equal(snapshot, 42, 'the running app keeps a local snapshot for offline continuity');
-    await authenticatedContext.setOffline(true);
+    await setAuthenticatedOffline(true);
     await authenticatedPage.evaluate(() => window.startApp());
     await authenticatedPage.locator('#access_gate[data-state="network-unknown"]').waitFor({ state: 'visible', timeout: 5_000 });
     await authenticatedPage.locator('#scr5.on').waitFor({ state: 'visible', timeout: 5_000 });
@@ -560,11 +591,11 @@ async function runE2E() {
       return window.EasyBoostStore.loadLocal(marker.owner, marker.ownerGeneration).learned; }), 42);
     console.log('e2e: saved progress is not treated as offline access permission');
 
-    await authenticatedContext.setOffline(false);
+    await setAuthenticatedOffline(false);
     await authenticatedPage.evaluate(() => window.pwCheck());
     await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
 
-    await authenticatedContext.setOffline(true);
+    await setAuthenticatedOffline(true);
     await authenticatedPage.getByRole('button', { name: 'Начать практику', exact: true }).press('Enter');
     await authenticatedPage.locator('#scr2.on').waitFor({ state: 'visible', timeout: 5_000 });
     await authenticatedPage.getByRole('heading', { name: 'Познакомься со словом' }).waitFor();
@@ -588,7 +619,7 @@ async function runE2E() {
     assert.doesNotMatch(await migratedGrammarTopic.innerText(), /Закреплена/u);
     assert.equal(await authenticatedPage.evaluate(() => window.S.grammarMastery[1].stage), 'learned');
     console.log('e2e: built-in word and grammar tasks work offline');
-    await authenticatedContext.setOffline(false);
+    await setAuthenticatedOffline(false);
     // Register HTTP interception after the offline scenario: even an unrelated route changes
     // Firefox's cache behavior. Keep the writing boundary mocked before any writing action.
     await authenticatedPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
@@ -1569,7 +1600,11 @@ async function runE2E() {
     }
     console.log('e2e: responsive matrix 320–1440 px has no horizontal overflow');
   } finally {
-    if (browser) await browser.close();
+    try {
+      if (browser) await browser.close();
+    } finally {
+      if (offlineTransport) await offlineTransport.close();
+    }
     if (child) await stopProcess(child);
     if (fakeProviderWss) await new Promise((resolve) => fakeProviderWss.close(resolve));
     if (fakeProviderServer) await new Promise((resolve) => fakeProviderServer.close(resolve));
