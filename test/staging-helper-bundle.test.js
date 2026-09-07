@@ -2148,10 +2148,15 @@ test('current launcher keeps one private Node through transaction wrapper bash a
       await fs.writeFile(path.join(source, 'staging-command-supervisor.js'), [
         "import crypto from 'node:crypto';",
         "import fsSync from 'node:fs';",
-        'const executable = fsSync.realpathSync.native(process.execPath);',
-        "const digest = crypto.createHash('sha256').update(fsSync.readFileSync(executable)).digest('hex');",
-        'fsSync.appendFileSync(process.env.EASYBOOST_TEST_RUNTIME_CHAIN_MARKER,',
-        "  `${JSON.stringify({ digest, executable, role: 'nested' })}\\n`);",
+        "import path from 'node:path';",
+        "import { fileURLToPath } from 'node:url';",
+        "export const STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT = 'EASYBOOST_STAGING_COMMAND_CONTROL_ROOT';",
+        'if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {',
+        '  const executable = fsSync.realpathSync.native(process.execPath);',
+        "  const digest = crypto.createHash('sha256').update(fsSync.readFileSync(executable)).digest('hex');",
+        '  fsSync.appendFileSync(process.env.EASYBOOST_TEST_RUNTIME_CHAIN_MARKER,',
+        "    `${JSON.stringify({ digest, executable, role: 'nested' })}\\n`);",
+        '}',
         '',
       ].join('\n'));
 
@@ -2180,6 +2185,12 @@ test('current launcher keeps one private Node through transaction wrapper bash a
       assert.equal(invocation.status, 0, `${invocation.stdout}\n${invocation.stderr}`);
       const records = (await fs.readFile(marker, 'utf8')).trim().split('\n').map(JSON.parse);
       assert.ok(records.some((record) => record.role === 'bash'));
+      assert.deepEqual(records.filter((record) => record.role === 'nested'), [{
+        digest: expectedDigest, executable: expectedExecutable, role: 'nested',
+      }], 'only the directly executed nested helper may emit its runtime marker');
+      assert.ok(records.findIndex((record) => record.role === 'nested')
+        > records.findIndex((record) => record.role === 'bash'),
+      'the nested execution marker must follow the Bash boundary');
       for (const role of ['transaction-main', 'posix-wrapper', 'transaction-ready', 'nested']) {
         assert.ok(records.some((record) => record.role === role
           && record.digest === expectedDigest && record.executable === expectedExecutable),

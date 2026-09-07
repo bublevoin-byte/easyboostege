@@ -1,7 +1,7 @@
 # 35 — Repair the confirmed staging controller lifecycle failure
 
 Status: in-progress
-Blocked by: None — ticket34 native15 and canonical CI139 first-cause evidence captured on9bfaf7d; final local/full/native verification of35 is underway.
+Blocked by: Native16/CI140 remain the last published failed results. Fixture35 plus repair36 now pass frozen independent review and the full pinned Windows gate. Publication and exact-SHA canonical/native acceptance are next; server changes remain excluded.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-controller-disposal-repair--2026-09-06
 
 ## What to build
@@ -267,3 +267,139 @@ unrelated untracked work excluded. Candidate secret scan passed 1608 unique file
 1605 tracked + 12 explicit candidate files and 848 Docker COPY inputs; diff-check passed.
 Root proceeds to the already-authorized branch publication and actual native/full canonical
 CI. No replacement archive, server action, live recovery or deployment is implied by this gate.
+
+### Published native16 outcome — later SIGKILL host-lock refusal
+
+Exact commit a786d4148157ab02548e59ae6a0fa964ac1fe8aa was pushed after history scan405PASS.
+Native16 run34045198387/job101518913479 on Ubuntu24.04.4 and Node22.23.2 completed with
+component5/5PASS (14780.515497ms), observer12/12PASS (1055.66524ms), full scenario1test/
+0pass/1fail/0skip (752933.748667ms test, 753007.238887ms runner). No rerun or cancellation.
+
+The original command namespace exhaustion no longer prevents deploy/rollback/recovery in
+this observed run: deploy0 at226168ms, rollback0 at165935ms, deliberate unhealthy-candidate
+recovery1 at267084ms with verified-prior-state assertions satisfied. Recovery barrier reached
+219939ms. The subsequent forced-termination scenario reaches build at78593ms and records
+SIGKILL exit at83808ms. At test line1121, the final rollback probe still returns75 after the
+unchanged five-second observation instead of progressing to the expected recovery-required70.
+The exact assertion is notStrictEqual75, stderr category HOST_OPERATION_LOCKED. No namespace
+exhaustion or transaction-recovery-authority payload occurs in this failure. The existing test
+does not observe whether the host-lock owner is still live or only its directory remains.
+
+This is not full acceptance and does not authorize removing lock evidence or integrating
+deferred issue05. Root is doing bounded readonly source diagnosis and collecting CI140;
+helper/test/timeout bytes remain unchanged. Server and historical artifacts are untouched.
+Stable source: https://github.com/bublevoin-byte/easyboostege/actions/runs/34045198387/job/101518913479
+
+### Canonical CI140 terminal result — two distinct failing tests
+
+Run34045198383/job101518913210 on the same exact a786d41 completed failed, job43m50s.
+PostgreSQL integration passed51/51, no skips,15146.236443ms. Canonical unit totals:
+3298 tests / 3229 pass / 2 fail / 67 skip / 0 cancelled,2566604.719056ms. All eight
+new lifecycle regressions passed (tests2529–2536). Later browser gates were not reached;
+this is not release acceptance and no retry has been launched.
+
+- Test2720, current launcher keeps one private Node through transaction wrapper bash and
+  nested helper: staging-helper-bundle.test.js:2180 expected0, actual1. Its private fixture
+  command module lacks STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT, now imported by the real
+  transaction supervisor at35. Failure1100.0398ms; bounded readonly fixture diagnosis is
+  within repair35, not permission for issue05 integration.
+- Test2796, unchanged real Linux flock scenario:693708.397105ms; line1121 sees75 instead
+  of progressing beyond host-lock contention. Same HOST_OPERATION_LOCKED category as
+  native16. It does not establish the exact live/dead owner state.
+
+Owner asked how long the separately proposed repair would take, without authorizing it.
+The provisional answer was4–8hours for a narrow repair including checks, or1–2working days
+if the full deferred mechanism is necessary; a30–60minute diagnosis checkpoint would refine
+that estimate. This is not a deadline for deployment or public launch. Both CI runs are
+terminal; there are no current test sessions or server operations to keep polling.
+Stable source: https://github.com/bublevoin-byte/easyboostege/actions/runs/34045198383/job/101518913210
+
+Readonly worker verification confirms the first failure is fixture-only: the real command
+module exports the constant at12 and both actual modules are in HELPER_BUNDLE_FILES. The
+fixture at2148 overwrites the command module with a marker-only stub. Its narrow correction
+must export the new constant and emit its nested marker only on direct execution, not import.
+The existing Linux-only skip at2088 explains why Windows did not catch this case. No test or
+production code has been changed; focused verification is still required.
+
+### Fixture-only correction after resume — 2026-09-07
+
+Worker35 changed only the named current-launcher case in test/staging-helper-bundle.test.js
+and added debug/ci141-launcher-fixture-linkage.mjs. Root owns status/spec/manifest files.
+The existing generated command stub now exports the required environment-key constant and
+uses the same direct-entrypoint guard as the real CLI. All original assertions remain;
+new exact nested-record and nested-after-Bash assertions reject import-side-effect false PASS.
+
+The finite diagnostic extracts the exact array-expression stub from that existing test,
+copies actual helper modules into an owned disposable fixture and uses real Node children.
+Pinned Node22.23.2 command:
+
+```powershell
+& 'C:/Users/4FE4~1/AppData/Local/Temp/node-v22.23.2-win-x64/node.exe' .scratch/staging-v4-cutover/debug/ci141-launcher-fixture-linkage.mjs clean
+```
+
+Two genuine clean-mode REDs were observed before the final change: baseline test47e0b033
+importStatus1/missingExporttrue; export-only test0b4b0f59 imports successfully but writes one
+false marker. Both commands exited1; direct execution still exited0 with one marker. Final
+clean exits0: importStatus0, missingExportfalse, importMarkerCount0, directStatus0 and one
+record with the exact Node content hash and real executable path. Root independently repeated
+this GREEN. These are module-linkage observations, not Linux launcher acceptance.
+
+Frozen full SHA256:
+- Test:8a041c8c723a19a6683fa3b260bc9b34dc40a3ff73f9a502b5aef66cefb4dd50
+- Diagnostic:d234d07d66c7083f95b6e56eaeb0c49df81101a531446392ee742bb6604f0f50
+
+Scoped lint, diagnostic syntax and diff checks passed. Root whole lint/check passed on pinned
+Node22.23.2 with normalized PATH:575JS,165handlers/106names; session50131 closed0. Secret
+scan passed1608tracked+7explicit/848DockerCOPY/1610unique. An earlier incorrectly addressed
+npm-cli path failed before running checks, then was corrected to the bundled pinned runtime;
+it was a command invocation error, not a failing project check.
+
+Local Docker named pipe is absent, including readonly escalated probes. No service was
+started, package downloaded, production helper altered or test skipped/relaxed. Owner was
+asked to start Docker. Full unit/native/CI have not been rerun; no new commit or publication,
+and the existing failed canonical result is not relabelled. Independent reviews are pending.
+
+Final readonly reviews on the frozen hashes: Standards0hard/0actionable heuristics; Spec0
+missing/partial,0scope creep,0incorrect implementation. This is static review, not Linux
+acceptance. The real helper bundle digest is unchanged:
+b716ba327977043a6f0d3382b31e3812a5cf936495c641541aa96dbfd6e36774.
+Root's final readonly Docker check outside the restriction again finds the Linux engine
+named pipe absent; the unavailable engine is not inferred from a sandbox access-denied error.
+Both owner questions remain unanswered: start Docker and authorize bounded host-lock diagnosis.
+Work can resume at the single Linux target when Docker is running; no full-unit gate, new
+commit/push or production-readiness claim is made for this uncommitted fixture correction.
+
+### Bounded host-lock diagnosis completed — 2026-09-07
+
+Owner permitted local Docker startup and the separately requested limited diagnosis. A fresh
+worker plus independent root repetition constructed a ~6.5second real-process RED, a normal
+completion GREEN and causal contrasts with the existing developer runtime. Descriptor loss
+is not sufficient as the full explanation: when Node remains available, ROLLOVER/DISARM
+requests are published but the dead transaction controller cannot acknowledge them. After
+exact owner and original public POSIX groups are absent, the host guard remains and the next
+contender returns75; separate release-flock76 at the original5second developer checkpoint is
+kept distinct from the later settled observation and is not counted as success.
+
+See ../host-lock-diagnosis-20260907.md for commands, timings, proof boundaries and retained
+containers. Root repeated descriptor/recovery/SIGKILL RED6689ms; final source
+52453f5b5694785dd152e2056acbe998557de858fee203c5155a36d6b9a2939a. No complete installed
+deploy/rollback, journal reconciliation, recovery-marker persistence or native70 acceptance
+is claimed. The diagnosis does not justify deleting retained guard evidence.
+
+Standards/safety review of both new diagnostics:0hard/0actionable heuristic findings.
+Independent contract interpretation agrees with the narrow conclusion and limits. Final
+diagnostic syntax/diff checks pass; explicit10-file secret scan1608tracked/848DockerCOPY/
+1613unique passed. Production helpers and original native failure test are unchanged.
+The owner has been asked to authorize the proposed minimal behavioral recovery repair;
+the diagnosis permission alone does not approve it. No full unit/newCI/commit/push/deploy.
+
+### Full local acceptance with the authorized repair36 — 2026-09-07
+
+Owner approval of36 superseded the pending repair question above. The unchanged frozen35
+fixture correction and the completed local36 repair passed independent Standards/Spec review
+and full pinned Windows22.23.2 lint/check/npmtest:3348total/3189pass/159platform-environment
+skips/0fail/0cancel,3521648.1784ms unit duration. The159skips comprise the previous137 plus22
+new Linux-only host-guard regressions, all22 separately passed in the real offline Linux seam.
+Source hashes remained unchanged throughout. Full native installed acceptance is still pending;
+the old CI140/native16 failures are not relabelled. Separate scoped fixture and behavior commits
+will preserve the two changes; no archive or server action is included.
