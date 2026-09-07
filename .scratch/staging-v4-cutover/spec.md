@@ -1596,3 +1596,98 @@ material or automatically delete that unproven prefix. Preserve it and report re
 for explicit inspection. Passing the ready-controller crash case does not claim automatic
 recovery of every possible instruction-boundary crash. A new publication/authority protocol
 to handle such prefixes is outside this capacity/lifecycle repair.
+
+### CI140 launcher-fixture compatibility within35 — 2026-09-07
+
+The new real transaction import exposes an existing generated-test-stub mismatch: CI140's
+current-launcher private-runtime-chain case exits1 before execution because its command
+stub omits STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT. The real packaged command module
+exports it. Restore only this fixture's ESM contract; keep all original launcher, runtime
+identity and stage assertions. Stub import must not emit a nested-execution marker. Require
+exactly one genuine nested marker with the expected runtime identity, after the Bash boundary.
+Do not change any production helper, dependency, timeout, skip or host-lock protocol.
+
+The confirmed CI140 failure is the full Linux RED. While local Docker is unavailable, a
+bounded pinned-Node diagnostic may extract the exact existing stub, copy real helper modules,
+and reproduce both missing-export and import-side-effect failures through actual ESM loading.
+This proves only module-linkage/marker behavior, never the Linux launcher or flock chain.
+Focused Linux acceptance, independent review and required full prepublication gates remain.
+The separate SIGKILL host-operation lock / deferred issue05 remains outside this correction.
+
+### Owner-authorized bounded host-lock diagnosis — 2026-09-07
+
+After the two explicit questions (start local Docker; permit at most60minutes local diagnosis
+without mechanism repair/server changes), the owner replied: «разрешаю тебе делать самому».
+This authorizes starting the already installed local Docker Desktop and the bounded diagnostic
+step. It is not permission to deploy or to integrate the whole previously excluded issue05.
+
+Determine why the unchanged native SIGKILL case reaches HOST_OPERATION_LOCKED/status75 at
+staging-release-lock.integration.test.js:1121. First construct a short actual installed-helper
+or existing public transaction/common-shell reproduction. Capture the already-discarded
+killed-result error category and exact owned marker/owner PID/start-time identity, without raw
+arguments, environment, recovery authority or credentials. Prove whether the marker owner is
+live or absent and whether cleanup lost its verified Node executable or retained another guard.
+Any diagnostic file must be separate under the existing debug directory, not alter production
+helpers or weaken tests. No stale-lock deletion, PID-age guesses, timer increases or new lease
+integration. Preserve all foreign/unproven state. Return evidence plus the smallest proposed
+repair boundary within60minutes; if no tight red loop is possible, say what prerequisite failed.
+
+### Approved transaction-bound host-guard recovery — 2026-09-07
+
+The owner's subsequent «разрешаю» approves implementing and verifying the minimal behavioral
+repair locally and on the already authorized prototype CI branch, without server changes.
+The completed diagnosis is recorded in host-lock-diagnosis-20260907.md. This approval does
+not require reapproval of internal implementation/testing steps and does not authorize deploy.
+
+After the installed transaction controller is killed, a subsequent installed entry must be
+able to retire only its proven orphan host guard and reach the existing manual-recovery
+status70. Preserve the journal/recovery-required marker and all application data. This is
+lock recovery, not automatic restoration or permission to continue the failed deployment.
+Live operations must still exclude competitors with75. Generic production lifecycle,
+database import/restore and cutover users of the shared namespace retain their protection.
+
+Before allowing a staging shell to mutate protected state, durably bind its exact host-guard
+allocation and owner bytes/identity to the original transaction/session authority, invocation
+and canonical protected app identity. Use existing private control and recovery contracts
+where feasible, with the smallest public interface. An unknown/legacy guard, an incomplete
+unbound publication, a foreign/replaced object or missing evidence must remain refused.
+PID absence, age, a pathname, a newly acquired fd8 lease or outer-session absence alone do
+not authorize retirement. The original owned leaf sessions must also settle through their
+existing exact recovery proofs. Cross-operation lookup must use the old guard's durable
+association, not the new rollback's arguments or a permissive directory sweep.
+
+Retirement runs under genuine installed quiescent-maintenance ownership. Retain owning
+recovery authority until the exact host guard is durably retired; crashes during association,
+recovery and retirement must be resumable or explicitly fail closed without touching foreign
+state or opening an unguarded mutation window. Preserve an existing verified marker byte-for-
+byte; if an orphan predates marker publication, durably publish an exclusive identity-bound
+fail-closed marker before retirement. Pre-journal workspaces/reservations are not proven clean
+by journal absence. Do not clean them automatically or continue normal application changes.
+
+Prefer this bounded transaction/guard repair to wholesale integration of the separate untracked
+issue05 typed-lease/JSON-journal design. That design's JOURNALED release refusal is not directly
+compatible with the required marker-retained/status70 outcome. No new automatic rollback,
+global lock migration, provider behavior, timer/quota changes or relaxed verifier is included.
+
+Acceptance is additive TDD at the actual public transaction/common-shell/installed seam:
+normal success, live contention75, killed-controller recovery to70 with marker/data preserved,
+pre-journal conservative refusal, exact replay/interruption and foreign/ABA refusal. The
+existing native installed flock SIGKILL test and its original five-second contention loop
+remain unchanged. Docker Desktop holder0 is a known platform limitation, not acceptance;
+cached Linux22.23.1 can run diagnostic real-fd8 Python-exec fixtures, whereas acceptance uses
+pinned22.23.2 and canonical/native CI. Independent Standards and Spec reviews and full pinned
+lint/check/test are required before a scoped commit/push. No archive or live action.
+
+Private cleanup trust boundary: the shared canonical host-guard name is contested by other
+host-operation clients. Claim it with no-replace movement and verify the original allocation
+after movement before any deletion. Bind-ingress, original control/sidecar and pre-existing
+receipt replacements remain refusals. A validated, single-owner0700 receipt is a private
+protocol namespace under the same genuine maintenance/exclusive-writer assumptions as existing
+POSIX maintenance cleanup; other host-operation clients never use it. Use its verified opened
+directory for exact bounded disposal. This bounded repair does not promise race resistance
+against an arbitrary same-UID/root process replacing private receipt entries at the final
+unlink/rmdir syscall after exclusive ownership has been proved. Such an adversary would also
+invalidate existing private control cleanup. Do not add perpetual receipts or a global garbage
+collector to claim that stronger threat model. Interrupted receipt disposal may retain the
+reserved name and explicitly refuse future staging entries; automatic recovery of every such
+prefix is not part of36. Never describe that refusal as a completed deployment or data restore.

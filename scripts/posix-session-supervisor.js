@@ -3223,6 +3223,8 @@ export function createPosixSessionControl({
   controlRoot = path.join(os.tmpdir(), 'easyboost-posix-session-controls'),
   createCommandControlRoot = false,
   retainRecoveryControlKey = false,
+  retainHostGuardBinding = false,
+  hostGuardPath,
   inspectSession = inspectPosixSession,
   noReplacePlatform = process.platform,
   quiescentMaintenanceAuthority,
@@ -3248,7 +3250,24 @@ export function createPosixSessionControl({
   const proofToken = randomBytes(32).toString('hex');
   let specification;
   let commandControlRoot;
+  let hostGuardBindingIdentity;
   try {
+    if (retainHostGuardBinding) {
+      if (!retainRecoveryControlKey || typeof hostGuardPath !== 'string'
+          || !path.isAbsolute(hostGuardPath) || path.resolve(hostGuardPath) !== hostGuardPath) {
+        throw new Error('POSIX session host guard association is invalid');
+      }
+      const bindingPath = path.join(directory, 'staging-host-guard.json');
+      const descriptor = fs.openSync(bindingPath, fs.constants.O_WRONLY | fs.constants.O_CREAT
+        | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+      try {
+        fs.fsyncSync(descriptor);
+        const identity = fs.fstatSync(descriptor, { bigint: true });
+        hostGuardBindingIdentity = Object.freeze({ dev: String(identity.dev),
+          ino: String(identity.ino), birthtimeNs: String(identity.birthtimeNs) });
+      } finally { fs.closeSync(descriptor); }
+      syncDirectory(directory);
+    }
     if (createCommandControlRoot) {
       const commandRoot = path.join(controlRoot, `.staging-command-controls.${path.basename(directory)}`);
       const identity = establishOwnedControlRoot(commandRoot, 'POSIX session command control root');
@@ -3265,6 +3284,11 @@ export function createPosixSessionControl({
       ...paths,
       ...(commandControlRoot === undefined ? {} : { commandControlRoot }),
       ...(retainRecoveryControlKey ? { recoveryControlKey: controlKey } : {}),
+      ...(retainHostGuardBinding ? {
+        hostGuardBindingPath: path.join(directory, 'staging-host-guard.json'),
+        hostGuardBindingIdentity,
+        hostGuardPath,
+      } : {}),
       controlDirectory: directory,
       controlProtocol: POSIX_SESSION_CONTROL_PROTOCOL,
       controlToken,
@@ -3368,6 +3392,7 @@ export function createPosixSessionControl({
       }
       if (proof.state === 'absent') exactSettlementProven = true;
       if (!removalComplete) {
+        assertPosixSessionHostGuardRetired(specification);
         if (commandControlRoot) {
           assertPosixSessionCommandControlsRetired(directory, { expectedBinding: commandControlRoot });
         }
@@ -3513,6 +3538,9 @@ function exactRecoveredPosixControl(value, directory) {
   ];
   if (value?.commandControlRoot !== undefined) expectedKeys.push('commandControlRoot');
   if (value?.recoveryControlKey !== undefined) expectedKeys.push('recoveryControlKey');
+  if (value?.hostGuardBindingPath !== undefined) expectedKeys.push('hostGuardBindingPath');
+  if (value?.hostGuardPath !== undefined) expectedKeys.push('hostGuardPath');
+  if (value?.hostGuardBindingIdentity !== undefined) expectedKeys.push('hostGuardBindingIdentity');
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(expectedKeys.sort())
       || value.controlDirectory !== directory
@@ -3523,6 +3551,22 @@ function exactRecoveredPosixControl(value, directory) {
   }
   for (const [name, expected] of Object.entries(paths)) {
     if (value[name] !== expected) throw new Error('POSIX session recovery control paths are invalid');
+  }
+  if (value.hostGuardBindingPath !== undefined
+      && (value.hostGuardBindingPath !== path.join(directory, 'staging-host-guard.json')
+        || typeof value.recoveryControlKey !== 'string'
+        || typeof value.hostGuardPath !== 'string' || !path.isAbsolute(value.hostGuardPath)
+        || path.resolve(value.hostGuardPath) !== value.hostGuardPath)) {
+    throw new Error('POSIX session host guard binding path is invalid');
+  }
+  if (value.hostGuardBindingPath !== undefined) {
+    const binding = value.hostGuardBindingIdentity;
+    if (!binding || Object.keys(binding).sort().join(',') !== 'birthtimeNs,dev,ino'
+        || Object.values(binding).some((part) => !UNSIGNED_DECIMAL.test(part ?? ''))) {
+      throw new Error('POSIX session host guard binding allocation is invalid');
+    }
+  } else if (value.hostGuardPath !== undefined || value.hostGuardBindingIdentity !== undefined) {
+    throw new Error('POSIX session host guard association is incomplete');
   }
   if (value.recoveryControlKey !== undefined
       && controlDirectoryName(value.recoveryControlKey) !== path.basename(directory)) {
@@ -3538,6 +3582,89 @@ function exactRecoveredPosixControl(value, directory) {
     }
   }
   return Object.freeze({ ...value });
+}
+
+function readPosixHostGuardBinding(file, expectedAllocation) {
+  const descriptor = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
+    | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(descriptor, { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n || stat.size > 65_536n
+        || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o777n) !== 0o600n
+        || !expectedAllocation || ['dev', 'ino', 'birthtimeNs']
+          .some((key) => String(stat[key]) !== expectedAllocation[key])) {
+      throw new Error('POSIX session host guard binding allocation changed');
+    }
+    const buffer = Buffer.alloc(Number(stat.size) + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = fs.readSync(descriptor, buffer, length, buffer.length - length, length);
+      if (count === 0) break;
+      length += count;
+    }
+    for (const after of [fs.fstatSync(descriptor, { bigint: true }), fs.lstatSync(file, { bigint: true })]) {
+      if (!after.isFile() || ['dev', 'ino', 'birthtimeNs', 'ctimeNs', 'mode', 'uid', 'gid', 'size', 'nlink']
+        .some((key) => after[key] !== stat[key]) || length !== Number(stat.size)) {
+        throw new Error('POSIX session host guard binding changed during read');
+      }
+    }
+    return buffer.subarray(0, length).toString('utf8');
+  } finally { fs.closeSync(descriptor); }
+}
+
+// A vanished canonical pathname is not a release proof. Bound transactions keep
+// the exact original empty guard inode in their privately reserved terminal slot
+// until both owning controls have completed. The original fingerprint is intact.
+export function assertPosixSessionHostGuardRetired(specification) {
+  if (typeof specification === 'string') {
+    const directory = specification;
+    const observed = readExactJson(path.join(directory, 'control.json'), (value) => {
+      exactRecoveredPosixControl(value, directory);
+      return true;
+    });
+    if (observed.state === 'missing') return null;
+    if (observed.state !== 'present') throw observed.error;
+    specification = observed.record;
+  }
+  if (specification.hostGuardBindingPath === undefined) return null;
+  const bytes = readPosixHostGuardBinding(specification.hostGuardBindingPath,
+    specification.hostGuardBindingIdentity);
+  // Acquisition intent is fsynced before mkdir. An untouched allocation or the
+  // positive EEXIST cancellation cannot have enabled protected shell work.
+  if (bytes === '' || bytes === 'staging host guard was not acquired\n') return null;
+  let association;
+  try { association = JSON.parse(bytes); } catch {
+    throw new Error('POSIX session retains an incomplete staging host guard acquisition');
+  }
+  const receiptPath = `${specification.hostGuardPath}.claim-${createHash('sha256')
+    .update(`staging-host-guard-retirement:${specification.controlToken}`).digest('hex')}.preparing`;
+  if (association.context?.control?.bytes !== canonicalJson(specification)
+      || association.context?.guardPath !== specification.hostGuardPath
+      || association.retirement?.path !== receiptPath) {
+    throw new Error('POSIX session host guard terminal association is invalid');
+  }
+  const exactDirectory = (entry, expected) => {
+    safeOwnedRecoveryDirectory(entry, 'POSIX session host guard retirement receipt');
+    const stat = fs.lstatSync(entry, { bigint: true });
+    if (!expected || ['dev', 'ino', 'birthtimeNs', 'uid', 'gid', 'mode']
+      .some((key) => String(stat[key]) !== expected[key])) {
+      throw new Error('POSIX session original host guard retirement allocation changed');
+    }
+  };
+  const payload = path.join(receiptPath, 'payload');
+  exactDirectory(receiptPath, association.retirement.identity);
+  exactDirectory(payload, association.guardIdentity);
+  if (readPosixHostGuardBinding(path.join(receiptPath, 'association.json'),
+    association.retirement.recordIdentity) !== bytes
+      || fs.readdirSync(payload).length !== 0
+      || fs.readdirSync(receiptPath).sort().join(',') !== 'association.json,payload') {
+    throw new Error('POSIX session host guard retirement receipt is not exact');
+  }
+  syncDirectory(receiptPath);
+  syncDirectory(path.dirname(receiptPath));
+  exactDirectory(receiptPath, association.retirement.identity);
+  exactDirectory(payload, association.guardIdentity);
+  return association;
 }
 
 export function readPosixSessionCommandControlRoot(controlDirectory, {
@@ -4313,6 +4440,7 @@ export function completePosixSessionRecovery(proof, {
     throw new Error('POSIX session recovery handoff is invalid');
   }
   try {
+    assertPosixSessionHostGuardRetired(authority.controlDirectory);
     assertPosixSessionCommandControlsRetired(authority.controlDirectory, { recoveryProof: proof });
     assertNoPosixPublicationResidue(authority.controlRoot, authority.controlDirectory);
     const recovery = {
@@ -4424,6 +4552,7 @@ function retirePosixRecoveryNamespace({
   root,
   syncControlRoot,
 } = {}) {
+  assertPosixSessionHostGuardRetired(directory);
   assertPosixSessionCommandControlsRetired(directory, { recoveryProof });
   assertNoPosixPublicationResidue(root, directory);
   const batonNames = exactPosixRecoveryBatonNames(directory, recovery);
@@ -4606,6 +4735,7 @@ export function recoverPosixSessionControl({
     }
   }
   const allowed = new Set(Object.values(paths).map((file) => path.basename(file)));
+  if (control.record.hostGuardBindingPath !== undefined) allowed.add('staging-host-guard.json');
   for (const name of names) {
     if (!allowed.has(name)) throw new Error('POSIX session recovery authority contains an unknown record');
     const stat = fs.lstatSync(path.join(directory, name));

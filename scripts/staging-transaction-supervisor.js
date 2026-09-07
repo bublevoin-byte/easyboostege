@@ -19,12 +19,14 @@ import {
   resumeStagingDeadlineRecoveryHandoff,
 } from './staging-deadline-control.js';
 import {
+  assertPosixSessionHostGuardRetired,
   completePosixSessionRecovery,
   cleanupPosixSessionPublicationResidue,
   cleanupPosixSessionRetirementTombstone,
   createPosixSessionControl,
   createPosixSessionInvocation,
   observePosixSessionWriterEgress,
+  movePosixEntryNoReplace,
   recoverPosixSessionControl,
   recoverPosixSessionCommandControls,
   readPosixSessionCommandControlRoot,
@@ -57,6 +59,549 @@ const POSIX_PUBLICATION_SOURCE_BINDING_KEYS = Object.freeze([
   'birthtimeNs', 'bytes', 'ctimeNs', 'dev', 'gid', 'ino', 'mode', 'sha256', 'uid',
 ]);
 const UNSIGNED_DECIMAL = /^(?:0|[1-9]\d*)$/u;
+const HOST_GUARD_ENVIRONMENT = 'EASYBOOST_STAGING_HOST_GUARD_BINDING';
+const HOST_GUARD_PROTOCOL = 'easyboost-staging-host-guard-binding-v1';
+const HOST_GUARD_BINDING_NAME = 'staging-transaction.json';
+const HOST_GUARD_ACQUIRING = 'staging host guard acquisition pending\n';
+const HOST_GUARD_CANCELLED = 'staging host guard was not acquired\n';
+
+// The canonical guard continues excluding every host-operation client throughout
+// publication and recovery. Its second copy in the original immutable control
+// namespace binds the allocation, not just a caller-selected recovery pathname.
+function verifyHostGuardAncestors(entry) {
+  let ancestor = path.resolve(entry);
+  while (true) {
+    const stat = fs.lstatSync(ancestor);
+    if (stat.isSymbolicLink()) throw new Error('staging host guard path contains a symlink');
+    if (ancestor !== path.resolve(entry)
+        && (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== process.getuid())
+          || ((stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0))) {
+      throw new Error('staging host guard ancestor is unsafe');
+    }
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) break;
+    ancestor = parent;
+  }
+}
+
+function hostGuardStatIdentity(stat, directory = false) {
+  if ((directory ? !stat.isDirectory() : !stat.isFile())
+      || stat.uid !== BigInt(process.getuid())
+      || (!directory && (stat.nlink !== 1n || (stat.mode & 0o777n) !== 0o600n))
+      || (directory && (stat.mode & 0o022n) !== 0n)) {
+    throw new Error('staging host guard object is not privately owned');
+  }
+  return Object.freeze({ dev: String(stat.dev), ino: String(stat.ino),
+    birthtimeNs: String(stat.birthtimeNs), uid: String(stat.uid), gid: String(stat.gid), mode: String(stat.mode),
+    ...(directory ? {} : { ctimeNs: String(stat.ctimeNs), size: String(stat.size) }) });
+}
+
+function hostGuardIdentity(entry, directory = false) {
+  verifyHostGuardAncestors(entry);
+  return hostGuardStatIdentity(fs.lstatSync(entry, { bigint: true }), directory);
+}
+
+function sameHostGuardValue(actual, expected) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error('staging host guard exact association changed');
+  }
+}
+
+function hostGuardFile(entry, { anchored = false } = {}) {
+  if (!anchored) verifyHostGuardAncestors(entry);
+  const descriptor = fs.openSync(entry, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
+    | fs.constants.O_NONBLOCK);
+  try {
+    const identity = hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true }));
+    if (Number(identity.size) > MAX_RECOVERY_AUTHORITY_BYTES) {
+      throw new Error('staging host guard record is unbounded');
+    }
+    const buffer = Buffer.alloc(Number(identity.size) + 1);
+    let count = 0;
+    while (count < buffer.length) {
+      const bytesRead = fs.readSync(descriptor, buffer, count, buffer.length - count, count);
+      if (bytesRead === 0) break;
+      count += bytesRead;
+    }
+    sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true })), identity);
+    sameHostGuardValue(hostGuardStatIdentity(fs.lstatSync(entry, { bigint: true })), identity);
+    if (count !== Number(identity.size)) throw new Error('staging host guard record size changed');
+    const bytes = buffer.subarray(0, count).toString('utf8');
+    if (Buffer.byteLength(bytes) !== count) throw new Error('staging host guard record is not UTF-8');
+    return Object.freeze({ identity, bytes });
+  } finally { fs.closeSync(descriptor); }
+}
+
+function syncHostGuardDirectory(directory) {
+  const descriptor = fs.openSync(directory, 'r');
+  try { fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
+}
+
+function publishHostGuardRecord(entry, bytes) {
+  const descriptor = fs.openSync(entry, fs.constants.O_WRONLY | fs.constants.O_CREAT
+    | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+  try {
+    fs.writeFileSync(descriptor, bytes);
+    fs.fsyncSync(descriptor);
+  } finally { fs.closeSync(descriptor); }
+  syncHostGuardDirectory(path.dirname(entry));
+}
+
+function hostGuardProcess(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('staging host guard PID is invalid');
+  let bytes;
+  try { bytes = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  const fields = bytes.slice(bytes.lastIndexOf(')') + 2).trim().split(/\s+/u);
+  if (Number(bytes.slice(0, bytes.indexOf(' '))) !== pid
+      || !/^[1-9][0-9]*$/u.test(fields[19] ?? '')) {
+    throw new Error('staging host guard process identity is invalid');
+  }
+  return { pid, startTime: fields[19], parentPid: Number(fields[1]),
+    processGroupId: Number(fields[2]), sessionId: Number(fields[3]) };
+}
+
+function hostGuardPath(environment) {
+  const value = environment.EASYBOOST_HOST_OPERATION_LOCK_DIR
+    || '/var/lib/easyboost/locks/host-operation.lock';
+  if (!path.isAbsolute(value) || path.resolve(value) !== value) {
+    throw new Error('staging host guard path must be canonical and absolute');
+  }
+  return value;
+}
+
+function hostGuardAppPath(environment) {
+  const value = environment.STAGING_APP_DIR || '/opt/easyboost-staging';
+  if (!path.isAbsolute(value) || path.resolve(value) === '/' || path.resolve(value) === '/opt') {
+    throw new Error('staging host guard app path is invalid');
+  }
+  return path.resolve(value);
+}
+
+function exactHostGuardKeys(value, keys) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
+}
+
+function exactHostGuardProcess(value) {
+  return exactHostGuardKeys(value, ['pid', 'startTime', 'parentPid', 'processGroupId', 'sessionId'])
+    && ['pid', 'parentPid', 'processGroupId', 'sessionId']
+      .every((key) => Number.isSafeInteger(value[key]) && value[key] > 0)
+    && typeof value.startTime === 'string' && /^[1-9][0-9]*$/u.test(value.startTime);
+}
+
+function exactHostGuardContext(context) {
+  if (!exactHostGuardKeys(context, ['protocol', 'script', 'args', 'deadlineControlRoot',
+    'sessionControlRoot', 'controlDirectory', 'control', 'controller', 'guardPath', 'appPath'])
+      || context.protocol !== HOST_GUARD_PROTOCOL
+      || !Array.isArray(context.args) || context.args.some((arg) => typeof arg !== 'string')
+      || !exactHostGuardProcess(context.controller)
+      || !exactHostGuardKeys(context.control, ['identity', 'bytes'])
+      || ['controlDirectory', 'deadlineControlRoot', 'sessionControlRoot', 'guardPath', 'appPath']
+        .some((key) => !boundedString(context[key], MAX_RECOVERY_PATH_BYTES)
+          || context[key].includes('\0'))
+      || context.guardPath !== hostGuardPath({ EASYBOOST_HOST_OPERATION_LOCK_DIR: context.guardPath })
+      || context.appPath !== hostGuardAppPath({ STAGING_APP_DIR: context.appPath })) {
+    throw new Error('staging host guard invocation association is invalid');
+  }
+  const key = transactionControlKey(context.script, context.args);
+  const directory = path.join(context.sessionControlRoot,
+    createHash('sha256').update(`staging-transaction:${key}`).digest('hex'));
+  if (directory !== context.controlDirectory
+      || path.resolve(context.sessionControlRoot) !== context.sessionControlRoot
+      || path.resolve(context.deadlineControlRoot) !== context.deadlineControlRoot) {
+    throw new Error('staging host guard original transaction path is invalid');
+  }
+  sameHostGuardValue(hostGuardFile(path.join(directory, 'control.json')), context.control);
+  const specification = JSON.parse(context.control.bytes);
+  if (specification.controlDirectory !== directory
+      || specification.hostGuardBindingPath !== path.join(directory, 'staging-host-guard.json')
+      || specification.hostGuardPath !== context.guardPath
+      || specification.recoveryControlKey !== `staging-transaction:${key}`
+      || !TOKEN_PATTERN.test(specification.proofToken ?? '')) {
+    throw new Error('staging host guard has no original control backlink');
+  }
+  return specification;
+}
+
+function hostGuardAllocation(identity) {
+  return { dev: identity.dev, ino: identity.ino, birthtimeNs: identity.birthtimeNs };
+}
+
+function beginStagingHostGuardAcquisition(serialized, ownerPid) {
+  const context = JSON.parse(serialized);
+  const specification = exactHostGuardContext(context);
+  const owner = hostGuardProcess(ownerPid);
+  const wrapper = owner && hostGuardProcess(owner.parentPid);
+  const ready = JSON.parse(hostGuardFile(specification.readyPath).bytes);
+  if (ownerPid !== process.ppid || wrapper?.parentPid !== context.controller.pid
+      || ready.wrapperPid !== wrapper.pid || ready.startTime !== wrapper.startTime
+      || ready.token !== specification.proofToken) {
+    throw new Error('staging host guard acquisition has no original live owner');
+  }
+  sameHostGuardValue(hostGuardProcess(context.controller.pid), context.controller);
+  const current = hostGuardFile(specification.hostGuardBindingPath);
+  sameHostGuardValue(hostGuardAllocation(current.identity), specification.hostGuardBindingIdentity);
+  if (current.bytes !== '') {
+    throw new Error('staging host guard acquisition intent is no longer current');
+  }
+  const descriptor = fs.openSync(specification.hostGuardBindingPath,
+    fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW);
+  try {
+    sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true })), current.identity);
+    const publishIntent = (bytes) => {
+      sameHostGuardValue(hostGuardAllocation(hostGuardStatIdentity(
+        fs.lstatSync(specification.hostGuardBindingPath, { bigint: true }),
+      )), specification.hostGuardBindingIdentity);
+      fs.writeSync(descriptor, bytes, 0, 'utf8');
+      fs.ftruncateSync(descriptor, Buffer.byteLength(bytes));
+      fs.fsyncSync(descriptor);
+      syncHostGuardDirectory(specification.controlDirectory);
+    };
+    publishIntent(HOST_GUARD_ACQUIRING);
+    // Only the syscall's exact EEXIST proves that this invocation did not
+    // acquire. Interrupted/ambiguous creation keeps the durable pending intent.
+    verifyHostGuardAncestors(path.dirname(context.guardPath));
+    try { fs.mkdirSync(context.guardPath, { mode: 0o700 }); } catch (error) {
+      if (error.code === 'EEXIST') {
+        publishIntent(HOST_GUARD_CANCELLED);
+        error.exitCode = 75;
+      }
+      throw error;
+    }
+    const guardDescriptor = fs.openSync(context.guardPath, fs.constants.O_RDONLY
+      | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    try {
+      const guardIdentity = hostGuardStatIdentity(fs.fstatSync(guardDescriptor, { bigint: true }), true);
+      sameHostGuardValue(hostGuardIdentity(context.guardPath, true), guardIdentity);
+      const anchoredOwner = `/proc/${process.pid}/fd/${guardDescriptor}/owner`;
+      publishHostGuardRecord(anchoredOwner,
+        `protocol=easyboost-host-operation-v1\noperation=staging-release\nownerPid=${ownerPid}\n`);
+      sameHostGuardValue(hostGuardIdentity(context.guardPath, true), guardIdentity);
+      publishIntent(`${JSON.stringify({ protocol: 'staging-host-guard-acquired-v1',
+        guardIdentity, owner: hostGuardFile(anchoredOwner, { anchored: true }), ownerProcess: owner })}\n`);
+      fs.fsyncSync(guardDescriptor);
+      syncHostGuardDirectory(path.dirname(context.guardPath));
+    } finally { fs.closeSync(guardDescriptor); }
+  } finally { fs.closeSync(descriptor); }
+  syncHostGuardDirectory(specification.controlDirectory);
+}
+
+function readBoundHostGuard(directory) {
+  const record = hostGuardFile(path.join(directory, HOST_GUARD_BINDING_NAME));
+  const association = JSON.parse(record.bytes);
+  if (!exactHostGuardKeys(association, ['context', 'guardIdentity', 'bindingIdentity',
+    'owner', 'ownerProcess', 'appIdentity', 'ready', 'retirement'])
+      || !exactHostGuardProcess(association.ownerProcess)) {
+    throw new Error('staging host guard association schema is invalid');
+  }
+  const specification = exactHostGuardContext(association.context);
+  const retirementPath = `${directory}.claim-${createHash('sha256')
+    .update(`staging-host-guard-retirement:${specification.controlToken}`).digest('hex')}.preparing`;
+  if (association.retirement?.path !== retirementPath) {
+    throw new Error('staging host guard retirement reservation is invalid');
+  }
+  sameHostGuardValue(hostGuardIdentity(retirementPath, true), association.retirement.identity);
+  const retirementRecord = hostGuardFile(path.join(retirementPath, 'association.json'));
+  sameHostGuardValue(hostGuardAllocation(retirementRecord.identity), association.retirement.recordIdentity);
+  sameHostGuardValue(retirementRecord.bytes, record.bytes);
+  sameHostGuardValue(hostGuardAllocation(record.identity), association.bindingIdentity);
+  if (association.context.guardPath !== directory
+      || fs.readdirSync(directory).sort().join(',') !== `owner,${HOST_GUARD_BINDING_NAME}`) {
+    throw new Error('staging host guard allocation has foreign evidence');
+  }
+  sameHostGuardValue(hostGuardIdentity(directory, true), association.guardIdentity);
+  sameHostGuardValue(hostGuardFile(path.join(directory, 'owner')), association.owner);
+  const backlink = hostGuardFile(specification.hostGuardBindingPath);
+  sameHostGuardValue(hostGuardAllocation(backlink.identity), specification.hostGuardBindingIdentity);
+  sameHostGuardValue(backlink.bytes, record.bytes);
+  sameHostGuardValue(hostGuardIdentity(association.context.appPath, true), association.appIdentity);
+  sameHostGuardValue(hostGuardFile(specification.readyPath), association.ready);
+  const ready = JSON.parse(association.ready.bytes);
+  if (ready.event !== 'READY' || ready.token !== specification.proofToken
+      || ready.protocol !== specification.proofProtocol
+      || ready.wrapperPid !== ready.processGroupId || ready.wrapperPid !== ready.sessionId
+      || association.ownerProcess.processGroupId !== ready.wrapperPid
+      || association.ownerProcess.sessionId !== ready.wrapperPid
+      || association.ownerProcess.parentPid !== ready.wrapperPid
+      || association.owner.bytes !== `protocol=easyboost-host-operation-v1\noperation=staging-release\nownerPid=${association.ownerProcess.pid}\n`) {
+    throw new Error('staging host guard owner is not the original transaction shell');
+  }
+  return { association, record };
+}
+
+function bindStagingHostGuard(serialized, ownerPid, runtimeAuthority) {
+  if (Buffer.byteLength(serialized) > MAX_RECOVERY_AUTHORITY_BYTES) {
+    throw new Error('staging host guard invocation is unbounded');
+  }
+  const context = JSON.parse(serialized);
+  const specification = exactHostGuardContext(context);
+  const ownerProcess = hostGuardProcess(ownerPid);
+  const controller = hostGuardProcess(context.controller.pid);
+  if (ownerPid !== process.ppid || ownerProcess === null || controller === null) {
+    throw new Error('staging host guard publisher has no live original owner');
+  }
+  sameHostGuardValue(controller, context.controller);
+  const wrapper = hostGuardProcess(ownerProcess.parentPid);
+  if (wrapper?.parentPid !== controller.pid) {
+    throw new Error('staging host guard owner is outside the original invocation');
+  }
+  const guardDescriptor = fs.openSync(context.guardPath, fs.constants.O_RDONLY
+    | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+  try {
+  const backlink = hostGuardFile(specification.hostGuardBindingPath);
+  sameHostGuardValue(hostGuardAllocation(backlink.identity), specification.hostGuardBindingIdentity);
+  const acquired = JSON.parse(backlink.bytes);
+  if (!exactHostGuardKeys(acquired, ['protocol', 'guardIdentity', 'owner', 'ownerProcess'])
+      || acquired.protocol !== 'staging-host-guard-acquired-v1') {
+    throw new Error('staging host guard acquisition was not durably declared');
+  }
+  const guardIdentity = hostGuardStatIdentity(fs.fstatSync(guardDescriptor, { bigint: true }), true);
+  sameHostGuardValue(guardIdentity, acquired.guardIdentity);
+  sameHostGuardValue(hostGuardIdentity(context.guardPath, true), guardIdentity);
+  const guardAnchor = `/proc/${process.pid}/fd/${guardDescriptor}`;
+  const owner = hostGuardFile(`${guardAnchor}/owner`, { anchored: true });
+  sameHostGuardValue(owner, acquired.owner);
+  sameHostGuardValue(ownerProcess, acquired.ownerProcess);
+  const bindingPath = `${guardAnchor}/${HOST_GUARD_BINDING_NAME}`;
+  publishHostGuardRecord(bindingPath, '');
+  const retirementPath = `${context.guardPath}.claim-${createHash('sha256')
+    .update(`staging-host-guard-retirement:${specification.controlToken}`).digest('hex')}.preparing`;
+  fs.mkdirSync(retirementPath, { mode: 0o700 });
+  const retirementRecord = path.join(retirementPath, 'association.json');
+  publishHostGuardRecord(retirementRecord, '');
+  const association = {
+    context, guardIdentity,
+    bindingIdentity: hostGuardAllocation(hostGuardFile(bindingPath, { anchored: true }).identity),
+    owner,
+    ownerProcess, appIdentity: hostGuardIdentity(context.appPath, true),
+    ready: hostGuardFile(specification.readyPath),
+    retirement: { path: retirementPath, identity: hostGuardIdentity(retirementPath, true),
+      recordIdentity: hostGuardAllocation(hostGuardIdentity(retirementRecord)) },
+  };
+  const ready = JSON.parse(association.ready.bytes);
+  if (wrapper.startTime !== ready.startTime) {
+    throw new Error('staging host guard wrapper allocation changed before binding');
+  }
+  if (runtimeAuthority !== '') {
+    const runtime = JSON.parse(runtimeAuthority);
+    const app = association.appIdentity;
+    sameHostGuardValue({ dev: app.dev, ino: app.ino, mode: app.mode, uid: app.uid, gid: app.gid },
+      runtime.app);
+  }
+  const bytes = `${JSON.stringify(association)}\n`;
+  if (Buffer.byteLength(bytes) > MAX_RECOVERY_AUTHORITY_BYTES) {
+    throw new Error('staging host guard association is unbounded');
+  }
+  // The immutable control binds the preallocated backlink inode. Each empty
+  // allocation is filled only once; interrupted writes never authorize work.
+  for (const [entry, allocation] of [[specification.hostGuardBindingPath,
+    specification.hostGuardBindingIdentity], [bindingPath, association.bindingIdentity],
+  [retirementRecord, association.retirement.recordIdentity]]) {
+    const descriptor = fs.openSync(entry, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW);
+    try {
+      const identity = hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true }));
+      sameHostGuardValue(hostGuardAllocation(identity), allocation);
+      if (identity.size !== String(entry === specification.hostGuardBindingPath
+        ? Buffer.byteLength(backlink.bytes) : 0)) {
+        throw new Error('staging host guard publication prefix is not current');
+      }
+      sameHostGuardValue(hostGuardStatIdentity(fs.lstatSync(entry, { bigint: true })), identity);
+      fs.writeFileSync(descriptor, bytes);
+      fs.fsyncSync(descriptor);
+    } finally { fs.closeSync(descriptor); }
+    syncHostGuardDirectory(path.dirname(entry));
+  }
+  readBoundHostGuard(context.guardPath);
+  syncHostGuardDirectory(path.dirname(context.guardPath));
+  } finally { fs.closeSync(guardDescriptor); }
+}
+
+function removeBoundHostGuard(directory, expected) {
+  const current = readBoundHostGuard(directory);
+  sameHostGuardValue(current.record, expected.record);
+  // Keep canonical exclusion while retiring its contents. Only after every
+  // protected writer has settled may its empty original allocation become the
+  // positive receipt; owning control evidence remains until that is durable.
+  const descriptor = fs.openSync(directory, fs.constants.O_RDONLY
+    | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+  let retirementDescriptor;
+  try {
+    sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true }), true),
+      current.association.guardIdentity);
+    const anchored = `/proc/${process.pid}/fd/${descriptor}`;
+    const claim = `${anchored}/retiring`;
+    fs.mkdirSync(claim, { mode: 0o700 });
+    fs.fsyncSync(descriptor);
+    retirementDescriptor = fs.openSync(claim, fs.constants.O_RDONLY
+      | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    const retirementIdentity = hostGuardStatIdentity(
+      fs.fstatSync(retirementDescriptor, { bigint: true }), true,
+    );
+    const retired = `/proc/${process.pid}/fd/${retirementDescriptor}`;
+    for (const [name, original] of [['owner', current.association.owner],
+      [HOST_GUARD_BINDING_NAME, current.record]]) {
+      sameHostGuardValue(hostGuardIdentity(directory, true), current.association.guardIdentity);
+      movePosixEntryNoReplace(`${anchored}/${name}`, `${retired}/${name}`);
+      fs.fsyncSync(retirementDescriptor);
+      fs.fsyncSync(descriptor);
+      const moved = hostGuardFile(`${retired}/${name}`, { anchored: true });
+      // rename changes ctime; the allocated inode, birth identity and bytes do not.
+      sameHostGuardValue({ ...moved.identity, ctimeNs: original.identity.ctimeNs }, original.identity);
+      sameHostGuardValue(moved.bytes, original.bytes);
+    }
+    sameHostGuardValue(hostGuardStatIdentity(fs.lstatSync(claim, { bigint: true }), true),
+      retirementIdentity);
+    for (const name of ['owner', HOST_GUARD_BINDING_NAME]) fs.unlinkSync(`${retired}/${name}`);
+    fs.fsyncSync(retirementDescriptor);
+    fs.rmdirSync(claim);
+    fs.fsyncSync(descriptor);
+    sameHostGuardValue(hostGuardIdentity(directory, true), current.association.guardIdentity);
+    const receipt = current.association.retirement;
+    sameHostGuardValue(hostGuardIdentity(receipt.path, true), receipt.identity);
+    const payload = path.join(receipt.path, 'payload');
+    try {
+      movePosixEntryNoReplace(directory, payload);
+      sameHostGuardValue(hostGuardIdentity(payload, true), current.association.guardIdentity);
+    } catch (error) {
+      // A public-name replacement is retained, never deleted. Restore its
+      // exclusion name only with the same atomic no-replace primitive.
+      if (pathIsAbsent(directory) && !pathIsAbsent(payload)) movePosixEntryNoReplace(payload, directory);
+      throw error;
+    }
+    syncHostGuardDirectory(receipt.path);
+    syncHostGuardDirectory(path.dirname(directory));
+  } finally {
+    if (retirementDescriptor !== undefined) fs.closeSync(retirementDescriptor);
+    fs.closeSync(descriptor);
+  }
+}
+
+function cleanupHostGuardReceipt(association) {
+  if (association === null) return;
+  const receipt = association.retirement;
+  const payload = path.join(receipt.path, 'payload');
+  const recordPath = path.join(receipt.path, 'association.json');
+  sameHostGuardValue(hostGuardIdentity(receipt.path, true), receipt.identity);
+  sameHostGuardValue(hostGuardIdentity(payload, true), association.guardIdentity);
+  const record = hostGuardFile(recordPath);
+  sameHostGuardValue(hostGuardAllocation(record.identity), receipt.recordIdentity);
+  sameHostGuardValue(JSON.parse(record.bytes), association);
+  if (fs.readdirSync(payload).length !== 0
+      || fs.readdirSync(receipt.path).sort().join(',') !== 'association.json,payload') {
+    throw new Error('staging host guard retirement receipt contains foreign state');
+  }
+  const descriptor = fs.openSync(receipt.path, fs.constants.O_RDONLY
+    | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+  try {
+    // This allocated 0700 receipt is an exclusive original-transaction domain.
+    // Maintenance excludes cooperating staging writers; generic clients never
+    // touch receipt children. Arbitrary privileged mutation inside this private
+    // domain during disposal is outside that same POSIX-maintenance boundary.
+    sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true }), true), receipt.identity);
+    const anchored = `/proc/${process.pid}/fd/${descriptor}`;
+    fs.rmdirSync(`${anchored}/payload`);
+    fs.unlinkSync(`${anchored}/association.json`);
+    fs.fsyncSync(descriptor);
+    sameHostGuardValue(hostGuardIdentity(receipt.path, true), receipt.identity);
+    fs.rmdirSync(receipt.path);
+    syncHostGuardDirectory(path.dirname(receipt.path));
+  } finally { fs.closeSync(descriptor); }
+}
+
+function releaseStagingHostGuard(serialized, ownerPid) {
+  const context = JSON.parse(serialized);
+  const bound = readBoundHostGuard(context.guardPath);
+  sameHostGuardValue(bound.association.context, context);
+  sameHostGuardValue(hostGuardProcess(ownerPid), bound.association.ownerProcess);
+  if (ownerPid !== process.ppid) throw new Error('staging host guard release owner is invalid');
+  removeBoundHostGuard(context.guardPath, bound);
+}
+
+function boundHostGuardRetirement(bound, environment, maintenance) {
+  const { context, ownerProcess, appIdentity } = bound.association;
+  const directory = context.guardPath;
+  if (hostGuardAppPath(environment) !== context.appPath) {
+    throw new Error('staging host guard belongs to another protected app');
+  }
+  // Refuse even a reused numeric identity. The session recovery protocol is
+  // responsible for proving every original owned group and leaf absent.
+  if (hostGuardProcess(context.controller.pid) !== null
+      || hostGuardProcess(ownerProcess.pid) !== null) {
+    throw new Error('staging host guard original owner has not settled');
+  }
+  return () => {
+    maintenance.assertHostGuardMaintenance();
+    sameHostGuardValue(readBoundHostGuard(directory).record, bound.record);
+    sameHostGuardValue(hostGuardIdentity(context.appPath, true), appIdentity);
+    const appDescriptor = fs.openSync(context.appPath, fs.constants.O_RDONLY
+      | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    try {
+      sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(appDescriptor, { bigint: true }), true),
+        appIdentity);
+      const marker = `/proc/${process.pid}/fd/${appDescriptor}/.staging-recovery-required`;
+      if (pathIsAbsent(marker)) {
+        publishHostGuardRecord(marker, `manual recovery required\nrecovery_step=orphaned-host-guard\n`
+          + `transaction_binding=${createHash('sha256').update(bound.record.bytes).digest('hex')}\n`);
+      } else {
+        const retained = hostGuardFile(marker, { anchored: true });
+        const descriptor = fs.openSync(marker, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+        try {
+          sameHostGuardValue(hostGuardStatIdentity(fs.fstatSync(descriptor, { bigint: true })),
+            retained.identity);
+          fs.fsyncSync(descriptor);
+        } finally { fs.closeSync(descriptor); }
+        sameHostGuardValue(hostGuardFile(marker, { anchored: true }), retained);
+      }
+      fs.fsyncSync(appDescriptor);
+      sameHostGuardValue(hostGuardIdentity(context.appPath, true), appIdentity);
+    } finally {
+      fs.closeSync(appDescriptor);
+    }
+    maintenance.assertHostGuardMaintenance();
+    removeBoundHostGuard(directory, bound);
+  };
+}
+
+function recoverBoundHostGuard(environment, maintenance) {
+  const directory = hostGuardPath(environment);
+  if (pathIsAbsent(directory)) {
+    const parent = path.dirname(directory);
+    if (pathIsAbsent(parent)) return false;
+    const inventory = fs.opendirSync(parent);
+    let unresolved = false;
+    try {
+      for (let count = 0, entry; (entry = inventory.readSync()) !== null; count += 1) {
+        if (count >= 4096 || (entry.name.startsWith(`${path.basename(directory)}.claim-`)
+          && entry.name.endsWith('.preparing'))) { unresolved = true; break; }
+      }
+    } finally { inventory.closeSync(); }
+    if (unresolved) {
+      const error = new Error('staging host guard retains an unresolved retirement reservation');
+      error.exitCode = 75;
+      throw error;
+    }
+    return false;
+  }
+  if (!maintenance.reclaimCommandControls) return false;
+  const bound = readBoundHostGuard(directory);
+  const { context } = bound.association;
+  const originalMaintenance = maintenance.bindings.has(context.deadlineControlRoot)
+    && maintenance.bindings.has(context.sessionControlRoot) ? maintenance
+    : prepareQuiescentMaintenance(environment, [context.deadlineControlRoot, context.sessionControlRoot]);
+  const retireGuard = boundHostGuardRetirement(bound, environment, originalMaintenance);
+  recoverStagingTransaction({
+    script: context.script, args: context.args,
+    deadlineControlRoot: context.deadlineControlRoot,
+    sessionControlRoot: context.sessionControlRoot,
+    environment,
+    prepareMaintenance: () => originalMaintenance,
+    beforeCompleteRecovery: retireGuard,
+  });
+  return true;
+}
 
 function installedHelperRootForMaintenance() {
   const generation = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +630,12 @@ function prepareQuiescentMaintenance(environment, roots) {
   return Object.freeze({
     bindings,
     environment: sanitizedEnvironment,
+    assertHostGuardMaintenance() {
+      consumeStagingQuiescentMaintenanceLock({
+        environment: { ...environment },
+        expectedInstallRoot: installedHelperRootForMaintenance(),
+      });
+    },
     reclaimCommandControls(controlDirectory, association) {
       const binding = readPosixSessionCommandControlRoot(controlDirectory, association);
       if (binding === undefined) return;
@@ -588,6 +1139,7 @@ export function recoverStagingTransaction({
   resumeDeadlineRecovery = resumeStagingDeadlineRecoveryHandoff,
   resumeSessionRecovery = resumePosixSessionRecoveryHandoff,
   prepareMaintenance = prepareQuiescentMaintenance,
+  beforeCompleteRecovery,
 } = {}) {
   if (platform !== 'linux') {
     const error = new Error('staging transaction recovery requires Linux /proc proof');
@@ -875,8 +1427,19 @@ export function recoverStagingTransaction({
     }
     resolvedDeadlineHandoff = deadline?.recoveryHandoff;
   }
+  let completedHostGuardAssociation = null;
   try {
     maintenance.reclaimCommandControls?.(sessionDirectory, { recoveryProof: proven.recoveryProof });
+    if (beforeCompleteRecovery !== undefined) beforeCompleteRecovery();
+    else if (maintenance.assertHostGuardMaintenance !== undefined
+        && !pathIsAbsent(hostGuardPath(environment))) {
+      const bound = readBoundHostGuard(hostGuardPath(environment));
+      if (bound.association.context.controlDirectory !== sessionDirectory) {
+        throw new Error('staging host guard belongs to another transaction');
+      }
+      boundHostGuardRetirement(bound, environment, maintenance)();
+    }
+    completedHostGuardAssociation = assertPosixSessionHostGuardRetired(sessionDirectory);
   } catch (cause) {
     throw deadlineRecoveryFailure(cause);
   }
@@ -919,6 +1482,7 @@ export function recoverStagingTransaction({
       },
     );
   }
+  cleanupHostGuardReceipt(completedHostGuardAssociation);
   return Object.freeze({ deadline, session: proven });
 }
 
@@ -975,6 +1539,16 @@ export function runStagingTransaction({
   const maintenance = prepareMaintenance(environment, [
     resolvedDeadlineRoot, resolvedSessionRoot,
   ]);
+  if (maintenance.assertHostGuardMaintenance !== undefined) {
+    try {
+      if (recoverBoundHostGuard(environment, maintenance)) return Promise.resolve(70);
+    } catch (error) {
+      processObject.stderr?.write(`HOST_OPERATION_LOCKED: ${diagnosticErrorMessages(error).join('; ')}\n`);
+      if (error.recoveryAuthority) reportRecoveryRequired(error.recoveryAuthority);
+      return Promise.resolve(error.exitCode === 75 ? 75
+        : pathIsAbsent(hostGuardPath(environment)) ? 125 : 75);
+    }
+  }
   const deadlineMaintenance = quiescentOptions(
     maintenance.bindings.get(resolvedDeadlineRoot),
   );
@@ -1012,6 +1586,10 @@ export function runStagingTransaction({
       controlRoot: resolvedSessionRoot,
       ...sessionMaintenance,
       ...(maintenance.reclaimCommandControls === undefined ? {} : { createCommandControlRoot: true }),
+      ...(maintenance.assertHostGuardMaintenance === undefined ? {} : {
+        retainHostGuardBinding: true, retainRecoveryControlKey: true,
+        hostGuardPath: hostGuardPath(environment),
+      }),
     });
     startupStage = 'deadline-mailbox';
     deadlineMailbox = createDeadlineMailbox({
@@ -1043,6 +1621,17 @@ export function runStagingTransaction({
           [STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT]: posixSessionControl.specification.commandControlRoot.path,
         }),
         [STAGING_DEADLINE_CONTROL_ENVIRONMENT]: deadlineMailbox.environmentValue,
+        ...(maintenance.assertHostGuardMaintenance === undefined ? {} : {
+          [HOST_GUARD_ENVIRONMENT]: JSON.stringify({
+            protocol: HOST_GUARD_PROTOCOL,
+            script, args, deadlineControlRoot: resolvedDeadlineRoot,
+            sessionControlRoot: resolvedSessionRoot,
+            controlDirectory: posixSessionControl.specification.controlDirectory,
+            control: hostGuardFile(posixSessionControl.specification.controlFile),
+            controller: hostGuardProcess(process.pid),
+            guardPath: hostGuardPath(environment), appPath: hostGuardAppPath(environment),
+          }),
+        }),
       },
       posixSessionControl,
     );
@@ -1388,6 +1977,7 @@ export function runStagingTransaction({
         }
       }
       try {
+        const hostGuardAssociation = assertPosixSessionHostGuardRetired(posixSessionControl.specification);
         sessionRetirementAuthority = exactRetirementAuthority(posixSessionControl.dispose({
           recoveryScope: deadlineMailbox.specification.controlDirectory,
         }), { posixSession: true });
@@ -1397,6 +1987,7 @@ export function runStagingTransaction({
           return;
         }
         sessionAuthorityRetained = false;
+        cleanupHostGuardReceipt(hostGuardAssociation);
       } catch (error) {
         complete(125, { failure: error, failureRole: 'session' });
         return;
@@ -1583,6 +2174,16 @@ export function runStagingTransaction({
 
 async function runCli() {
   const [mode, ...values] = process.argv.slice(2);
+  if (mode === '--begin-host-guard' && values.length === 2) {
+    beginStagingHostGuardAcquisition(values[0], positiveInteger(values[1], 'staging host guard owner'));
+    return;
+  }
+  if ((mode === '--bind-host-guard' && values.length === 3)
+      || (mode === '--release-host-guard' && values.length === 2)) {
+    const operation = mode === '--bind-host-guard' ? bindStagingHostGuard : releaseStagingHostGuard;
+    operation(values[0], positiveInteger(values[1], 'staging host guard owner'), ...values.slice(2));
+    return;
+  }
   if (mode === '--recover-with-authority') {
     if (values.length < 3 || values[1] !== '--') {
       throw new Error(

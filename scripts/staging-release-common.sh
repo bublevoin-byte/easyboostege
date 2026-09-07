@@ -59,6 +59,8 @@ DEADLINE_WATCHDOG_STARTUP_SECONDS=5
 transaction_deadline=0
 deadline_control_environment="${EASYBOOST_STAGING_DEADLINE_CONTROL:-}"
 unset EASYBOOST_STAGING_DEADLINE_CONTROL
+host_guard_binding_environment="${EASYBOOST_STAGING_HOST_GUARD_BINDING:-}"
+unset EASYBOOST_STAGING_HOST_GUARD_BINDING
 deadline_sequence=0
 deadline_control_active=0
 deadline_watchdog_settlement_unproven=0
@@ -586,7 +588,7 @@ verify_host_operation_lock() {
 }
 
 acquire_host_operation_lock() {
-  local operation="$1" owner_file current
+  local operation="$1" owner_file current acquire_status
   [[ "$operation" =~ ^[a-z][a-z0-9-]{0,63}$ ]] || return 2
   host_operation_lock_directory="${EASYBOOST_HOST_OPERATION_LOCK_DIR:-/var/lib/easyboost/locks/host-operation.lock}"
   case "$host_operation_lock_directory" in
@@ -594,7 +596,14 @@ acquire_host_operation_lock() {
     *) echo 'EASYBOOST_HOST_OPERATION_LOCK_DIR must be an absolute path' >&2; return 2 ;;
   esac
   verify_safe_ancestors "$host_operation_lock_directory" || return 1
-  if ! mkdir -m 700 -- "$host_operation_lock_directory" 2>/dev/null; then
+  if [ -n "$host_guard_binding_environment" ]; then
+    node "${BASH_SOURCE[0]%/*}/staging-transaction-supervisor.js" --begin-host-guard \
+      "$host_guard_binding_environment" "$$" || {
+        acquire_status=$?
+        [ "$acquire_status" -ne 75 ] || echo "HOST_OPERATION_LOCKED: $host_operation_lock_directory" >&2
+        return "$acquire_status"
+      }
+  elif ! mkdir -m 700 -- "$host_operation_lock_directory" 2>/dev/null; then
     echo "HOST_OPERATION_LOCKED: $host_operation_lock_directory" >&2
     return 75
   fi
@@ -608,17 +617,31 @@ acquire_host_operation_lock() {
   host_operation_owner_marker="$(printf \
     'protocol=easyboost-host-operation-v1\noperation=%s\nownerPid=%s' "$operation" "$$")"
   owner_file="$host_operation_lock_directory/owner"
-  (umask 077; set -o noclobber; printf '%s\n' "$host_operation_owner_marker" > "$owner_file") \
-    2>/dev/null || return 1
-  chmod 600 -- "$owner_file" || return 1
+  if [ -z "$host_guard_binding_environment" ]; then
+    (umask 077; set -o noclobber; printf '%s\n' "$host_operation_owner_marker" > "$owner_file") \
+      2>/dev/null || return 1
+    chmod 600 -- "$owner_file" || return 1
+  fi
   host_operation_lock_owned=1
-  verify_host_operation_lock
+  verify_host_operation_lock || return 1
+  if [ -n "$host_guard_binding_environment" ]; then
+    node "${BASH_SOURCE[0]%/*}/staging-transaction-supervisor.js" --bind-host-guard \
+      "$host_guard_binding_environment" "$$" "$protected_runtime_identity" || return 1
+  fi
 }
 
 release_host_operation_lock() {
   local owner_file current
   [ "$host_operation_lock_owned" -eq 1 ] || return 0
   verify_host_operation_lock || return 1
+  if [ -n "$host_guard_binding_environment" ]; then
+    node "${BASH_SOURCE[0]%/*}/staging-transaction-supervisor.js" --release-host-guard \
+      "$host_guard_binding_environment" "$$" || return 1
+    host_operation_lock_owned=0
+    host_operation_lock_identity=''
+    host_operation_owner_marker=''
+    return 0
+  fi
   owner_file="$host_operation_lock_directory/owner"
   /usr/bin/rm -- "$owner_file" || return 1
   current="$(stat -Lc '%d:%i:%F:%u:%a:%h' -- "$host_operation_lock_directory")" \

@@ -2879,3 +2879,439 @@ PASS1608unique/1605tracked+12explicit/848DockerCOPY; diffcheckPASS. Remote prefl
 authorized branch still at9bfaf7d7d7221753d6e0fcd18d32967295d99040; no other branch push,
 merge or deployment is authorized. Next: exact scoped commit, historyscan, normal prototype
 push, then collect actual native/full canonical outcomes. No server or archive action.
+
+### Repair35 published — actual CI140/native16 running
+
+Scoped 12-path commit a786d4148157ab02548e59ae6a0fa964ac1fe8aa is published normally to
+prototype/aisy-today-visual-v1 in the verified owner repository. History scan passed405commits
+before push; remote ls-remote confirms the exact new SHA. No force, main/production merge,
+dispatch, archive packaging, upload, helper installation or live recovery/deploy occurred.
+
+GitHub UI confirms push-triggered CI140 run34045198383/job101518913210 and native16
+run34045198387/fulljob101518913479, both in progress on exact a786d41. Reduced comparison
+jobs: rollback101518913417 and recovery101518913323. No result is claimed yet. Root continues
+through actual full/native results. Stable links:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34045198383/job/101518913210
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34045198387/job/101518913479
+
+### Native16 terminal failure is now the later host-lock boundary
+
+Raw UI log confirms exact a786d4148157ab02548e59ae6a0fa964ac1fe8aa, Ubuntu24.04.4,
+Node22.23.2. Component5/5PASS14780.515497ms; observer12/12PASS1055.66524ms. Full native
+1test/0pass/1fail/0skip,752933.748667ms test/753007.238887ms runner; completed16:35:09UTC.
+Confirmed milestones: deploy0/226168ms, rollback0/165935ms, verified-prior-state recovery1/
+267084ms (recovery barrier219939ms), then killed-build barrier78593ms/SIGKILL exit83808ms.
+Failure at unchanged test1121: notStrictEqual75 receives75, stderr HOST_OPERATION_LOCKED.
+The original namespace exhaustion did not recur in these now-completed first three stages.
+
+No live-host owner identity or postkill directory snapshot is emitted by this unchanged test;
+do not claim proven dead-owner state from the status alone. Source diagnosis remains readonly.
+Spec's CI-repair section explicitly excludes deferred issue05; don't silently integrate its
+untracked lease tool/tests or delete/relabel its retained lock. Full canonical CI140 is still
+running and is not cancelled/retried. Browser tab3 crashed locally; status observation moved
+to own summarytab14, without affecting CI. Native rawtab15 is loaded; do not persist signed
+URLs. Current helper source/test hashes remain frozen. No archive/server action.
+
+Readonly root/worker source inspection narrows the new refusal: common.sh597 emits the
+HOST_OPERATION_LOCKED category when mkdir fails, without reading owner/liveness. That rollback
+already passed its separate release flock. The test only proves the blocked build PID exited;
+it does not capture exact marker-owner identity or killed shell cleanup stderr. A plausible
+unproven mechanism is parent SIGKILL removing the descriptor-backed Node path required by
+ROLLOVER/DISARM cleanup, which intentionally retains the host guard on refusal. Do not turn
+this into an orphan-deletion assumption. The smallest next observation is the already-captured
+killedResult.stderr plus bounded before/after exact owner/marker identity, not longer timers.
+
+Issue05 is explicitly excluded by the current CI-repair spec and its untracked lease is not
+in the published bundle; its checklist claiming bundle inclusion is stale. An asynchronous
+owner question now asks permission to include diagnosis/repair of this deferred host-lock
+work, with no server changes. Until approval, only read-only diagnosis/current CI collection
+continue. No reply has been received at this note.
+
+Native16 reduced comparisons: rollbackjob101518913417 succeeded3m25s; tree barrier101519ms,
+settlement0/63434ms. Recoveryjob101518913323 failed its unchanged120006ms historical
+observation bound, but later barrier200079ms and final242905ms had status1/no signal,
+helperRecoveredAsExpectedtrue, proofFailureStagenull. That diagnostic failure is not a
+recurrence of the now-passing full recovery stage or proof of another production regression.
+Original full native remains failure solely at the later host-lock assertion. CI140 pending.
+
+Owner responded to the scope question with a request for an estimate, not approval. Answered
+provisional4–8hours for a narrow repair with full verification, or1–2workingdays if completing
+the full deferred lease integration is required; not a guaranteed deadline. Proposed a
+30–60minute diagnostic checkpoint before a larger redesign. Issue05 implementation remains
+unauthorized at this point; only collection of already-running CI140 continues. Do not infer
+consent from the estimate question or from the earlier diagnostic34/repair35 authorization.
+
+### CI140 completed — second fixture failure must not be hidden by host-lock diagnosis
+
+Raw UI log for run34045198383/job101518913210 on exact a786d41 confirms terminal failure,
+43m50s job. PostgreSQL51/51PASS/no skips/15146.236443ms. Canonical unit3298total/3229pass/
+2fail/67skip/0cancelled,2566604.719056ms. New lifecycle tests2529–2536 allPASS. Browser
+stages after the failed canonical gate were skipped/not reached. No rerun or cancellation.
+
+Failure2720 is current-launcher private-Node chain fixture, staging-helper-bundle.test.js
+2180: expected0/actual1,1100.0398ms. Real transaction module35 imports
+STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT but the fixture staging-command-supervisor module
+does not export it, causing module-instantiation SyntaxError. Worker35 is asked for bounded
+readonly fixture/source inspection only; no edits/tests/network/issue05 work.
+
+Failure2796 is the same later SIGKILL host guard as native16: unchanged real flock test1121,
+notStrictEqual75 receives75, HOST_OPERATION_LOCKED,693708.397105ms. No owner-liveness proof
+is added by this repeated result. The earlier namespace exhaustion is not the current error.
+
+Both runs are terminal. Do not poll old process sessions, retry unchanged jobs, or claim green
+acceptance. Owner ETA question still gives no issue05 authority. Root preserves the frozen
+source, records completed evidence, and distinguishes the4–8hour/1–2day conditional repair
+estimate from deployment/public-launch readiness. No archive, server, recovery or deploy action.
+Stable source: https://github.com/bublevoin-byte/easyboostege/actions/runs/34045198383/job/101518913210
+
+Readonly worker35 confirms fixture-only mismatch: actual command module12 exports the
+constant and both actual modules are packaged together. Stub2148 lacks that export; update
+would also need direct-main-only marker emission so importing it does not fake nested
+execution. Existing Linux-only skip2088 accounts for the green Windows gate. No edits/tests
+were made by worker, and this finding does not resolve or authorize the separate host lock.
+
+### Safe owner-requested pause — 2026-09-06 17:23 UTC
+
+Owner explicitly requested a safe stop. Work is paused; do not start diagnostics, repairs,
+tests, publication or server operations until the owner resumes. All three child agents
+are completed; no owned test/command session remains running from this work. CI140/native16
+were already terminal failures, not pending jobs. Other local Node processes were not killed:
+their mere presence is not proof they belong to this task.
+
+Verified HEAD remains a786d4148157ab02548e59ae6a0fa964ac1fe8aa. The published code is unchanged;
+only PROGRESS.md, this append-only checkpoint and issue35 carry uncommitted status evidence.
+Save these local notes as-is; no pause-only commit/push, reset, archive replacement or cleanup.
+All unrelated untracked artifacts and private recovery evidence remain preserved. No server
+change, helper installation, live recovery, deploy or automatic continuation was performed.
+
+Resume from the two explicit findings above, not from old failed jobs: (1) repair35's Linux
+launcher test stub needs the new export plus direct-execution-only marker, then focused
+verification; (2) the later SIGKILL host-operation guard still needs bounded evidence before
+choosing a repair. The owner answered the issue05 scope question only with an ETA question,
+then requested this pause; neither reply authorizes the deferred host-lock work. Do not
+silently include the untracked lease implementation or delete a retained lock on resume.
+The provisional4–8hour/1–2working-day repair estimate is not deployment/public-launch clearance.
+
+### Resume within approved repair35 — 2026-09-07
+
+Owner says to continue. HEAD is still a786d4148157ab02548e59ae6a0fa964ac1fe8aa; only the three
+recorded status documents differ among tracked files. The four published helper/lifecycle-test
+hashes match the frozen snapshot. The existing repair35 worker resumes the confirmed Linux
+launcher fixture mismatch, owning only test/staging-helper-bundle.test.js. Root owns docs,
+independent review and gates. First run the single unchanged Linux case RED, then minimally
+restore its ESM compatibility and direct-execution marker without weakening assertions.
+Use cached offline runtime only, distinguish diagnostic22.23.1 from native22.23.2 acceptance.
+
+The deferred host-lock integration remains excluded. A separate nonblocking owner question
+asks permission for at most60minutes local diagnosis only, no mechanism repair or server
+change. The general resume message is not treated as approval for that excluded scope.
+No old CI rerun, live archive, SSH, helper installation, recovery or deploy is started.
+
+Local Linux test preflight is blocked: the Docker Desktop Linux named pipe is absent even
+under readonly escalation; cached image/runtime access cannot proceed. No service was
+started and no dependency was downloaded. Owner was asked to open Docker Desktop. A WSL
+inventory query was access-denied, not proof that a usable alternative distro is available.
+
+To continue scoped work while that prerequisite is unavailable, worker35 may add one bounded
+diagnostic at debug/ci141-launcher-fixture-linkage.mjs: load the exact generated test stub with
+the actual transaction module under pinned Windows Node22.23.2. Module linkage precedes
+Linux execution and can reproduce the observed missing-export SyntaxError. Also distinguish
+importing the stub from directly executing it so import side effects cannot fake a nested
+runtime marker. This is a minimized ESM regression, not acceptance of the Linux launcher,
+private runtime identity, flock or recovery. The actual CI140 failure remains the end-to-end
+RED; rerun the unchanged assertion chain on Linux as soon as that runtime is available.
+
+### Fixture35 local correction frozen; Linux prerequisite still missing
+
+Worker/root observed clean-mode RED1 on the exact unchanged stub (missing export), then RED1
+on export-only stub (one false import marker). Final test-only guard/export correction plus
+preserved/strengthened assertions yields clean0: actual transaction import0/no marker,
+direct stub0/exactly1correct runtime marker. Root reran this pinned22.23.2 GREEN independently.
+Test8a041c8c723a19a6683fa3b260bc9b34dc40a3ff73f9a502b5aef66cefb4dd50;
+diagnosticd234d07d66c7083f95b6e56eaeb0c49df81101a531446392ee742bb6604f0f50.
+The copied-module diagnostic is not Linux runtime-chain/flock acceptance.
+
+Whole pinned lint/check PASS575JS/165handlers/106names, session50131closed0. Initial wrong
+npm-cli path failed before checks and was corrected, no project failure inferred. Secret
+scanPASS1608tracked+7explicit/848DockerCOPY/1610unique using new ci141-candidate-files.json.
+Independent Standards/Spec reviewers now inspect the frozen test/diagnostic, not full old35.
+No full unit/newCI/commit/push has run; prior a786d41 failures remain the actual CI status.
+No production-helper bytes or server state changed; issue05 scope still awaits a reply.
+
+### Resume handoff — fixture reviewed; waiting on local Linux prerequisite
+
+Standards0hard/0actionable heuristic and Spec0missing/partial/creep/incorrect findings on the
+same frozen test/diagnostic hashes. Helper bundle remainsb716ba327977043a6f0d3382b31e3812a5cf936495c641541aa96dbfd6e36774.
+Root readonly Docker query in the restriction could not read context metadata; the subsequent
+approved readonly query outside it confirms the actual dockerDesktopLinuxEngine pipe is
+absent. Do not describe a sandbox denial as the reason the engine itself is unavailable.
+
+All owned workers and command sessions from this resumed turn completed. No full unit gate
+or new Linux/CI run is in flight. The7-path local candidate has not been committed/pushed;
+published HEAD remainsa786d4148157ab02548e59ae6a0fa964ac1fe8aa. Existing untracked artifacts
+and recovery evidence are untouched. Continue after owner starts Docker with the single
+current-launcher private-Node Linux test, not a fresh whole CI on a known-broken host-lock path.
+Bounded host-lock diagnosis and issue05 integration are still not authorized by an answer;
+the two nonblocking questions have no reply yet. No server, archive or deployment action.
+
+### Owner permits local autonomy — bounded diagnosis starts 2026-09-07 00:09 UTC
+
+Owner replied «разрешаю тебе делать самому» to the explicit pending local Docker/diagnosis
+questions. Root started the existing C:/Program Files/Docker/Docker/Docker Desktop.exe hidden
+(launch PID26104). This supersedes the waiting-on-owner notes for local Docker and bounded
+host-lock diagnosis only. The filesystem permission profile changed, but that alone is not
+deployment authority. No live server action or full issue05 integration is implied.
+
+Host-lock diagnosis budget: at most60minutes from00:09UTC; use an independent fresh diagnostic
+worker and separate debug artifacts. Root/worker35 retain the frozen fixture acceptance path.
+Production helpers and existing release-lock test remain unchanged; no cleanup of retained
+host guards, no guessed orphan recovery, no timeout changes or new lease integration.
+Return a cause-backed repair proposal or the concrete reproduction blocker by the timebox.
+
+Docker desktop-linux now responds28.0.1; no pre-existing containers were running at inventory.
+Old worker35 retains its prior restricted runtime, so its attempt did not start a test.
+Root's current full-access runtime ran the exact frozen current-launcher Linux test in cached
+offline image44f22c911346, Node22.23.1, nonroot/readonlyrepo/runtime/normaloverlay/timeout90.
+Result:1test/0pass/1fail/0skip,3112.997541ms test/3292.379145ms runner; invocation125 at2185,
+`staging maintenance exclusive lock is not held`. The previous missing export no longer
+occurs, but this is NOT a passing Linux result. --rm container exited; no source mutation.
+
+Readonly verifier207–210 narrows the precondition: fd8 path/file identity, ownership,mode,
+bytes/digest and process starttime already passed; remaining descriptor lock row may be
+missing/malformed, dev/inode-mismatched or holder0. Do not assume holder0 from the message.
+Worker35 is preparing separate bounded fd8 proof using a disposable copied existing adjacent
+preflight; no production parser/test changes. A fresh host_lock_diagnosis05 worker separately
+constructs the real public-transaction/common-shell SIGKILL repro within the60minute budget.
+
+### Actual fd8 preflight confirms the local Desktop-specific refusal
+
+Root ran debug/ci141-fd8-proof.mjs (SHAbc6489cf7248592e04aaed39128b28243e0a635a296e2033c9d0393826c0e060)
+in the same cached offline nonroot Docker command. It copies only the existing adjacent fd8
+test, adds bounded observation BEFORE unchanged consume, and retains its original assertions.
+Result:1test/0pass/1fail/0skip,2508.59333ms; helper exclusive-lock predicate rejected. Observed
+fstat8 dev103/ino134687 and kernel row `lock: 1: FLOCK ADVISORY WRITE 0 00:67:134687 0 EOF`,
+currentPID32. Device and inode match; holder0 alone fails the unchanged permitted-holder
+predicate. This confirms the known local Desktop precondition in this probe, not a need to
+accept PID0 in production and not current-launcher acceptance. Original test8a041c8c unchanged.
+The disposable copy was cleaned only after normal child settlement; --rm container exited.
+
+The independent host-lock worker already has a separate ~6.6s RED using actual common shell,
+public transaction/POSIX helpers and a real Python-held-and-exec fd8 lock (no parser override).
+That experiment has exact target/owner absence, separate flock reacquired and unchanged host
+marker retained. Differential checks are still running; don't infer the full native cause from
+same status75 alone. Preserve all retained diagnostic containers and private authority.
+
+### Bounded diagnosis complete — independent root RED and scope handoff
+
+Frozen host diagnostic52453f5b5694785dd152e2056acbe998557de858fee203c5155a36d6b9a2939a
+uses actual public transaction/common-shell helpers, exact early/deploy-cleanup prefix,
+real Python-held fd8, descriptor vs developer invocation, and normal vs SIGKILL controls.
+Descriptor failure repeats~6.5s; normal completion removes the guard. Developer contrast
+publishes a real ROLLOVER/DISARM request with no acknowledgement after the outer controller
+dies; it still ends at hostguard75 after exact owner absence. Thus retaining executable
+availability alone cannot repair the demonstrated lifecycle. Original five-second76/live
+release-flock observation remains a failure distinct from postsettlement75; the initial
+exploratory assertion allowing76 was corrected and rerun, never accepted as GREEN.
+
+Root independently ran frozen descriptor/recovery/kill in retained container
+easyboost-ci141-hostlock-root-confirmation, fixture /tmp/easyboost-ci141-host-lock-pwegy4.
+RED6689ms: both contender results75, exact ownershell absent, guard bytes/inodes unchanged,
+shell TARGET_STATUS125; actual inspectPosixSession says original outer+leaf groups absent,
+guard still present. Parsed allowlisted result is retained in functions store ci141RootDiagnostic.
+No raw authority/stderr was published. Existing source helper hashes remaine26/52/7507 and
+helper digestb716ba327977043a6f0d3382b31e3812a5cf936495c641541aa96dbfd6e36774.
+
+Readable handoff is host-lock-diagnosis-20260907.md. It explicitly limits proof: no complete
+installed deploy/rollback, no native70 acceptance, no app/journal reconciliation or release
+marker persistence proof; this fixture has no protected application runtime authority.
+Proven process absence is not authority to reclaim the guard. A safe recovery handoff is
+the next behavioral repair boundary; full prewritten issue05 integration is not assumed.
+
+Final readonly Standards/safety0hard/0actionable heuristics; independent contract review
+supports the causal conclusion with those limits. Diagnostic syntax and diffcheckPASS.
+Secret scanPASS1608tracked+10explicit/848DockerCOPY/1613unique. All diagnostic containers are
+stopped and retained, no owned worker/test session remains running. Docker Desktop stays up.
+No production helper/test weakening, full unit rerun, new CI, commit/push, archive or server
+action. Published HEAD remainsa786d4148157ab02548e59ae6a0fa964ac1fe8aa.
+
+Root asked a new explicit question: authorize minimal safe behavioral recovery repair
+locally and on the existing approved CI branch, without removing protection/server changes.
+No reply yet at00:27UTC. Do not treat diagnosis completion or file-access permissions as
+approval for the new repair. Continue from this short frozen red loop after scope approval,
+not another unchanged full CI or guessed stale-lock deletion.
+
+### Owner approval and implementation36 — 2026-09-07
+
+The next owner message «разрешаю» explicitly answers the repair authorization question above.
+Local behavioral repair, its tests/reviews and existing authorized prototype CI publication
+may proceed without repeated internal approval. Server work/deploy remains owner-only.
+Issue36 and the spec section define the minimal transaction-bound host-guard recovery slice.
+Readonly feasibility review rejects wholesale issue05 integration as unnecessary: its typed
+JOURNALED lease cannot release while preserving the plain marker required for existing70.
+Instead bind exact guard ownership durably to the old transaction, prove original outer and
+leaf settlement under real maintenance, preserve/publish the fail-closed marker, retire only
+that guard and keep unknown/legacy state refused. Pre-journal absence is not proof of no work.
+No production edit or new acceptance result exists at this checkpoint. Fresh worker36 will
+own additive TDD/implementation; root retains independent reviews/full frozen gates/publication.
+
+Worker36 now claims transaction/common/POSIX modules plus additive host-guard integration test;
+no bundle schema/static-import addition is planned. Independent readonly contract review requires
+immutable outer backlink and exact original lookup, with leaf proofs before guard retirement.
+Root generic shared-host baseline3/3PASS on pinnedWindows22.23.2 (247.4793ms); unrelated source
+remains untouched. This is a baseline, not a repaired-controller acceptance result.
+
+Valid additive36 RED captured before production repair in retained stopped container
+easyboost-ticket36-red3: 1test/0pass/1fail/0skip,9125.012322ms. Native-style old-controller
+SIGKILL plus real public common cleanup leaves75 where the distinct next invocation requires70.
+Active contender75 and marker/data setup passed. Root independently inspected terminal TAP
+and exited1 container. Worker now implements transaction/common/POSIX guarded association.
+
+First focused36 GREEN in easyboost-ticket36-green2: 1test/1pass/0fail/0skip,
+test3267.942420ms/runner3402.372313ms; root independently read terminal TAP. The fixture now
+waits for exact original leaf exit before its unchanged5s contention loop and requires original
+group settlement before successful fixture cleanup. Distinct next invocation reaches70;
+marker bytes and app sentinel remain. This is installed-shaped public seam evidence, not the
+full generation-verifying native launcher scenario or completed safety acceptance.
+Candidate still under implementation: root early review flagged nofollow/bounded opened-file
+reads, ancestor-mode validation, exact no-replace destructive claims, and retained/reported
+recovery handoffs on retry failure. Worker is adding those protections plus normal, prejournal,
+unknown and replacement regressions before freezing. No full gate, commit/push or server action.
+
+Additional36 replacement tests confirm the initial candidate's identical-byte record adoption
+gap: easyboost-ticket36-record-aba-red has2tests/0pass/2fail/0skip,6489.913759ms. Replacing
+either the guard binding file or original control sidecar with a new inode of identical bytes
+wrongly returned70 instead of75; root inspected both terminal assertions. Worker is binding
+allocated record identities into the original immutable control and matching association,
+keeping incomplete publication refused. This is a regression found before full gates, not
+a new published/server failure. Marker publication is also being bound to the captured app
+directory descriptor to avoid writing into a replacement pathname.
+
+### Independent review of initial36 candidate — changes requested
+
+Production snapshot reviewed: transaction42adcaf7b0a7d1130a9c7efb803f7dad24685f3b70d9b03899df45fbd4e781ff,
+POSIX09a296acc01a16a94e02f1536e53f2792f28a50483dabf5191343e09206511c5,
+commona3726ea285be5b4a5211fdcad30ac0bf08d998ae26b06c1e8011a1f689875359.
+New public test final hash at reviewabf9d2a2c4f8110dc870bf54db2e9f899fc115bcf24cf602ca5d676001ee8cd4.
+Focused offlineLinux71/71PASS (8existingcontroller +51transaction +12new), then2/2additional
+app-marker-swap/publication-prefix checksPASS. PinnedWindows transaction49pass/2platformskip;
+scopedESLintPASS. These signals do not waive review findings or required frozen/full/native gates.
+
+Standards:0documented violations/0actionable smells; additional correctness finding: shell's
+original acquired guard/owner allocation was not passed into bind, allowing ingress replacement.
+Spec:3findings,0scopecreep: same ingress gap; raw POSIX finalization accepted canonicalabsence
+instead of positive guardretirement; final canonical pathname rmdir could delete an empty
+replacement. Worker accepted all3 and reopened only this slice. Full gates deliberately held.
+
+Bounded proposed repair: pass original captured shell allocation; atomically move exact empty
+original guard into existing installer-recognized claim-<bindingdigest>.preparing/payload as a
+tangible terminal receipt outside original control fingerprint. Keep marker/allownedproof order,
+require exact receipt before consuming original controls, clean only its captured allocation
+after completion, refuse unresolved reservedprefixes on freshstagingentry. No source-fingerprint
+ignore exception, genericlock rewrite, serveraction or automatic sweep. Worker is resolving this
+with the public failure tests before newfreeze/review. Normal generic controls must remaincompatible.
+
+### Review-fix progress — intermediate receipt candidate, not frozen
+
+Root independently inspected retained terminal TAP for bind-ingress replacement:
+easyboost-ticket36-bind-ingress-red:1test/0pass/1fail,2868.319511ms; foreign replacement
+incorrectly reached protected work. easyboost-ticket36-bind-ingress-green:2tests/2pass/0skip,
+4881.413628ms including original killed-controller scenario. The initial positive-receipt
+candidate passed6/6/0skip in easyboost-ticket36-positive-receipt1,22804.679887ms: normal,
+orphan, pre-journal, explicit recovery, interrupted publication and bind-ingress replacement.
+These are offline Linux22.23.1 diagnostics, not final or pinned native acceptance.
+
+Worker still owns the same four files. Root flagged that external Bash mkdir nonzero does
+not positively prove EEXIST: it may create the directory and die before reporting success.
+Durable acquisition intent must not be cancelled on this ambiguous outcome. Worker is
+addressing acquisition provenance plus raw-control missing-guard and final-claim replacement
+tests. Independent reviewers are checking early64/69/65/67/75 compatibility and exact receipt
+cleanup boundaries. Full gates remain held until a frozen reviewed candidate; no commit,
+push, new CI, archive, server access or deployment has occurred.
+
+Root clarified the private cleanup trust boundary after the bounded receipt audit. Canonical
+no-replace claim protects real shared-name competitors and validates the moved original before
+deletion. Arbitrary same-UID/root replacement at a final syscall inside already-proved private
+single-owner0700 authority cannot be made inode-conditional by Linux rmdir, and adding another
+private claim only moves that same trust boundary. Existing maintenance cleanup relies on it
+too. The spec now states this limit explicitly, without waiving pre-existing/private-record
+identity validation or public canonical/ingress ABA requirements. No perpetual receipt/new GC
+framework is authorized by this repair. Reviewer's additional receipt fault is recorded as a
+stronger-threat-model limitation, not falsely called fixed. Interrupted final receipt cleanup
+can leave reserved refusal after original controls completed; no automatic replay is claimed.
+
+Bound acquisition ambiguity is now independently reproduced and corrected: retained container
+easyboost-ticket36-acquire-ambiguity-red failed1/1 in2022.02693ms because a directory created
+before an ambiguous command failure was reported as ordinary75 rather than retained125.
+easyboost-ticket36-acquire-ambiguity-green passed2/2/0skip in7862.115015ms including repeated
+normal completion. Root inspected both terminal TAP outputs. Bound acquisition now performs
+durable pending intent, actual Node mkdir syscall, cancellation only on exact EEXIST, exclusive
+owner allocation through an opened guard and durable original acquired snapshots in sidecar.
+Common no longer cancels external mkdir failures or creates bound owners independently.
+Unbound/developer behavior remains separate. Worker is completing raw-control/final canonical
+claim/early-status tests and bounded inventory; code still not frozen, full gates not started.
+
+### Frozen36 review and focused verification — 2026-09-07 09:40UTC
+
+Worker's final frozen source SHA256:
+- transaction:1a5523f1746695e3bf4cbd8099395d634e9f8196a95b2e90f81fa7aba5f64364
+- POSIX:c009baacf112aca1e143af8512e14a0bac0038f97dbb1541418286351cce4a24
+- common:ebd2c554ccaf2602a512699e4e68d129f64c4f5c91465230a4a72aa3be422966
+- newtest:d19e7894afed5f8f03c9b2949de75f89a125579fbe2abfaa8dce0f6fd7ad0da5
+- prior35fixture:8a041c8c723a19a6683fa3b260bc9b34dc40a3ff73f9a502b5aef66cefb4dd50
+- spec:7e6f1b052f525069a10f7d62a57da25574fbf3ed682052aee36f4b5b65c87a54
+
+Independent Standards:0documented violations/0actionable heuristics/0correctness blockers under
+the stated private-exclusive boundary. Independent Spec:0remaining source gaps/0scopecreep/
+0incorrect requirements. Both verified all6hashes before/after. Full/native acceptance remains
+pending and neither review claims otherwise. All3initial defects are resolved; stronger arbitrary
+privileged final-syscall interference is the recorded limitation, not a purported fixed case.
+
+Root inspected final matrix2 terminal:81tests/81pass/0skip/0fail/0cancel,80347.558546ms
+(8old lifecycle+51transaction+22new). Root separately ran all22 new public tests on frozen files
+in retained stopped easyboost-ticket36-root-frozen:22/22/0skip/0fail/0cancel,69108.764746ms.
+Both Linux runs use cached22.23.1 real fd8 Python-exec and remain diagnostic, not full native
+installed22.23.2 acceptance. Root Windows22.23.2 focused transaction+database-operation suite:
+126total/124pass/2existing Linux-platform skips/0fail/0cancel,13136.501ms; session32890 closed0.
+Root Linux session39530 closed0. Scoped secret scan again PASS1608tracked+15explicit/848COPY/
+1615unique. Original native test/workflows unchanged; HEAD remainsa786d41 on approvedprototype.
+Next: required frozen pinnedWindows full lint/check/npmtest, then scoped publication and exactSHA
+canonical/native CI. No archive, server access or deployment.
+
+Full frozen Windows gate started with existing debug/run-pinned-windows-gate.mjs and unique
+label ticket36-final-a. Active exec session52018, runner PID39604, Node22.23.2, concurrency2;
+Git Bash resolves the same pinnedNode. Lint passed0 in8466ms and frozen hashes unchanged;
+check started. Logs: artifacts/windows-{lint,check,unit}-ticket36-final-a.log. Preserve source
+freeze. Do not start a duplicate full run or call this complete until terminal lint/check/unit
+exit statuses and post-gate hashes have been collected. This behavioral repair has no local
+full-gate exemption. No source publication yet.
+
+Full gate check passed0 in23481ms:576JavaScript files syntactically valid;165inline handlers/
+106names resolve. Frozen hashes unchanged. Full npmtest is running in the same session52018;
+do not interpret an intermediate TAP pass as terminal success. Read-only remote verification
+still showsa786d4148157ab02548e59ae6a0fa964ac1fe8aa for the exact authorized prototype branch.
+
+### Full local gate passed — 2026-09-07 10:40UTC
+
+Session52018 closed0; runnerPID39604 is no longer an active gate to poll/reuse. Unit step
+exit0 in3521988ms; terminal TAP3348total/3189pass/159skipped/0fail/0cancel,
+duration3521648.1784ms. Existing137platform/environment skips plus22new Linux-only tests
+account for159; the new22 passed separately on Linux and no existing skip was added.
+Lint0(8466ms),check0(23481ms),unit0; all9frozen sources/tests/workflows remained unchanged
+after every stage, and root independently rechecked the5candidate code/test SHA256 values.
+No local full-gate exemption was used. Do not rerun the same full gate unnecessarily.
+
+Publication preflight: origin exactprototype stilla786d41; Git hooksPath unset and only
+default .sample hooks present. Deploy-staging triggers push only for main/production-hardening
+or explicit workflow_dispatch, neither of which this work performs. Prototype push triggers
+CI and staging-lock-diagnostic only. Public GitHub REST can read run status without credentials;
+last known CI140/native16 are completed/failure on baseline. No browser login is needed for
+metadata; failed-job log access, if needed, may still require the user's existing browser session.
+
+Next are scoped fixture35 and behavioral36 commits, current-file/history secret verification,
+then normal push only to prototype/aisy-today-visual-v1 and exact-SHA canonical/native checks.
+No archive packaging, SSH/server access, install, recovery or deploy has occurred.
+
+Fixture35 correction committed locally asd66af631de1f42efdcbac6b8e3c613b1827eb3cc with only
+the existing fixture, its finite ESM diagnostic and issue35 status. The separate36 behavior
+commit follows on the same full-tested frozen code. No push has occurred at this checkpoint;
+history/current-file secret checks must pass before the authorized prototype push.

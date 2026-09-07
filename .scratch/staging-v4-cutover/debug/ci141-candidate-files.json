@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci141-candidate-files.json",
+    ".scratch/staging-v4-cutover/debug/ci141-fd8-proof.mjs",
+    ".scratch/staging-v4-cutover/debug/ci141-host-lock-diagnosis.mjs",
+    ".scratch/staging-v4-cutover/debug/ci141-launcher-fixture-linkage.mjs",
+    ".scratch/staging-v4-cutover/host-lock-diagnosis-20260907.md",
+    ".scratch/staging-v4-cutover/issues/35-controller-lifecycle-repair.md",
+    ".scratch/staging-v4-cutover/issues/36-transaction-bound-host-guard-recovery.md",
+    ".scratch/staging-v4-cutover/spec.md",
+    "PROGRESS.md",
+    "scripts/posix-session-supervisor.js",
+    "scripts/staging-release-common.sh",
+    "scripts/staging-transaction-supervisor.js",
+    "test/staging-helper-bundle.test.js",
+    "test/staging-host-guard.integration.test.js"
+  ]
+}
