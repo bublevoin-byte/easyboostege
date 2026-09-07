@@ -1,7 +1,7 @@
 # 36 — Recover the exact orphan staging host guard after controller death
 
 Status: in-progress
-Blocked by: — (owner approved local behavioral repair and existing prototype CI publication)
+Blocked by: CI143 on461813d confirms all22host-guard regressions and unchanged full installed scenario, but a PostgreSQL recovery-test setup exceeds100ms; remaining canonical/platform acceptance was not reached. The owner's subsequent full-step permission covers ticket38 and necessary CI repairs; its reviewed fixture correction awaits full local and canonical/platform gates. Server actions remain excluded.
 Spec: .scratch/staging-v4-cutover/spec.md#approved-transaction-bound-host-guard-recovery--2026-09-07
 
 ## What to build

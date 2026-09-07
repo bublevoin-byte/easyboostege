@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci143-retention-readiness-probe.mjs",
+    ".scratch/staging-v4-cutover/debug/ticket38-candidate-files.json",
+    ".scratch/staging-v4-cutover/first-pupils-readiness-20260907.md",
+    ".scratch/staging-v4-cutover/issues/35-controller-lifecycle-repair.md",
+    ".scratch/staging-v4-cutover/issues/36-transaction-bound-host-guard-recovery.md",
+    ".scratch/staging-v4-cutover/issues/37-release-batch-working-directory.md",
+    ".scratch/staging-v4-cutover/issues/38-retention-fixture-readiness.md",
+    ".scratch/staging-v4-cutover/spec.md",
+    "PROGRESS.md",
+    "test/postgres-restore-recovery.test.js"
+  ]
+}

@@ -29,6 +29,9 @@ const replacementAppContainerId = '3'.repeat(64);
 const applicationImageId = `sha256:${'a'.repeat(64)}`;
 const postgresImageId = `sha256:${'b'.repeat(64)}`;
 const previousApplicationImageId = `sha256:${'c'.repeat(64)}`;
+// Real filesystem preparation must finish before identity/race assertions begin.
+// Explicit retention deadline and failure tests below keep their own budgets.
+const retentionFixtureTimeoutMs = 1_000;
 
 function productionComposeAllocation({ containerId, imageId, running, service = 'app' }) {
   return [
@@ -670,7 +673,7 @@ test('retained lifecycle guard atomically publishes typed evidence beside the ac
       const activeMarker = await fs.readFile(path.join(hostLockDirectory, 'owner'), 'utf8');
       assert.doesNotMatch(activeMarker, /^RETAINED$/mu);
 
-      await withHostLockFailureEvidence(context, 'retention', () => retainHostOperationLock(release, 100, {
+      await withHostLockFailureEvidence(context, 'retention', () => retainHostOperationLock(release, retentionFixtureTimeoutMs, {
         currentContainerId: replacementAppContainerId,
         lastProof: 'exact-stop-proof-rejected',
         lastState: 'mutation-settlement-unproven',
@@ -728,7 +731,7 @@ test('retained lifecycle recovery handle is bound to the exact marker and direct
         lockDirectory: hostLockDirectory,
         operation: 'production-app-lifecycle',
       });
-      await retainHostOperationLock(release, 100, {
+      await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
         currentContainerId: appContainerId,
         lastProof: 'exact-stop-proof-rejected',
         lastState: 'mutation-settlement-unproven',
@@ -785,7 +788,7 @@ test('retained import host guard round-trips exact typed DB evidence and complet
         lockDirectory: hostLockDirectory,
         operation: 'database-import',
       });
-      await retainHostOperationLock(release, 100, {
+      await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
         ...evidence,
         retentionReason: 'IMPORT_REMOTE_SETTLEMENT_UNPROVEN',
       });
@@ -848,7 +851,7 @@ test('retained restore host guard mirrors exact DB restore evidence', async () =
       lockDirectory: hostLockDirectory,
       operation: 'database-restore',
     });
-    await retainHostOperationLock(release, 100, {
+    await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
       ...evidence,
       retentionReason: 'REMOTE_RESTORE_SETTLEMENT_UNPROVEN',
     });
@@ -944,7 +947,7 @@ test('durable valid completion survives one transient final validation failure',
       lockDirectory: hostLockDirectory,
       operation: 'production-app-lifecycle',
     });
-    await retainHostOperationLock(release, 100, {
+    await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
       currentContainerId: appContainerId,
       lastProof: 'exact-app-stopped-proved',
       lastState: 'app-stopped',
@@ -1133,7 +1136,7 @@ test('retained host completion preserves a foreign marker swapped after its last
         lockDirectory: hostLockDirectory,
         operation: 'production-app-lifecycle',
       });
-      await retainHostOperationLock(release, 100, {
+      await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
         currentContainerId: appContainerId,
         lastProof: 'exact-app-stopped-proved',
         lastState: 'app-stopped',
@@ -1161,61 +1164,76 @@ test('retained host completion preserves a foreign marker swapped after its last
     }
   });
 
-test('retained completion restores a whole foreign directory swapped before rename',
-  async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-host-dir-swap-'));
-    const hostLockDirectory = path.join(directory, 'host.lock');
-    const originalDirectory = path.join(directory, 'owned-original.lock');
-    let swapped = false;
-    const fileSystem = fileSystemWith({
-      async rename(source, destination) {
-        if (source === hostLockDirectory
-            && destination.startsWith(`${hostLockDirectory}.completing-`)
-            && !swapped) {
-          swapped = true;
-          await fs.rename(hostLockDirectory, originalDirectory);
-          await fs.mkdir(hostLockDirectory, { mode: 0o700 });
-          await fs.writeFile(path.join(hostLockDirectory, 'foreign'), 'foreign-directory\n', {
-            flag: 'wx',
-            mode: 0o600,
-          });
-        }
-        return fs.rename(source, destination);
-      },
+for (const retentionDelayMs of [0, 150]) {
+  const suffix = retentionDelayMs ? ' after slow successful retention' : '';
+  test(`retained completion restores a whole foreign directory swapped before rename${suffix}`,
+    async (context) => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-host-dir-swap-'));
+      const hostLockDirectory = path.join(directory, 'host.lock');
+      const originalDirectory = path.join(directory, 'owned-original.lock');
+      let delayed = false;
+      let swapped = false;
+      const fileSystem = fileSystemWith({
+        async link(source, destination) {
+          if (destination === path.join(hostLockDirectory, 'retained')
+              && retentionDelayMs && !delayed) {
+            delayed = true;
+            await new Promise((resolve) => { setTimeout(resolve, retentionDelayMs); });
+          }
+          return fs.link(source, destination);
+        },
+        async rename(source, destination) {
+          if (source === hostLockDirectory
+              && destination.startsWith(`${hostLockDirectory}.completing-`)
+              && !swapped) {
+            swapped = true;
+            await fs.rename(hostLockDirectory, originalDirectory);
+            await fs.mkdir(hostLockDirectory, { mode: 0o700 });
+            await fs.writeFile(path.join(hostLockDirectory, 'foreign'), 'foreign-directory\n', {
+              flag: 'wx',
+              mode: 0o600,
+            });
+          }
+          return fs.rename(source, destination);
+        },
+      });
+      try {
+        const release = await acquireHostOperationLock({
+          fileSystem,
+          lockDirectory: hostLockDirectory,
+          operation: 'production-app-lifecycle',
+        });
+        await withHostLockFailureEvidence(context, 'retention',
+          () => retainHostOperationLock(release, retentionFixtureTimeoutMs, {
+            currentContainerId: appContainerId,
+            lastProof: 'exact-app-stopped-proved',
+            lastState: 'app-stopped',
+            lifecycleAction: 'restart',
+            newImageId: applicationImageId,
+            previousContainerId: appContainerId,
+            previousImageId: applicationImageId,
+            reason: 'APP_MUTATION_SETTLEMENT_UNPROVEN',
+          }));
+        assert.equal(delayed, retentionDelayMs > 0);
+        const retained = await openRetainedHostOperationLock({
+          expectedOperation: 'production-app-lifecycle',
+          fileSystem,
+          lockDirectory: hostLockDirectory,
+        });
+        await assert.rejects(retained.complete(), /HOST_OPERATION_LOCK_OWNERSHIP_CHANGED/u);
+        assert.equal(swapped, true);
+        assert.equal(await fs.readFile(path.join(hostLockDirectory, 'foreign'), 'utf8'),
+          'foreign-directory\n');
+        assert.match(await fs.readFile(path.join(originalDirectory, 'retained'), 'utf8'),
+          /^RETAINED$/mu);
+        assert.equal((await fs.readdir(directory)).some(
+          (entry) => entry.startsWith('host.lock.completing-'),
+        ), false);
+      } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+      }
     });
-    try {
-      const release = await acquireHostOperationLock({
-        lockDirectory: hostLockDirectory,
-        operation: 'production-app-lifecycle',
-      });
-      await retainHostOperationLock(release, 100, {
-        currentContainerId: appContainerId,
-        lastProof: 'exact-app-stopped-proved',
-        lastState: 'app-stopped',
-        lifecycleAction: 'restart',
-        newImageId: applicationImageId,
-        previousContainerId: appContainerId,
-        previousImageId: applicationImageId,
-        reason: 'APP_MUTATION_SETTLEMENT_UNPROVEN',
-      });
-      const retained = await openRetainedHostOperationLock({
-        expectedOperation: 'production-app-lifecycle',
-        fileSystem,
-        lockDirectory: hostLockDirectory,
-      });
-      await assert.rejects(retained.complete(), /HOST_OPERATION_LOCK_OWNERSHIP_CHANGED/u);
-      assert.equal(swapped, true);
-      assert.equal(await fs.readFile(path.join(hostLockDirectory, 'foreign'), 'utf8'),
-        'foreign-directory\n');
-      assert.match(await fs.readFile(path.join(originalDirectory, 'retained'), 'utf8'),
-        /^RETAINED$/mu);
-      assert.equal((await fs.readdir(directory)).some(
-        (entry) => entry.startsWith('host.lock.completing-'),
-      ), false);
-    } finally {
-      await fs.rm(directory, { recursive: true, force: true });
-    }
-  });
+}
 
 test('active host release preserves a foreign owner swapped after its last check', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-host-release-swap-'));
@@ -1854,7 +1872,7 @@ test('retained lifecycle recovery settles one exact approved allocation to app-a
       lockDirectory: hostLockDirectory,
       operation: 'production-app-lifecycle',
     });
-    await retainHostOperationLock(release, 100, {
+    await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
       currentContainerId: replacementAppContainerId,
       lastProof: 'exact-stop-proof-rejected',
       lastState: 'mutation-settlement-unproven',
@@ -1948,7 +1966,7 @@ test('retained lifecycle recovery rejects ambiguous or foreign app state without
           lockDirectory: hostLockDirectory,
           operation: 'production-app-lifecycle',
         });
-        await retainHostOperationLock(release, 100, {
+        await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
           currentContainerId: appContainerId,
           lastProof: 'app-isolation-proof-rejected',
           lastState: 'mutation-settlement-unproven',
@@ -1987,7 +2005,7 @@ test('retained lifecycle recovery rejects a different same-image allocation ID',
       lockDirectory: hostLockDirectory,
       operation: 'production-app-lifecycle',
     });
-    await retainHostOperationLock(release, 100, {
+    await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
       currentContainerId: appContainerId,
       lastProof: 'app-isolation-proof-rejected',
       lastState: 'mutation-settlement-unproven',
@@ -2047,7 +2065,7 @@ test('retained lifecycle unknown-ID discovery requires an explicit recovery opti
       lockDirectory: hostLockDirectory,
       operation: 'production-app-lifecycle',
     });
-    await retainHostOperationLock(release, 100, {
+    await retainHostOperationLock(release, retentionFixtureTimeoutMs, {
       currentContainerId: null,
       lastProof: 'compose-up-dispatched',
       lastState: 'mutation-settlement-unproven',

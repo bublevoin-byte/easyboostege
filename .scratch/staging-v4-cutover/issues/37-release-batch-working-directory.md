@@ -1,7 +1,7 @@
 # 37 — Launch release browser checks from their validated checkout
 
 Status: in-progress
-Blocked by: — (35/36 source/native repair verified; owner approved this next boundary)
+Blocked by: CI143 completes with one retention-test setup timeout before browser execution. Both new real Bash cwd regressions pass. Owner-authorized ticket38 has a reviewed fixture-only correction, with full local and canonical/platform acceptance pending.
 Spec: .scratch/staging-v4-cutover/spec.md#approved-release-batch-working-directory-repair--2026-09-07
 
 ## What to build
@@ -36,7 +36,7 @@ existing real process/lock protections and use the same published prototype bran
 - [x] Independent Standards and Spec reviews pass on frozen bytes.
 - [x] Full pinned lint/check/unit pass before one scoped commit; scans/diff-check pass.
 - [ ] Exact-SHA canonical and remaining browser/platform checks collected honestly.
-- [ ] Source and live-user readiness are distinguished in the owner handoff.
+- [x] Source and live-user readiness are distinguished in the owner handoff.
 
 ## Comments
 
@@ -72,3 +72,30 @@ Full gate ticket37-final-a completed0 at2026-09-07 14:34UTC: lint10781ms/check23
 hashes remained identical. Session66246 is closed and must not be reused. The two added
 Linux-only cases are included in Windows skips, not claimed as exercised there; their real
 Bash-backed acceptance is still required in canonicalCI. Scoped publication checks are next.
+
+### CI143 terminal result — 2026-09-07 15:30:37UTC
+
+Published461813d40bd6e51745376e120ae88e2233283f30; run34133971493/job101780459130 completed
+FAILURE in53m03s. Root read the complete authenticated log:3322total/3254pass/1fail/67skip/
+0cancel,3098620.754469ms. Both permanent genuine Bash regressions1427/1428 passed withoutskip
+in1057.423967/798.736742ms. All22host-guard cases2734–2755 pass; the unchanged full installed
+scenario2820 passes1037247.810278ms, including original SIGKILL/retained-marker70 assertions.
+Audit/stagingvalidation/PostgreSQL51/51/lint/check pass. Unit failure prevents this candidate's
+secrets/build/artifact/browser/performance/history steps; Android/Firefox/WebKit/quality skip.
+
+Sole failure1508: test/postgres-restore-recovery.test.js:1191, retention setup of the pre-existing
+whole-foreign-directory-before-rename test. Error: Host operation lock retention timed out after
+100ms; test195.869135ms. This occurs before openRetainedHostOperationLock and the injected swap/
+completion assertion. The test and scripts/host-operation-lock.js are byte-unchanged from the
+previous fully passing unit candidate6b2276e. This establishes the failed boundary, not a proven
+load-only cause or successful retention. Repair37 does not authorize generic lock or timer edits.
+Root and a bounded independent worker inspect it read-only. No rerun, new source edit, commit,
+push, archive or server action. The current first-pupils-readiness document separates this
+unfinished release gate from live VK, server/device/operations checks and seven-day staging.
+
+Independent read-only diagnosis confirms setup only: no injected swap/completion assertion ran.
+boundedLockAction awaits settlement before checking elapsed>=100; the log lacks its success/
+cause metadata, so neither load-only failure nor successful retention is proven. Proposed next
+bounded diagnostic: reuse existing withHostLockFailureEvidence around setup1191, keeping100ms,
+production/race/assertions unchanged. No such edit or new repair is authorized/performed here.
+Root confirmed the full log lacks this metadata. Worker and monitor423 are completed, not active.

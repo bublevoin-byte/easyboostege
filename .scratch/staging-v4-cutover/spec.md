@@ -1748,3 +1748,63 @@ timer increases, skipped/weakened existing tests, generic lock repair, history r
 new branch/main merge, packaging, live server connection, helper installation or deploy.
 The owner's readiness question is a read-only audit/report, not permission to waive their
 experimental/strict release requirements or execute owner-only steps.
+
+### Approved autonomous completion of the first release step — 2026-09-07
+
+#### Problem Statement
+
+The owner now authorizes the whole first step: «выполняй тогда выполнять первый шаг, Устранить
+этот отказ и получить полностью успешный CI. разрешаю тебе принимать решения и делать работу
+не спрашивая меня». This supersedes the previous requirement to request a new approval for each
+local CI blocker. Full-autopilot mode applies within this outcome, not to server/deploy/provider work.
+CI143 on461813d has one failure in a pre-existing retention-test setup before its directory-swap
+assertion. Both new cwd regressions and the unchanged full installed Linux scenario pass.
+
+#### Solution and User Stories
+
+1. As the owner, I want the confirmed failure investigated and corrected through a fast loop,
+   so each attempt need not begin with another hour-long undiagnosed complete test run.
+2. As the owner, I want a completely successful canonical CI on the final published candidate,
+   including browser, PWA, performance and platform stages, not just passing isolated tests.
+3. As a maintainer, I want fixture readiness distinguished from the safety behavior under test,
+   while keeping real timeout, ownership, preservation, recovery and race assertions effective.
+4. As the owner, I want the agent to decide subsequent necessary code/test repairs independently,
+   preserving narrow evidence-led tickets, review and exact-candidate verification.
+5. As the owner, I want progress and remaining live-user work kept accurate without unwanted
+   deployment, new external services, charges, data deletion or additional branches.
+
+#### Implementation Decisions
+
+- Begin at the confirmed public acquire/retain/open/complete boundary. Capture elapsed time,
+  action-settled/succeeded and safe cause classification using existing diagnostic facilities.
+- Construct a bounded real-filesystem reproduction. System-boundary scheduling/FS delay and
+  error injection may distinguish slow successful setup from actual I/O/ownership failure;
+  production helper internals must not be mocked. Keep diagnostics distinct from hosted proof.
+- Do not infer a race-protection defect from failure before the injected race executes. Do not
+  infer successful retention merely from timeout or an unchanged source file.
+- Choose the minimal demonstrated correction. A change to an incidental fixture setup budget
+  must preserve the original race assertions and independent explicit deadline/error tests;
+  production deadlines/guards/verifiers are not relaxed to obtain green. No blind timer bump.
+- Continue through newly exposed blockers within the full-CI outcome, using separate fresh
+  implementation contexts when the implicated boundary changes. Do not repeat user approval
+  requests for normal local repairs, focused checks, reviewed commits or non-force publication
+  to the already authorized prototype branch.
+
+#### Testing Decisions
+
+Use existing public host-operation lock interfaces and real temporary directories. Establish
+the exact timeout signature before repair, distinguish underlying errors, and rerun the original
+directory-swap/preservation assertion afterward. Keep all existing tests/assertions and add only
+meaningful regression coverage. Independent Standards and Spec reviews follow frozen bytes.
+Mandatory pinned lint/check/full unit before a behavioral commit remains in force; the narrow
+repo diagnostic exception applies only to genuinely diagnostic publication. Run full gates once
+on the final local candidate, not after every exploratory edit. Collect the complete exact-SHA
+canonical/platform job after scoped source/history scans and normal prototype publication.
+If another failure appears, diagnose and fix it without retries solely to obtain a random PASS.
+
+#### Out of Scope
+
+No staging/production connection, archive packaging, helper installation, recovery/cutover/deploy,
+live VK/provider/paid calls, new dependencies, main merge/history rewrite, unrelated untracked
+work integration, UI redesign, release-condition waiver or invitation of pupils. A green CI is
+completion of step one, not acceptance of steps two through five or proof of a healthy live server.

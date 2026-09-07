@@ -3642,3 +3642,151 @@ Fresh prepublication source scanPASS1616tracked+10explicit/848COPY/1620unique; d
 scan session27140 closed0. Git index was empty before exact candidate staging. ExistingHEAD
 history408commits was verified before its prior publication; the new commit still receives
 fresh full source/history checks before normalpush. No fulltest rerun is required for docs.
+
+### Ticket37 published; exact-SHA CI143 active — 2026-09-07 14:38UTC
+
+Commit461813d40bd6e51745376e120ae88e2233283f30, fix(release): run maintenance batches from
+validated checkout, contains exactly10candidate paths. Root compared indexnames to the manifest
+and both staged source/test blobs byte-for-byte to the fully tested frozen files. New source
+scanPASS1620tracked+10explicit/848DockerCOPY/1620unique; fullhistoryPASS409commits. History
+session75211 closed0. Normal non-forcepush6b2276e..461813d to the existing prototype branch
+succeeded; ls-remote independently confirms exact461813d. No unrelateduntrackedfiles/mainmerge.
+
+CI143 run34133971493/job101780459130 started14:37:34UTC on exact461813d:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34133971493/job/101780459130
+Audit/stagingvalidationPASS, PostgreSQL wasrunning at firstread; full canonical and remaining
+platforms pending. No standalone native diagnostic matches this narrow pathchange, as expected;
+do not dispatch one. Canonical covers the realBash2case regression and unchanged fullinstalled
+scenario. No deploy workflow was launched by this prototypepush. Currentwork is read-only
+CI observation and finalresultcollection; do not create another commit for interimstatusnotes.
+All localgates/scans/workers/reviewers are finished. Source/testbytes remain frozen. Only
+PROGRESS/checkpoint updates stay local afterpublication. No archive, VK/provider or serveraction.
+
+### CI143 completed; cwd regressions PASS, independent retention setup blocks unit — 2026-09-07
+
+ExactSHA461813d40bd6e51745376e120ae88e2233283f30; run34133971493/job101780459130 completed
+FAILURE at2026-09-07T15:30:37Z,53m03s. Root read full authenticated rawlog1404274characters
+through agent tab9, without saving its expiring signed URL. Stable job URL remains:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34133971493/job/101780459130
+Read-only monitorcell423 CLOSED normally after25polls/0errors, terminalexactSHA confirmed.
+Do not reuse423, retry an unchangedCI to manufacturePASS or start another full localgate.
+
+Audit/stagingvalidation/lint/checkPASS; PostgreSQL51/51PASS in19989.24113ms. TerminalunitTAP
+3322total/3254pass/1fail/67existing skips/0cancel,3098620.754469ms. GenuineBash newtests1427
+and1428 passed1057.423967/798.736742ms, no skip. All22host-guard cases2734–2755PASS. Unchanged
+full installed flock scenario2820PASS1037247.810278ms with original assertions intact:
+deploy barrier100914/exit312348ms; rollback barrier136997/exit229917ms; recovery barrier291998/
+exit367233ms; killed-build barrier110989/exit116741ms. This is further production/native proof,
+not overallCI success. Native17's historical reduced120s comparator remains separately failed.
+
+Sole failure1508: retained completion restores a whole foreign directory swapped before rename.
+test/postgres-restore-recovery.test.js:1191 calls retainHostOperationLock(release,100,evidence)
+during setup; boundedLockAction at scripts/host-operation-lock.js:882 raises
+Host operation lock retention timed out after100ms. Testduration195.869135ms includes acquisition
+and cleanup and is NOT the measuredretention duration. Generic hostlock and entire failingtest
+are byte-unchanged from6b2276e (previous fullunitPASS). Both frozen37source/test hashes unchanged;
+failingtesthash remainsb63621a850c23aa4d40f673e6f176570421e443cc0004e7218d9288e8d8452ed.
+
+Unit failure means currentCI143 did NOT execute source-secret/build/artifact/Chromium/performance/
+history checks after npmtest. Android/Firefox/WebKit/quality stages were skipped. Prior local
+publication scans1620files/409commits and parentbuild553 remain historical, not freshCI143PASS.
+In particular, actual full-browser validation of37 still awaits a complete pipeline; do not
+promote the two true Linux regression passes into a full application acceptance claim.
+
+Bounded independent read-only agentci143_retention_diagnosis and root agree on the boundary:
+setup throws before retainedhandleopen at1201, before the injected filesystem at1203 and before
+complete/raceassertion at1206. The100ms literal predates37 (historical35d7d7c5). Wrapper868–890
+awaits settlement, then rejects elapsed>=100; it can wrap an underlying actionerror. It sets
+hostOperationActionSettled/Succeeded and cause, but currentrawlog does not print thosefields.
+No claim of retention success or a proven load-only cause is justified. Retention does real
+fileidentitychecks/write/fsync/hardlink/directorysync. CI concurrency1 means new37tests should
+not be blamed for simultaneous test-file execution. No production behavior fault is established.
+
+Smallest proposed next diagnostic is the existing withHostLockFailureEvidence helper at test54
+around only setupcall1191, retaining100ms/allproduction/race/assertions unchanged. It would
+reveal elapsed/success/causeClass without logging credentials. This is a proposal, NOT an edit
+or authorization for generic-lock repair, timer increases, skippedtests or any serveraction.
+Further source/diagnostic repair beyond37 requires the owner's next scope decision.
+
+Status/readiness notes only remain local afterpublication: PROGRESS, checkpoint, first-pupils
+readiness, tickets35/36/37. Statuses retain incomplete canonicalacceptance. The readiness report
+records liveVK/server/device/privacy/operations work and the agreed7days on a freshly deployed
+unchangedstaging candidate; it makes no promisedlaunchdate and does not waive release criteria.
+No newcommit/push, archive, provider/paidcall, liveconnection, helperinstall/recovery/cutover/deploy.
+Server, oldb407archive and oldrecoveryauthority remain untouched. All agents and monitors are done.
+
+### Owner authorizes autonomous completion of all CI blockers — 2026-09-07
+
+Latest owner: «выполняй тогда выполнять первый шаг, Устранить этот отказ и получить полностью
+успешный CI. разрешаю тебе принимать решения и делать работу не спрашивая меня». Full-autopilot
+mode replaces earlier per-boundary owner gates within the first step. Normal evidence-led local
+repairs/reviews/fulltests/scans/commits and non-force same-prototype publication are now included;
+server/archive/deploy/provider/paid actions and release-condition waivers are still excluded.
+
+Spec appended, ticket38 created, status in-progress. Freshworkerretention_fixture38 owns
+test/postgres-restore-recovery.test.js plus boundeddebug/ci143-retention-readiness-probe.mjs.
+Root owns docs/progress/reviews/fullgates/publication/terminalCI. Production hostlock remains
+read-only pending a demonstrated production defect. Ranked hypotheses announced before tests:
+slow successful durability; delayed underlying I/O failure; ownership substitution; completion
+race (which cannot explain CI143's pre-open stack). Use existing realFS/public-boundary seams,
+not controller mocks, to produce precise metadata and RED/GREEN contrasts. No blind100ms bump.
+
+Root prepares subsequent local build/browser preflight while the worker diagnoses, but holds off
+heavy CPU/FS execution until its controlled timing measurements finish. This is not a duplicate
+fullunit run. All oldsessions/monitor423 remain closed; currentHEAD461813d unchanged. Initial
+dirtyset is the previous six statusdocs; new current spec/ticket edits are owned by root.
+
+### Ticket38 frozen and independently reviewed; mandatory local gate active — 2026-09-07
+
+Freshworkerretention_fixture38 completed the narrow fixture correction. Root fully read its
+diagnostic and independently ran6contrasts: success100 RED163ms/exit1/settled+succeeded=true,
+cause none and publicreopenvalid; success1000 GREEN170ms/all original race/assertions; EIO100/
+1000 rejects161/166ms withEIO; ownership100/1000 rejects158/165ms withEEXIST, preservesforeign
+marker and publicopenrefusal. Persistent test RED1pass/1fail used real150mslinkdelay and100ms
+setupbudget, exactsignature166ms/settled+succeeded=true; GREEN2pass. OriginalactualCI143 causal
+metadata is still absent; modeled evidence is never presented as proof of its underlyingcause.
+
+Exactly11 successful retain preparations now use named1000ms fixture-readiness budget. All
+explicit failure/deadline/assertions and production source remain unchanged; originalwhole-
+directory test remains plus1 meaningful150msdelayvariant withalloriginalpreservationassertions.
+Affectedfile69/69/0skipPASS3.163s; focusedlint/syntax/diffPASS. Fresh review38_standards0hard/
+0heuristic/0correctness; review38_spec0gaps/0creep/0wrongimplementation. All PRE/POST hashesmatch:
+test041908045a928d21635f953abee294ec0c9cbc5e4f6e8d94b3e3cb03671135ab;
+diagnosticd1b1f11579a87f8eff55848e0e5c1fa6ef859e4915cd5fad6601467f4948ddc0;
+unchangedhostlock271619e8692ee6103fce2e479be6bfbae2cb55f3efccf529ebe34d319b82b05b.
+
+Mandatory pinned full Windows gate ticket38-final-a isACTIVE, execsession86143, runnerPID16040,
+Node22.23.2/GitBash sameNode/concurrency2.13source/test/workflow hashes frozen; no source edits
+during gate. Use the existing runner once, logs artifacts/windows-{lint,check,unit}-ticket38-final-a.log.
+No commit/push until fullgate and scopedscans. Candidate manifestdebug/ticket38-candidate-files.json
+contains exactly11intendedpaths (test,diagnostic,manifest,spec,ticket38 and priorstatusnotes).
+
+Root prepared later gates without re-running unit: localbuild/verify/postbuiltPASS, exec38441
+CLOSED0;553assets/artifactd518f4a54e7b03beb357a69f7dc6380cd31befc5a11634c1ddd0df216021e290,
+postbuild1/1PASS748.3016ms. Optional local fullE2E stopped immediately BEFORE firstbrowser:
+WINDOWS_JOB_RECOVERY_REQUIRED at exactTemp/easyboost-windows-job-
+364020b03eb8852541310426ed21860de83d52906ebc29249f6e16bb162ba615. That commandclosed1;
+no running E2Esession. Independent boundedread-only host_guard_recovery36 inspected only its
+controlmetadata: control.json749B/term.request142B from2026-09-02T01:43:29UTC, no PID/starttime
+or job-empty.proof. Oldnamespace matches the current defaultfirstE2Ekey. Liveness/absence not
+proven. Agent suggested freshprivatewindowsControlRoot via existingAPI, but root did NOT use it
+and did NOT recover/delete/kill anything. Avoid unrelatedWindows repair; canonical Linux CI is
+the required fullbrowseracceptance path. This localoldstate is not the currentLinuxunitfailure.
+
+All implementation/review/read-only workers done. Only localfullgate86143 is active; oldCI143
+and monitor423 areclosed. No server/archive/provider/deploy, no unknown-control cleanup.
+
+### Ticket38 full local gate completed; scoped publication begins — 2026-09-07
+
+Execsession86143 CLOSED0. LintPASS10621ms/checkPASS23084ms/unitPASS3351total/3190pass/
+161unchanged platform-environment skips/0fail/0cancel,3545720.5932ms; runner unitstep3546053ms.
+All13frozen source/test/workflow hashes stayed identical. Both original and delayed directory-
+swap cases1508/1509 passed in this full run. Do not start another unchanged full localgate.
+
+Bounded independent publication review confirms exact11manifest paths =8modified+3untracked,
+all current tracked changes included,448unrelateduntracked excluded, indexempty, frozen hashes
+intact. Root corrected only stale current status wording in PROGRESS/tickets35–37/readiness;
+historical entries remain historical and checkpoint remains append-only. Reviewed fixture and
+production source remain frozen. Next: exact candidate source scan/diffcheck, single scoped
+commit, full source/history scan, normal same-prototypepush and exact-SHA completeCI. No server,
+archive/provider/deploy or unknown Windows-control action. User's full step1 authority persists.
