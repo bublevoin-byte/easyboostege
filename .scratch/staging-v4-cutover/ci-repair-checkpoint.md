@@ -3466,3 +3466,179 @@ No gate remains active locally; do not poll/reuse session29700 or runnerPID7976.
 is empty and remote prototype branch still exactlyd396f6f. Next is one five-path follow-up
 commit from debug/ci142-candidate-files.json, source/history secret checks, normal prototype
 push and new exact-SHA canonical CI. No history rewrite, deployment or server action.
+
+### Corrected fixture published; CI142 active — 2026-09-07
+
+Follow-up commit6b2276eba378525ad1299937104a68ae49a3f4f2 (test(staging): isolate host-guard
+fixture runtime) contains exactly the five candidate-manifest paths. Root proved the indexed
+test blob byte-identical to the full-tested working file before committing. Post-commit secret
+scanPASS1616tracked+5explicit/848COPY/1616unique; historyPASS408commits (session89614 closed0).
+Normal push d396f6f..6b2276e succeeded solely to prototype/aisy-today-visual-v1; ls-remote
+independently confirmed the exact new tip. No force push or unrelated untracked files.
+
+New canonical CI142 run34121569827, job101740578964, exact6b2276e:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34121569827/job/101740578964
+Dependency audit, deployment syntax/model validation and PostgreSQL integration already PASS;
+canonical one-build gate is running. Android/Firefox/WebKit and quality stages remain pending.
+No new separate native workflow was triggered by this test-only change, as expected from its
+unchanged path filter; canonical CI includes the original installed scenario. Prior Native17
+full job and CI141's same full scenario are positive production-repair evidence, not substitutes
+for this new exact-SHA canonical result. CI141's21fixture errors remain recorded as failures.
+
+No local gate, fixture worker or old CI monitor remains active. Current work is read-only
+observation of CI142 and honest result collection. Keep only progress/checkpoint changes
+uncommitted after this source publication; do not manufacture another source push just for
+intermediate status. No archive packaging, SSH, installation, recovery or deploy has occurred.
+
+CI142 read-only monitoring is now functions exec cell286, one exact-job request every120s,
+bounded60reads. On a requested pause, stopping this monitor does not cancel the GitHub run.
+Cells205 and local sessions29700/89614/5881 are closed and must not be reused. Agent-created
+CI141/Native17 browser tabs were closed; the user's original tab was left untouched.
+
+### CI142 terminal unit/native success; later E2E launcher failure — 2026-09-07
+
+Exact6b2276eba378525ad1299937104a68ae49a3f4f2 run34121569827/job101740578964 completed
+FAILURE at13:07:36UTC. Read-only monitorcell286 ended normally and is CLOSED; do not reuse.
+Root read terminal TAP from both rendered and full authenticated raw log:3320tests/3253pass/
+67existing platform-environment skips/0fail/0cancel,2589162.818308ms. All22hostguard fixtures
+2732–2753 pass withoutskip; launcher2720–2721 pass. Unchanged installed native2818 passes
+751510.967231ms (killed-build barrier78512ms, exit83714ms; original70 assertion unchanged).
+This is the third successful original installed full scenario after repair36, and the first
+entirely passing canonical unit phase on the corrected fixture. CI141 remains historicallyfailed.
+
+Audit, staging validation, PostgreSQL, lint/check/unit, source secret scan1616tracked+92explicit/
+848DockerCOPY/1616unique, frontend build553assets, artifact verification and postbuild test1/1
+all PASS. Built artifact digestf6923c77cab2116520ed4ac5f9bbba0b597c1d27afd91dd2bdd61e41fb6d9d6d.
+The first subsequent Chromium scenario does not start: scripts/run-aisy-release-e2e.js reports
+MODULE_NOT_FOUND for /e2e/demo.test.js (Node22.23.2), then status1. Remaining Chromium cases,
+performance/history/diff, Android/Firefox/WebKit and quality are NOT reached, not passed.
+No rerun/cancel/new source push. Only docs/checkpoint status is being reconciled locally.
+
+Next-boundary work is limited to read-only diagnosis and one fast offline public-launch
+reproducer; host_guard_recovery36 owns reproduction, review36_standards independently checks
+cwd contract/coverage. No E2E/production fix, new scope, source commit or server action yet.
+All old local gates remain closed. Current browser tab5 is stable CI142 job; agent raw tab7
+contains full terminal log, while original usertab1 is untouched. Do not retain signedrawURLs.
+Owner-only live baseline, exact old-authority recovery/cutover and deployment remain separate.
+Old b407 archive/path and last recovery JSON must be preserved; current legacyguard/live data
+state is unknown, and repair36 never authorizes legacyguard sweeping or automatic restoration.
+
+### Next-boundary E2E cwd diagnosis confirmed; no repair yet — 2026-09-07
+
+Worker reproduced the exact CI142 symptom in3.313706s through the real public maintenance
+batch, consumed binding, bounded POSIX child and runAisyReleaseE2e inventory. Retained stopped
+container easyboost-ci142-e2e-cwd-red exits1. Root independently read its log and full probe:
+callerCwd=/repo, effectiveLauncherCwd=/, actual batch cwd=/, actual bounded child cwd=/,
+then MODULE_NOT_FOUND '/e2e/demo.test.js' and public E2E status1. The actual tracked file
+/repo/e2e/demo.test.js exists. This is not a missing published file or failed browser assertion.
+Probe: C:/Users/Ригер/AppData/Local/Temp/easyboost-e2e-cwd-probe-e5515184051f445f985f2234497f6303/probe.mjs.
+Offline cached image44f22c911346/Node22.23.1, uid1000, read-only repo/runtime/probe and private
+temporary controls. Genuine Pythonfcntl+exec replaces only the Docker Desktop flock boundary;
+all maintenance/binding/command verifiers remain real. This is a diagnostic, not CI acceptance.
+The probe contains an explicit no-root-file/existing-checkout-file precondition and does not
+start a browser. Repository production and test sources remain unchanged.
+
+Independent read-only inspection agrees: posix-release-maintenance-scope.js274–275 omitscwd
+from createPosixReleaseMaintenanceLauncherInvocation, whose default at254 is '/'. Runner
+run-aisy-release-e2e.js57,86–93 passes a relative inventory path and no bounded-commandcwd.
+The POSIX supervisor faithfully captures and executes that '/'; its containment is not broken.
+The PWA runner branch74 also resolves file against ambientcwd, so repairing only the demo
+bounded-commandcwd would leave the next dependent path wrong. Existing tests exercise explicit
+factorycwd or fake-spawn deadlines, not the real batch-to-relative-child composition.
+
+This cause is a separate release-runner/batch integration boundary outside fixture36; no fix
+has been made. Small alternatives for an approved next scope are explicit checkoutcwd for the
+public batch clients, or runner-local projectcwd plus project-anchored PWA path. Either needs
+a short real public-launch regression before change, without browser/server/protection/timer
+changes. Do not silently widen35/36 into a new framework. No new ticket or sourcepush yet.
+Both diagnosing workers are finished; no local gate, browser test or CI monitor is running.
+Raw-log tab7 was closed after exact terminal proof; only stable agent jobtab5 remains alongside
+the untouched original usertab1. No signedrawURL is stored. Full canonical/platform acceptance
+and owner-only live handoff remain incomplete despite verified35/36 unit/native repair.
+
+Stable agent jobtab5 was also closed after result collection; only original usertab1 remains.
+Current tracked changes are documentation only: PROGRESS, checkpoint, issues35/36. DiffcheckPASS.
+No active CI monitor, gate, diagnostic container or worker remains; published source stays6b2276e.
+Await the owner's direction for the separate bounded release-runner cwd correction/publication;
+do not treat the earlier36 approval as authorization for live server actions or a new framework.
+
+### Owner approved37; readiness question answered without pausing implementation — 2026-09-07
+
+Owner: «Разрешаю, сколько работы еще до того как я отдам продукт первым ученикам?».
+This approves the separately proposed release-test launcher repair and normal publication to
+the same prototype branch, with no server action. Root appended the narrow spec and ticket37;
+fresh release_cwd37 owns scope-module plus additive public batch/bounded-child regression.
+Old36workers are not reused to implement another ticket. Root retains docs/review/fullgates/push.
+Known3.31sRED remains the causal starting point; no re-run of old completed full gates needed.
+
+Independent read-only launch_readiness audit completed. Root checked current experimental
+requirements, operational checklist and VK ADR/release docs. Finite remaining gates and timing
+boundaries recorded in first-pupils-readiness-20260907.md and explained to owner while repair
+continues. Fixed calendar minimum is7days after a successful unchanged-candidate staging deploy,
+not7morecodingdays; realVK, freshserverbaseline, devices/PWA, rotation/alerts/rehearsal/privacy
+remain unverified. OldAugustreadiness percentages are not currentSHAacceptance. Experimental
+does not require strict§11 or automaticpayments; no requirements were waived or executed.
+
+### Ticket37 focused repair frozen — 2026-09-07
+
+Fresh release_cwd37 changed exactly scripts/posix-release-maintenance-scope.js and additive
+test/posix-release-maintenance-batch.test.js. Batch now passes the opaque descriptor's already
+validated canonical checkout to the existing launcher; genericdefault'/', environment/lock/
+containment/nonLinuxbehavior stay unchanged. No runner/PWA code or existing test was edited.
+Frozen scopeSHA256f113edd7e424ba6c4387d09ff910539a5889d79c160fa7c52728152f4430acb9;
+testSHA256333333fc74f8fd6f4f216450c3f494bb8f9376cccf4811924a8aed2302571638.
+
+Fresh pre-editRED retained easyboost-ticket37-cwd-red:2fail/0skip/exit1,978.91882ms.
+Same tests after minimalfix: easyboost-ticket37-cwd-green2pass/0skip/exit0,1002.068444ms.
+Root independently read terminalTAP, exact root-relative missingfile cause and GREEN. Real
+batch/binding/boundedchildren run from unrelatedcaller through aliascheckout and verify known
+fixturemarker for bothlanes/relative/PWA-stylefile paths. The offline diagnostic runs cached
+Linux22.23.1 with private/tmp and read-onlyrepo/runtime; only its private testcopy bridges
+DockerDesktop's kernelholder0 at the spawn boundary using genuinePythonfcntl+exec. Permanent
+test uses genuineBash; diagnostic GREEN is not canonicalLinuxacceptance. Probe directory:
+C:/Users/Ригер/AppData/Local/Temp/easyboost-ticket37-cwd-df5c8f91f29a4530ae406d9608b3d3ae.
+Both containers are stopped and retained. Worker reports pinnedWindows scope/newbatch/PWA
+14total/11pass/3Linuxskip/0fail,12641.331ms; focusedESLint and bothnodesyntaxchecksPASS.
+
+Root's candidate source secret scanPASS1616tracked+10explicit/848COPY/1620unique. Future
+exact-path manifestdebug/ci143-candidate-files.json includes only this repair plus scoped
+status/spec/readiness notes. No staging/newnativeworkflow path filter matches the new scope
+module/test; do not force another standalone native run. CanonicalCI will exercise the real
+Bash-backed regression and unchanged installedfullscenario. Independentreview37_standards
+PASS0hardviolations/0actionableheuristics/0correctnessrisks; Spec review37_spec pending.
+No new commit/push/archive/serveraction. Full pinned gate starts only on final frozen source.
+
+### Ticket37 independent review PASS; full local gate running — 2026-09-07
+
+Fresh Standards37 PASS0hardviolations/0actionableheuristics/0correctnessrisks; Spec37 PASS0gaps/
+0scopecreep/0wrongimplementation. Root also inspected full minimaldiff/newtest and independently
+verified both frozenhashes. All workers/reviewers are now done; no further source editing planned.
+
+Mandatory full pinned gate labelticket37-final-a is ACTIVE: exec session66246, runnerPID32164.
+Node22.23.2, GitBash sameNode, concurrency2.13source/test/workflow hashes freeze the changed pair,
+existing scope test, release runner/PWAclient/launcher and unchanged36/native/workflow boundaries.
+Logs: artifacts/windows-{lint,check,unit}-ticket37-final-a.log. The runner was started once;
+do not start another fullgate, reuse old closed sessions or claim the Linux-only cases ran on
+Windows. Later canonicalCI must run the permanent realBash regression. No publication before
+this fullgate and scoped source/history secret checks finish. No archive or live actions.
+
+Gate66246 lintPASS0 in10781ms, checkPASS0 in23503ms, all13hashes unchanged; unit nowrunning.
+Root asked a nonblocking factual question whether the VK application already exists (no keys
+requested); this only refines the readiness answer, not permission for liveprovider/serverwork.
+
+### Ticket37 full local gate completed successfully — 2026-09-07 14:34UTC
+
+Execsession66246 closed0, runnerPID32164 no longer a running gate. Unit step3558035ms; terminal
+TAP3350total/3189pass/161platform-environment skips/0fail/0cancel,3557562.5043ms. Root read
+terminalTAP and runner's final13hashes unchanged flag. Lint0(10781ms),check0(23503ms) already
+confirmed. The2newLinux-only cases are Windows skips and still require genuineBash CI; focused
+offline diagnosticGREEN remains separately recorded. Do not start another unchanged fullgate.
+
+Next is exact10-path manifest publication, source/history scans, one normal same-prototypepush
+and terminal canonical/platform CI. No new source/test edits planned; only final local status
+notes are being prepared. No archive, server, provider, deployment or main-branch action.
+
+Fresh prepublication source scanPASS1616tracked+10explicit/848COPY/1620unique; diffcheckPASS;
+scan session27140 closed0. Git index was empty before exact candidate staging. ExistingHEAD
+history408commits was verified before its prior publication; the new commit still receives
+fresh full source/history checks before normalpush. No fulltest rerun is required for docs.

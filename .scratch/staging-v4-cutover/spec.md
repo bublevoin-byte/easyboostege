@@ -1691,3 +1691,60 @@ invalidate existing private control cleanup. Do not add perpetual receipts or a 
 collector to claim that stronger threat model. Interrupted receipt disposal may retain the
 reserved name and explicitly refuse future staging entries; automatic recovery of every such
 prefix is not part of36. Never describe that refusal as a completed deployment or data restore.
+
+### Approved release-batch working-directory repair — 2026-09-07
+
+#### Problem Statement
+
+The owner approved the separate release-test launcher repair and normal publication to the same
+prototype branch, without server actions: «Разрешаю, сколько работы еще до того как я отдам
+продукт первым ученикам?». CI142 on6b2276e passed all unit tests and build/artifact checks but
+could not start the first Chromium scenario because its relative path resolved from '/'. A real
+public batch/bounded-child diagnostic reproduces that exact failure in3.31seconds. The old
+host-guard/runtime errors are resolved, not re-opened by this next integration boundary.
+
+#### Solution and User Stories
+
+1. As the owner, I want the release tests to launch from their validated project checkout so
+   the existing browser scenarios can run against the already built application.
+2. As a release runner, I want relative scenario paths to resolve identically before and after
+   the maintenance relaunch, including the PWA predecessor lane.
+3. As the owner, I want genuine process/lock and cleanup protections retained while correcting
+   path resolution, so a testing repair cannot weaken deployment safety.
+4. As the owner, I want exact failed and successful gate evidence distinguished, so a passing
+   short regression is not misrepresented as product or live-server readiness.
+
+#### Implementation Decisions
+
+- Correct the composition at the public maintenance batch boundary: explicitly launch each of
+  its two existing supported clients from the already validated checkout. Keep the lower-level
+  generic launcher's neutral default, opaque binding and supported-lane inventory unchanged.
+- Do not add a working-directory option, new configuration or a new lifecycle layer. Reuse the
+  validated scope's canonical checkout where available; do not trust an unrelated ambient cwd.
+- The existing release inventory and PWA relative-path resolution must work through this same
+  composition. If evidence shows a further runner-specific correction is necessary, keep it
+  strictly limited to project-relative path resolution and report the exact reason first.
+- Existing Windows/non-Linux behavior, environment stripping, fd8/identity/authority checks,
+  session containment, timeouts and cleanup contracts remain unchanged.
+
+#### Testing Decisions
+
+The approved seam is real public maintenance batch → consumed binding → bounded Node child
+resolving a relative checkout file. First capture an additive failing regression against the
+unchanged production code, then make the smallest fix and prove the same child executes from
+the checkout. Cover both supported lanes, an unrelated caller cwd and the dependent PWA path;
+expected paths come from fixture identity, not a copy of the production calculation. Keep
+existing factory and supervisor tests intact. Use actual Linux processes/locks; the known
+Docker Desktop holder0 bridge may support offline diagnostics but cannot replace genuine
+Linux CI acceptance. No browser/paid calls are needed for the short causal regression.
+Independent Standards and Spec reviews, pinned full lint/check/unit before commit, scoped
+source/history scans and exact-SHA full canonical/platform CI remain required. Do not repeat
+unchanged completed gates just to collect duplicate evidence.
+
+#### Out of Scope
+
+No UI redesign, product/API/data/schema changes, library installation, dependency updates,
+timer increases, skipped/weakened existing tests, generic lock repair, history rewriting,
+new branch/main merge, packaging, live server connection, helper installation or deploy.
+The owner's readiness question is a read-only audit/report, not permission to waive their
+experimental/strict release requirements or execute owner-only steps.

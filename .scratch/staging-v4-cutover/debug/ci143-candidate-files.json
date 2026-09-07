@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci143-candidate-files.json",
+    ".scratch/staging-v4-cutover/first-pupils-readiness-20260907.md",
+    ".scratch/staging-v4-cutover/issues/35-controller-lifecycle-repair.md",
+    ".scratch/staging-v4-cutover/issues/36-transaction-bound-host-guard-recovery.md",
+    ".scratch/staging-v4-cutover/issues/37-release-batch-working-directory.md",
+    ".scratch/staging-v4-cutover/spec.md",
+    "PROGRESS.md",
+    "scripts/posix-release-maintenance-scope.js",
+    "test/posix-release-maintenance-batch.test.js"
+  ]
+}

@@ -142,4 +142,18 @@ are separately retained in the checkpoint, not conflated. Server state remains u
 The corrected frozen fixture's mandatory full local gate subsequently passed: lint0/check0/
 unit0,3348tests/3189pass/159unchanged platform-environment skips/0fail/0cancel,
 3492960.066ms. Session29700 closed0 and all9freeze hashes stayed identical. The test-only
-follow-up still needs publication and canonical CI on its new SHA before final completion.
+follow-up was subsequently published as6b2276e; its terminal result follows below.
+
+### Exact-SHA CI142 production and fixture acceptance; later E2E blocker
+
+Run34121569827/job101740578964 completed FAILURE at2026-09-07T13:07:36Z, but its complete
+unit phase passed3320total/3253pass/67existing skips/0fail/0cancel,2589162.818308ms.
+Root read the full authenticated log: all22new host-guard cases2732–2753 passed withoutskip,
+launcher2720–2721 passed, and unchanged installed native2818 passed751510.967231ms,
+including the original killed-build/retained-marker70 assertions. This confirms the fixture
+correction and production repair on the same published SHA; no new local gate is needed.
+Secrets, frontend build553assets and built-artifact verification/test also passed.
+The first subsequent Chromium E2E launcher failed before browser execution, looking for
+/e2e/demo.test.js. The rest of canonical and platform acceptance was not reached, so the
+overall DoD stays incomplete. A bounded read-only diagnosis of that next boundary is underway;
+no production/E2E source changes or further publication are authorized by this result alone.

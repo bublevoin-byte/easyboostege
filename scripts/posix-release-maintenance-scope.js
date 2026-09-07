@@ -271,8 +271,12 @@ export function launchPosixReleaseMaintenanceBatch({
   const descriptor = establishPosixReleaseMaintenanceScope({
     checkoutDirectory, environment, lane, temporaryDirectory,
   });
+  const scope = SCOPE_DESCRIPTORS.get(descriptor);
   const invocation = createPosixReleaseMaintenanceLauncherInvocation(
-    descriptor, process.execPath, [path.resolve(entrypoint), ...args], { environment },
+    descriptor, process.execPath, [path.resolve(entrypoint), ...args], {
+      cwd: scope.checkoutDirectory,
+      environment,
+    },
   );
   return spawnProcess(invocation.command, invocation.args, {
     cwd: invocation.cwd,

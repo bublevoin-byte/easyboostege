@@ -1,7 +1,7 @@
 # 35 — Repair the confirmed staging controller lifecycle failure
 
 Status: in-progress
-Blocked by: Native16/CI140 remain the last published failed results. Fixture35 plus repair36 now pass frozen independent review and the full pinned Windows gate. Publication and exact-SHA canonical/native acceptance are next; server changes remain excluded.
+Blocked by: CI142 on published6b2276e passes the full unit phase and unchanged installed Linux scenario, then fails at the first Chromium E2E launch with MODULE_NOT_FOUND for /e2e/demo.test.js. The remaining canonical/platform gates are not reached. This next-boundary defect is under read-only diagnosis; server changes remain excluded.
 Spec: .scratch/staging-v4-cutover/spec.md#owner-approved-controller-disposal-repair--2026-09-06
 
 ## What to build
