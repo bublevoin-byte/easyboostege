@@ -3315,3 +3315,154 @@ Fixture35 correction committed locally asd66af631de1f42efdcbac6b8e3c613b1827eb3c
 the existing fixture, its finite ESM diagnostic and issue35 status. The separate36 behavior
 commit follows on the same full-tested frozen code. No push has occurred at this checkpoint;
 history/current-file secret checks must pass before the authorized prototype push.
+
+### Source published; exact-SHA remote gates running — 2026-09-07
+
+Fixture commit:d66af631de1f42efdcbac6b8e3c613b1827eb3cc. Behavior commit/tip:
+d396f6f4f213cf78bbca7c4995e1f1f451ab8e5e. Outgoing paths exactly matched the reviewed15-file
+candidate manifest; no broad untracked issue05/module/test or unrelated prototype was staged.
+All5committed code/test blobs are byte-for-byte identical to the full-tested working files.
+Current-file secret scanPASS1615tracked+15explicit/848COPY/1615unique; full historyPASS407commits.
+History session14068 closed0. Normal non-force push succeeded a786d41..d396f6f solely to the
+approved prototype branch; read-only ls-remote independently confirmed the exact full tip.
+
+CI141 run34113062189, job101713481538:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34113062189/job/101713481538
+It already passed dependency audit, staging config validation and PostgreSQL integration;
+canonical one-build release gate is in progress. Browser/quality stages remain pending.
+
+Native17 run34113062233:
+https://github.com/bublevoin-byte/easyboostege/actions/runs/34113062233
+Full native job101713481557 initiallyqueued; reduced recovery job101713481842 and rollback
+job101713482040 in progress after their contract checks passed. All jobs belong to exact
+d396f6f4f213cf78bbca7c4995e1f1f451ab8e5e. OldCI140/native16 remain historical failures only.
+
+Continue bounded read-only GitHub REST monitoring of these exact runs, not an unchanged old run.
+Public metadata needs no credentials; avoid excessive polling of the unauthenticated60/hour
+window. No workflow dispatch, rerun, archive creation, live access or deploy was performed.
+Only progress/checkpoint documentation changes after the published source tip are intentional;
+do not generate a new source commit merely to record intermediate CI states.
+
+### Native17 reduced comparator triage — 2026-09-07
+
+Root read the actual authenticated GitHub job log101713481842 on published d396f6f, then the
+baseline Native16 job101518913323. This is not an inferred cause from a red workflow badge.
+Native17 recovery-barrier: matching-original-timeout at120018ms; config-json-complete,
+upCount missing, recovery absent, child still running. The unchanged diagnostic subsequently
+released its late barrier at220058ms and settled at267719ms: exit1, signalnull, expectedEvidence
+true, finalState verified-current, proofFailureStage null, helperRecoveredAsExpected true.
+The diagnostic result remains FAILURE1 because the historical120s observation was missed.
+Baseline Native16 has the same late-correct-restoration pattern:120006ms missed observation,
+late barrier200079ms, terminal242905ms, verified-current and helperRecoveredAsExpected true.
+Different hosted runs do not prove a performance regression from these two durations.
+
+Spec's existing Testing Decisions distinguish this retained120s historical comparator from
+the full300s acceptance. No timer/assertion/workflow changes, retry, new performance repair or
+server action follows from this comparison. The reduced rollback job101713482040 is SUCCESS.
+Full native job101713481557 has passed component/observer contracts and is executing the
+unchanged real Linux flock scenario; CI141 canonical gate remains in progress. Ticket36 still
+requires the real SIGKILL-to70 and canonical results. Neither ticket nor deployment is done.
+Worker36 independently checked this read-only classification against the earlier checkpoint,
+spec and unchanged harness. No production source or frozen test bytes changed after push.
+
+### Unchanged full native acceptance passed — 2026-09-07 11:03UTC
+
+Native17 full job101713481557 completed SUCCESS at11:03:14UTC on exactd396f6f. Root read the
+authenticated job's terminal TAP and independently confirmed every step's success via public
+REST. The unchanged real Linux flock scenario is ok1, duration749846.197724ms. Deploy exited0
+at223919ms; rollback exited0 at201537ms; recovery barrier196262ms and correct restored-state
+exit1 at245185ms. Killed-build barrier69807ms and SIGKILL exit74993ms then passed the original
+five-second installed-contender loop and exact70 assertion (no timer/test edits). The live75,
+retained manual-recovery state, dependency-isolation flags and cleanup assertions all passed.
+This is pinned native22.23.2 installed acceptance, not the cached22.23.1 focused diagnostic.
+
+The overall Native17 workflow remains FAILURE because the separate historical reduced120s
+comparator remains red; do not describe the whole workflow as green. Its full native job and
+reduced rollback job are SUCCESS. CI141's canonical release gate is still running and remains
+required. No source change, new commit, rerun, archive, server access or deployment occurred.
+
+### CI141 exposed an additive-fixture runtime prerequisite — 2026-09-07
+
+While CI141 still runs, its live canonical log contains failures in the new host-guard test
+file before the intended guard scenarios start. Exact cause: staging Node descriptor authority
+is not a private trusted executable, hashOpenRegularFile at POSIX472 -> capture600 -> public
+invocation4976 -> transaction1613. The new fixture opens process.execPath directly as fd9;
+the actual installed fixture instead allocates its own protected runtime copy. The verifier
+requires regular single-link executable bytes, no group/world write and current-uid ownership.
+The exact offending metadata predicate on the hosted runner was not logged, so root/worker do
+not assert whether uid or write mode caused this hosted refusal. The original full installed
+native job is independently SUCCESS, and production verification must not be relaxed.
+
+Worker reproduced the same startup error through the actual normal-completion host-guard test
+under an isolated0775 Node copy in offline easyboost-ticket36-runtime-authority-red:
+1failure/0skip,439.877531ms, no repository edit before RED. This is a metadata-dependent fixture
+setup bug, not evidence against the separately successful installed scenario. Root approved
+the in-scope36 test-only correction: fixture-owned exclusive0755 runtime copy, exact bytes and
+allocation checks, same copy for fd9 and exec; do not mutate shared Node or any production code.
+Worker owns only test/staging-host-guard.integration.test.js. Root owns docs, fresh focused
+review/freeze/full required local gate and later normal publication. Existing CI is not cancelled
+or rerun; collect its final failures and retain this exactd396f6f result. No server action.
+
+### Runtime-fixture correction frozen; full local gate running — 2026-09-07 11:21UTC
+
+Only test/staging-host-guard.integration.test.js changes executable setup:19insertions/2deletions;
+new SHA2564223e8c7197081064c7e8a0d80d194a88fe053eda1f553e5159ac144437e8eb7. Three production
+helpers and the existing installed/lifecycle tests remain byte-identical to publishedd396f6f.
+Both independent incremental Standards and Spec reviews PASS with0findings on this exact hash.
+The test uses the same private-allocation trust model as installed launchers, not an assertion
+that their executable modes are identical (fixture0755, installed bundle0555 are both accepted).
+
+Root independently read retained offline Linux22.23.1 results:
+- runtime-authority-red: original setup1failure/0skip,439.877531ms under permissive0775 Node.
+- runtime-authority-green: identical case1pass/0skip,3032.85075ms after private-copy correction.
+- runtime-mode-matrix:22/22pass/0skip/0fail,34169.635565ms, stopped0.
+- runtime-owner-matrix: root-owned0755 source, real tests/controllersuid1000;22/22pass/0skip/
+  0fail,38183.876944ms, stopped0. Shared source runtime is never chmodded/chowned by the fixture.
+- runtime-trusted-matrix remains80pass/1fail/0skip,98648.107938ms, stopped1: unchanged lifecycle
+  seed spawnSync Python timed out under the Windows-mounted runtime. Do not relabel it PASS.
+- one authorized isolated unchanged8 lifecycle run with the same cached runtime copied into
+  Linux/tmp passed8/8/0skip/0fail,38938.876987ms, stopped0; no assertion/timer/source repair.
+All named containers have the easyboost-ticket36- prefix and are retained; no broad cleanup.
+
+Required pinned Windows full gate label ticket36-runtime-fixture-a is active: exec session29700,
+runnerPID7976, Node22.23.2, Git Bash same pinnedNode, concurrency2. Lint0 in8378ms; check0 in
+23412ms; frozen9hashes unchanged. Unit phase is now running. Logs are artifacts/windows-
+{lint,check,unit}-ticket36-runtime-fixture-a.log. Do not start a duplicate gate or reuse closed
+session52018. No new commit/push until this full gate and scoped source/history checks pass.
+Read-only CI141 monitor functions exec cell205 polls the exact existing job at120s intervals;
+it neither reruns nor cancels jobs. On pause this read-only monitor may be stopped independently.
+Root also read actual CI141 test2720: the earlier launcher-chain fixture correction PASS at
+2741.47099ms; test2721 genuine fd8 proof PASS. New hostguard fixture errors remain CI failures.
+
+### CI141 terminal result collected — 2026-09-07
+
+Run34113062189/job101713481538 on d396f6f completed FAILURE at the canonical unit phase.
+Root read terminal TAP from the authenticated rendered job log:3320tests/3232pass/21fail/
+67skip/0cancel,2809330.240083ms. All21 failing names belong to the new host-guard integration
+fixture and share the already-reproduced private-runtime startup prerequisite. No additional
+failure category appeared in the terminal test list. Existing67platform/environment skips
+remain unchanged. The full installed scenario also passed INSIDE canonical CI as test2818,
+699465.857635ms, in addition to the independent Native17 success. Test2720 launcher chain
+passed, so both prior CI140 failure cases are now green in this run; the new fixture setup
+error is not hidden by those successes. Browser/build/artifact/security-history/quality stages
+after npmtest were not reached and are still required on the corrected candidate.
+
+Read-only monitor cell205 completed normally and is CLOSED; do not wait/poll/reuse it. No job
+was cancelled or rerun. The local full gate session29700 remains running on frozen fixturehash
+4223e8c7..., with lint/check PASS. Scoped preflight secret scanPASS1615tracked+5explicit/
+848DockerCOPY/1616unique; intended later follow-up manifest is debug/ci142-candidate-files.json.
+Do not publish before the local full gate finishes. The future test-only push does not match
+the native-diagnostic workflow's path filters; do not alter/dispatch that workflow to manufacture
+another run. Canonical CI includes the unchanged installed native scenario on the new SHA.
+
+### Corrected fixture full local gate passed — 2026-09-07 12:19UTC
+
+Session29700 closed0 after unit exit0 in3493288ms. Root read terminal TAP:3348total/3189pass/
+159existing platform-environment skips/0fail/0cancel,3492960.066ms. All9frozen files stayed
+identical after lint0(8378ms),check0(23412ms) and unit0. The corrected Linux-only fixture is
+covered separately by both22/22 native diagnostic matrices, not claimed as exercised by its
+Windows skips. Root rechecked testhash4223e8c7197081064c7e8a0d80d194a88fe053eda1f553e5159ac144437e8eb7.
+No gate remains active locally; do not poll/reuse session29700 or runnerPID7976. The Git index
+is empty and remote prototype branch still exactlyd396f6f. Next is one five-path follow-up
+commit from debug/ci142-candidate-files.json, source/history secret checks, normal prototype
+push and new exact-SHA canonical CI. No history rewrite, deployment or server action.

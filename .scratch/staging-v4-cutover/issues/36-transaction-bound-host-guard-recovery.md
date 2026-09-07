@@ -120,3 +120,26 @@ Unit:3348tests/3189pass/159platform-environment skips/0fail/0cancel,3521648.1784
 skips are unchanged;22 new Linux-specific tests are skipped on Windows and passed separately
 on Linux. Runner session52018 closed0 and all frozen hashes stayed identical. Source publication
 and exact-SHA full/native CI remain pending; this does not establish live deployment readiness.
+
+### Published native acceptance and additive-fixture correction
+
+Published tipd396f6f passed the unchanged full installed native22.23.2 scenario, job101713481557:
+749846.197724ms including exact SIGKILL-to70, retained recovery state and live75. Canonical CI141
+then exposed a preparation error in this ticket's new test: it opened the shared runner Node
+as private fd9 authority. The real verifier correctly refuses unsuitable ownership/write mode.
+The exact offending hosted metadata predicate was not logged; no weakened verifier is proposed.
+
+The in-scope correction exclusively copies the runtime into the fixture's private directory and
+checks ownership, single link, allocation,0755 mode and identical binary bytes; fd9 and execution
+use the same copy. Production code, old tests, assertions, skips and deadlines are unchanged.
+Actual public test RED439.877531ms becomes GREEN3032.85075ms; all22 pass with permissive0775
+source and with a root-owned source while tests/controllers runuid1000. Both incremental review
+axes pass exact testhash4223e8c7197081064c7e8a0d80d194a88fe053eda1f553e5159ac144437e8eb7.
+Full local gate ticket36-runtime-fixture-a is running; its terminal result and subsequent CI are
+still required. The failed combined diagnostic and successful isolated lifecycle verification
+are separately retained in the checkpoint, not conflated. Server state remains untouched.
+
+The corrected frozen fixture's mandatory full local gate subsequently passed: lint0/check0/
+unit0,3348tests/3189pass/159unchanged platform-environment skips/0fail/0cancel,
+3492960.066ms. Session29700 closed0 and all9freeze hashes stayed identical. The test-only
+follow-up still needs publication and canonical CI on its new SHA before final completion.

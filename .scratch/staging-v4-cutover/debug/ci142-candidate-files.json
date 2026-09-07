@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/ci-repair-checkpoint.md",
+    ".scratch/staging-v4-cutover/debug/ci142-candidate-files.json",
+    ".scratch/staging-v4-cutover/issues/36-transaction-bound-host-guard-recovery.md",
+    "PROGRESS.md",
+    "test/staging-host-guard.integration.test.js"
+  ]
+}

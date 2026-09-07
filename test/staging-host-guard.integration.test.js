@@ -31,8 +31,25 @@ function fixture({ interruptBinding = false, replaceGuardAtBind = false,
   const installRoot = path.join(root, 'helpers');
   const generation = path.join(installRoot, 'generations', 'a'.repeat(64));
   const app = path.join(root, 'app');
+  const nodeDirectory = path.join(root, 'node-authority');
+  const nodeExecutable = path.join(nodeDirectory, 'node');
   fs.mkdirSync(generation, { recursive: true, mode: 0o700 });
   fs.mkdirSync(app, { mode: 0o700 });
+  // The installed launcher uses its own private runtime allocation, not the
+  // runner/toolcache executable whose owner or writable mode may differ.
+  fs.mkdirSync(nodeDirectory, { mode: 0o700 });
+  fs.copyFileSync(process.execPath, nodeExecutable, fs.constants.COPYFILE_EXCL);
+  fs.chmodSync(nodeExecutable, 0o755);
+  const nodeIdentity = fs.lstatSync(nodeExecutable);
+  const sourceNodeIdentity = fs.statSync(process.execPath);
+  assert.ok(nodeIdentity.isFile() && !nodeIdentity.isSymbolicLink());
+  assert.equal(nodeIdentity.nlink, 1);
+  assert.equal(nodeIdentity.uid, process.getuid());
+  assert.equal(nodeIdentity.mode & 0o7777, 0o755);
+  assert.notEqual(`${nodeIdentity.dev}:${nodeIdentity.ino}`,
+    `${sourceNodeIdentity.dev}:${sourceNodeIdentity.ino}`);
+  const nodeDigest = createHash('sha256').update(fs.readFileSync(nodeExecutable)).digest('hex');
+  assert.equal(nodeDigest, createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex'));
   for (const name of ['posix-session-supervisor.js', 'staging-command-supervisor.js',
     'staging-deadline-control.js', 'staging-quiescent-maintenance.js',
     'staging-transaction-supervisor.js', 'staging-release-common.sh']) {
@@ -48,7 +65,7 @@ function fixture({ interruptBinding = false, replaceGuardAtBind = false,
     ...(replaceGuardAtBind ? { TEST_REPLACE_GUARD_AT_BIND: '1' } : {}),
     ...(interruptAcquire ? { TEST_INTERRUPT_ACQUIRE: '1' } : {}),
     EASYBOOST_HOST_OPERATION_LOCK_DIR: guard,
-    TEST_NODE_DIGEST: createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex'),
+    TEST_NODE_DIGEST: nodeDigest,
     EASYBOOST_STAGING_QUIESCENT_MAINTENANCE: stagingQuiescentMaintenanceEnvironmentValue(lockBytes),
   };
   const deploy = fs.readFileSync('scripts/staging-deploy.sh', 'utf8').replace(/\r\n/gu, '\n');
@@ -147,7 +164,7 @@ function fixture({ interruptBinding = false, replaceGuardAtBind = false,
     'else process.exitCode = await runStagingTransaction(options);',
   ].join('\n'));
   const command = (name, args) => ['-I', '-S', '-c', lockedNode, lock,
-    process.execPath, path.join(generation, 'entry.mjs'), name, ...args];
+    nodeExecutable, path.join(generation, 'entry.mjs'), name, ...args];
   return { root, app, guard, generation, environment,
     launch(name = 'first.sh', args = []) {
       const child = spawn('/usr/bin/python3', command(name, args), {
