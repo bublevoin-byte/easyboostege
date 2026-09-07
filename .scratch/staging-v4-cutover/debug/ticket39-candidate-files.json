@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "aisy-release-candidate-files-v1",
+  "files": [
+    ".scratch/staging-v4-cutover/debug/practice-transition39.mjs",
+    ".scratch/staging-v4-cutover/debug/ticket39-candidate-files.json",
+    ".scratch/staging-v4-cutover/issues/39-practice-browser-transition.md",
+    "e2e/aisy-practice.test.js",
+    "public/screens/practice.js"
+  ]
+}

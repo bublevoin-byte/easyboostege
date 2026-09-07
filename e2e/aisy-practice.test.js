@@ -103,6 +103,7 @@ try{
   assert.equal(await mobile.page.evaluate(()=>document.activeElement?.closest('#scr2')!==null),true);
   await mobile.page.getByRole('button',{name:/^Начать ·/u}).press('Enter');
   await mobile.page.locator('#scr2 .vocab-practice-card').waitFor({state:'visible',timeout:5_000});
+  await mobile.page.waitForFunction(()=>document.activeElement?.id==='w_session_title',null,{timeout:5_000});
   const wordProgress=await mobile.page.evaluate(()=>({
     index:window.WI,
     length:window.WQ?.length,
@@ -162,6 +163,21 @@ try{
   await mobile.page.locator('#aisy-practice.on').waitFor({state:'visible',timeout:5_000});
   const continuingVocabulary=mobile.page.locator('.practice-row[data-skill="vocabulary"][data-state="continue"]');
   await continuingVocabulary.waitFor({state:'visible',timeout:5_000});
+  // Keep the resume frame pending while the learner moves focus to Back.
+  // A late automatic entry focus must not overwrite that newer keyboard focus.
+  const releaseResumeFrame=await mobile.page.evaluateHandle(()=>{
+    const requestFrame=window.requestAnimationFrame;
+    let release;
+    const released=new Promise(resolve=>{release=resolve});
+    window.requestAnimationFrame=callback=>requestFrame.call(window,timestamp=>{
+      released.then(()=>callback(timestamp));
+    });
+    return async()=>{
+      window.requestAnimationFrame=requestFrame;
+      release();
+      await new Promise(resolve=>requestFrame.call(window,resolve));
+    };
+  });
   await continuingVocabulary.getByRole('button',{name:'Продолжить: Слова'}).press('Enter');
   await mobile.page.locator('#scr2.on .vocab-practice-card').waitFor({state:'visible',timeout:5_000});
   assert.deepEqual(await mobile.page.evaluate(()=>({
@@ -172,6 +188,12 @@ try{
     phase:document.getElementById('w_area').dataset.sessionPhase,
   })),wordProgress,'Practice must reopen the active vocabulary card without resetting it');
 
+  const vocabularyBack=mobile.page.getByRole('button',{name:'Назад в раздел Практика',exact:true});
+  await vocabularyBack.focus();
+  await releaseResumeFrame.evaluate(release=>release());
+  await releaseResumeFrame.dispose();
+  assert.equal(await vocabularyBack.evaluate(button=>document.activeElement===button),true,
+    'Resuming Words must not overwrite the learner’s newer keyboard focus on Back');
   await mobile.page.getByRole('button',{name:'Назад в раздел Практика',exact:true}).press('Enter');
   const reading=mobile.page.locator('.practice-row[data-skill="reading"]');
   await reading.getByRole('button',{name:'Открыть: Чтение'}).press('Enter');

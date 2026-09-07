@@ -73,13 +73,11 @@ function loadedSkills() {
 }
 
 function focusOpenedScreen(screenId) {
-  requestAnimationFrame(() => {
-    const screen = document.getElementById(screenId);
-    if (!screen?.classList.contains('on')) return;
-    const target = screen.querySelector('main, h1, [role="main"]') || screen;
-    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
-    target.focus({ preventScroll: true });
-  });
+  const screen = document.getElementById(screenId);
+  if (!screen?.classList.contains('on')) return;
+  const target = screen.querySelector('main, h1, [role="main"]') || screen;
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
 }
 
 function openSkill(screenId) {
