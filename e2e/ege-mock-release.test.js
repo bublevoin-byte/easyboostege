@@ -11,6 +11,7 @@ import {
   availablePort, chromeExecutable, createActiveSubscriptionPage, openEgeHub, openEgeMock,
   openLatestEgeResult, stopProcess, waitForReady,
 } from './browser-server-harness.js';
+import { rethrowWrittenNavigationFailure } from './ege-mock-written-navigation-diagnostics.js';
 
 const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
 const serverPath = fileURLToPath(new URL('../server.js', import.meta.url));
@@ -176,7 +177,11 @@ try {
   const visitedWritten = new Set();
   for (const position of exactSequence(1, 19)) {
     await page.locator(`.ege-mock__review [data-ege-position="${position}"]`).press('Enter');
-    await page.getByRole('heading', { name: `Задание ${position}`, exact: true }).waitFor();
+    try {
+      await page.getByRole('heading', { name: `Задание ${position}`, exact: true }).waitFor();
+    } catch (error) {
+      await rethrowWrittenNavigationFailure(error, page, position, pageErrors);
+    }
     visitedWritten.add(position);
   }
   await page.locator('[data-ege-text]').fill('went online');
