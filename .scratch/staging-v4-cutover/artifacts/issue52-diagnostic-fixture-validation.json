@@ -1,0 +1,28 @@
+{
+  "schema": "easyboost-scoped-diagnostic-validation-v1",
+  "baseSha": "e3d4ac64f2474622e42197364c8f5aba87f3ef51",
+  "file": ".scratch/staging-v4-cutover/diagnostics/native-bounded-timing.mjs",
+  "beforeWorktreeSha256": "5d6831ac56849ed1c7410be23198cffe5063240be882f8a930a11d22522d1d45",
+  "afterWorktreeSha256": "78a2a3c9ae575162965a98a63f4f7653deeaf3c29c9839fec0d164215db27357",
+  "unchangedTestSha256": "a6555aa5ef9773dc7edc679acf0d37dfd8005b03ec497d0971bb6a7c6fd06a6d",
+  "linux": {
+    "node": "v22.23.2",
+    "environment": "existing local image; read-only repo and rootfs; network none; private exec tmpfs",
+    "red": { "pass": 4, "fail": 1, "durationMs": 7538.5, "failedComponent": "compose" },
+    "green": { "pass": 5, "fail": 0, "skip": 0, "durationMs": 7496.266852 },
+    "standalone": { "exitCode": 0, "operations": 6, "components": 12, "rows": 20, "fixtureRemoved": true },
+    "commands": [
+      "node --test .scratch/staging-v4-cutover/diagnostics/native-bounded-timing.test.mjs",
+      "node .scratch/staging-v4-cutover/diagnostics/native-bounded-timing.mjs"
+    ]
+  },
+  "localRootGate": { "sessionId": 68073, "node": "v22.23.2", "lintExitCode": 0, "checkExitCode": 0, "checkedJavaScript": 584, "handlers": 165, "handlerNames": 106 },
+  "independentReview": { "findings": 0, "sourceOnly": true },
+  "productionBytesChanged": false,
+  "assertionsChanged": false,
+  "timingBoundsChanged": false,
+  "fullLocalTestRerun": false,
+  "diagnosticOnlyGateException": true,
+  "newCiAccepted": false,
+  "serverChanged": false
+}

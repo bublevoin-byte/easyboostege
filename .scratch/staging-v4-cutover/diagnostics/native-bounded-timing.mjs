@@ -92,7 +92,7 @@ async function baseline() {
     await fs.chmod(path.join(app, 'rollbacks'), 0o700);
     for (const [name, data] of [['.env.staging', 'APP_PORT=3001\n'],
       ['.release-sha256', `${'a'.repeat(64)}\n`], ['.staging-release.lock', ''],
-      ['compose.staging.yml', 'synthetic fixture\n']]) {
+      ['compose.staging.yml', await fs.readFile(path.resolve('compose.staging.yml'))]]) {
       await fs.writeFile(path.join(app, name), data, { mode: 0o600 });
     }
     await fs.writeFile(path.join(bin, 'docker'), factories.lockFixtureDockerScript(
