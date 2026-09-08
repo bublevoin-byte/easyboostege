@@ -86,6 +86,67 @@ async function fixtureDeadlineNamespaceFingerprint(directory) {
   return createHash('sha256').update(signature).digest('hex');
 }
 
+function modelTmpfsDirectoryStats(context, root) {
+  const originalLstat = fsSync.lstatSync;
+  const originalStatfs = fsSync.statfsSync;
+  const model = { extraSize: 0, type: 0x01021994 };
+  const belongsToFixture = (entry) => {
+    const relative = path.relative(root, path.resolve(String(entry)));
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  };
+  context.mock.method(fsSync, 'lstatSync', (entry, options) => {
+    const observed = originalLstat(entry, options);
+    if (belongsToFixture(entry) && observed.isDirectory()) {
+      const bytes = 40 + 20 * fsSync.readdirSync(entry).length + model.extraSize;
+      observed.size = options?.bigint ? BigInt(bytes) : bytes;
+    }
+    return observed;
+  });
+  context.mock.method(fsSync, 'statfsSync', (entry, options) => {
+    if (!belongsToFixture(entry)) return originalStatfs(entry, options);
+    return { type: options?.bigint ? BigInt(model.type) : model.type };
+  });
+  return model;
+}
+
+async function legacyTmpfsDeadlineRecoveryFixture(root, controlKey) {
+  const mailbox = createStagingDeadlineMailbox({ controlKey, controlRoot: root, token: TOKEN });
+  const directory = mailbox.specification.controlDirectory;
+  const identity = fsSync.lstatSync(directory, { bigint: true });
+  // This is the original v1 producer's exact pre-claim signature: it includes
+  // the raw directory size, before retirement.claim or any successor exists.
+  const signature = JSON.stringify({
+    directory: fixtureStatIdentity(identity),
+    records: fsSync.readdirSync(directory).sort().map((name) => {
+      const file = path.join(directory, name);
+      return [name, fixtureStatIdentity(fsSync.lstatSync(file, { bigint: true })),
+        fsSync.readFileSync(file).toString('base64')];
+    }),
+  });
+  const fingerprint = createHash('sha256').update(signature).digest('hex');
+  const reservationIdentity = fsSync.lstatSync(directory);
+  const recoveryScope = `${JSON.stringify({ fingerprint, result: { state: 'disposed' } })}\n`;
+  const owner = 'c'.repeat(64);
+  const claimPath = path.join(directory, 'retirement.claim');
+  const bytes = `${JSON.stringify({
+    event: 'RETIREMENT_CLAIM', owner, protocol: STAGING_DEADLINE_PROTOCOL,
+    purpose: 'RECOVERY', recoveryScope,
+  })}\n`;
+  await createTerminalSlot(root, 0, terminalSlotRecord({
+    purpose: 'RETIREMENT', source: directory, sourceDev: String(reservationIdentity.dev),
+    sourceFingerprint: fingerprint, sourceIno: String(reservationIdentity.ino),
+  }));
+  await fs.writeFile(claimPath, bytes, { flag: 'wx', mode: 0o600 });
+  return {
+    bytes, directory, fingerprint,
+    handoff: {
+      claimPath, controlDirectory: directory, controlKey, controlRoot: root,
+      protocol: 'easyboost-staging-deadline-recovery-handoff-v1',
+      recoveryScope, retirementOwner: owner,
+    },
+  };
+}
+
 async function createRetirementTerminalSlot(root, index, source, initializePayload = async () => {}) {
   const container = terminalSlotPath(root, index);
   const payload = path.join(container, 'payload');
@@ -1879,6 +1940,145 @@ test('exhausted baton chain fails closed and a quiescent epoch rotation restores
         controlKey, controlRoot: root,
       }), true);
     } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+test('tmpfs deadline recovery adopts and completes an unchanged legacy pre-claim fingerprint',
+  async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-legacy-'));
+    modelTmpfsDirectoryStats(context, root);
+    const controlKey = 'tmpfs-legacy-deadline-recovery';
+    try {
+      const fixture = await legacyTmpfsDeadlineRecoveryFixture(root, controlKey);
+      let discovered;
+      assert.throws(() => recoverStagingDeadlineMailbox({
+        controlKey, controlRoot: root, retire: false,
+      }), (error) => {
+        discovered = error.recoveryAuthority?.recoveryHandoff;
+        return /RETIREMENT_CLAIM_REQUIRED/iu.test(error.message);
+      });
+      assert.deepEqual(discovered, fixture.handoff);
+      const resumed = resumeStagingDeadlineRecoveryHandoff(discovered);
+      assert.deepEqual(resumed, { state: 'disposed' });
+      assert.equal(JSON.parse(resumed.recoveryHandoff.recoveryScope).fingerprint, fixture.fingerprint);
+      assert.equal(await fs.readFile(fixture.handoff.claimPath, 'utf8'), fixture.bytes);
+      assert.equal(completeStagingDeadlineRecovery(resumed.recoveryProof, {
+        controlKey, controlRoot: root,
+      }), true);
+      await assert.rejects(fs.access(fixture.directory), { code: 'ENOENT' });
+    } finally {
+      context.mock.restoreAll();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+test('tmpfs deadline recovery preserves fresh disposal across its own claim growth',
+  async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-dispose-'));
+    modelTmpfsDirectoryStats(context, root);
+    try {
+      const mailbox = createStagingDeadlineMailbox({
+        controlKey: 'tmpfs-fresh-deadline-disposal', controlRoot: root, token: TOKEN,
+      });
+      mailbox.dispose();
+      await assert.rejects(fs.access(mailbox.specification.controlDirectory), { code: 'ENOENT' });
+    } finally {
+      context.mock.restoreAll();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+test('tmpfs deadline recovery still rejects semantic record replacement during adoption',
+  async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-mutation-'));
+    modelTmpfsDirectoryStats(context, root);
+    try {
+      const fixture = await legacyTmpfsDeadlineRecoveryFixture(root, 'tmpfs-deadline-record-mutation');
+      const control = path.join(fixture.directory, 'control.json');
+      const original = await fs.readFile(control);
+      assert.throws(() => resumeStagingDeadlineRecoveryHandoff(fixture.handoff, {
+        afterBatonMutation() {
+          const changed = Buffer.from(original);
+          changed[changed.indexOf(TOKEN)] = 'b'.charCodeAt(0);
+          fsSync.writeFileSync(control, changed);
+        },
+      }), /namespace changed during baton adoption/iu);
+      assert.notDeepEqual(await fs.readFile(control), original);
+      await fs.access(fixture.directory);
+    } finally {
+      context.mock.restoreAll();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+test('tmpfs deadline recovery rejects unaccounted directory growth and non-tmpfs emulation',
+  async (context) => {
+    for (const mutation of ['unaccounted-size', 'other-filesystem']) {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-accounting-'));
+      const model = modelTmpfsDirectoryStats(context, root);
+      try {
+        const fixture = await legacyTmpfsDeadlineRecoveryFixture(root, `tmpfs-${mutation}`);
+        if (mutation === 'unaccounted-size') model.extraSize = 20;
+        else model.type = 0xef53;
+        assert.throws(() => resumeStagingDeadlineRecoveryHandoff(fixture.handoff),
+          mutation === 'unaccounted-size'
+            ? /tmpfs recovery directory accounting is invalid/iu
+            : /namespace changed during baton adoption/iu);
+        assert.equal(await fs.readFile(fixture.handoff.claimPath, 'utf8'), fixture.bytes);
+        await fs.access(fixture.directory);
+      } finally {
+        context.mock.restoreAll();
+        await fs.rm(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+test('tmpfs deadline recovery rejects an unaccounted external claim hard link',
+  async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-links-'));
+    modelTmpfsDirectoryStats(context, root);
+    try {
+      const fixture = await legacyTmpfsDeadlineRecoveryFixture(root, 'tmpfs-unaccounted-claim-link');
+      const external = path.join(root, 'unaccounted.claim');
+      await fs.link(fixture.handoff.claimPath, external);
+      assert.throws(() => resumeStagingDeadlineRecoveryHandoff(fixture.handoff),
+        /baton link count is invalid/iu);
+      assert.equal(await fs.readFile(external, 'utf8'), fixture.bytes);
+      await fs.access(fixture.directory);
+    } finally {
+      context.mock.restoreAll();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+test('tmpfs deadline recovery replays a retained legacy payload after post-rename failure',
+  async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-deadline-tmpfs-payload-'));
+    modelTmpfsDirectoryStats(context, root);
+    const controlKey = 'tmpfs-retained-legacy-payload';
+    try {
+      const fixture = await legacyTmpfsDeadlineRecoveryFixture(root, controlKey);
+      const resumed = resumeStagingDeadlineRecoveryHandoff(fixture.handoff);
+      let terminal;
+      assert.throws(() => completeStagingDeadlineRecovery(resumed.recoveryProof, {
+        controlKey, controlRoot: root,
+        syncControlRoot() { throw new Error('synthetic tmpfs root fsync failure'); },
+      }), (error) => {
+        terminal = error.recoveryAuthority;
+        assert.ok(errorChainMatches(error, /synthetic tmpfs root fsync failure/iu),
+          `${error.message}; cause=${error.cause?.message}; nested=${error.cause?.cause?.message}`);
+        return true;
+      });
+      await assert.rejects(fs.access(fixture.directory), { code: 'ENOENT' });
+      const payload = path.join(terminal.tombstone, 'payload');
+      assert.equal(await fs.readFile(path.join(payload, 'retirement.claim'), 'utf8'), fixture.bytes);
+      assert.deepEqual(recoverStagingDeadlineMailbox({ controlKey, controlRoot: root }), {
+        state: 'disposed',
+      });
+      assert.equal(await fs.readFile(path.join(payload, 'retirement.claim'), 'utf8'), fixture.bytes);
+    } finally {
+      context.mock.restoreAll();
       await fs.rm(root, { recursive: true, force: true });
     }
   });

@@ -1355,6 +1355,28 @@ function exactStatIdentity(stat) {
   });
 }
 
+function deadlineSemanticDirectoryIdentity(directory, rawIdentity, allNames, ignored) {
+  const identity = exactStatIdentity(rawIdentity);
+  if (ignored.size === 0 || fs.statfsSync(directory, { bigint: true }).type !== 0x01021994n) {
+    return identity;
+  }
+  // Linux shmem accounts each directory entry as BOGO_DIRENT_SIZE (20), on
+  // top of the empty directory's two entries (40). A recovery claim and each
+  // hard-link baton therefore change st_size without changing the semantic
+  // records. Preserve the original v1 pre-claim fingerprint, but discount only
+  // a complete, independently authenticated chain on this exact filesystem.
+  const chain = collectDeadlineRecoveryBatonChain(directory);
+  if (!chain || chain.names.length !== ignored.size
+      || chain.names.some((name) => !ignored.has(name) || !allNames.includes(name))
+      || rawIdentity.size !== 40n + 20n * BigInt(allNames.length)) {
+    throw new Error('staging deadline tmpfs recovery directory accounting is invalid');
+  }
+  return Object.freeze({
+    ...identity,
+    size: String(rawIdentity.size - 20n * BigInt(chain.names.length)),
+  });
+}
+
 function captureDeadlineRecoveryNamespace(directory, { ignoreNames = [] } = {}) {
   const directoryBefore = fs.lstatSync(directory, { bigint: true });
   if (!directoryBefore.isDirectory() || directoryBefore.isSymbolicLink()
@@ -1415,6 +1437,9 @@ function captureDeadlineRecoveryNamespace(directory, { ignoreNames = [] } = {}) 
       fs.closeSync(descriptor);
     }
   }
+  const semanticDirectoryIdentity = deadlineSemanticDirectoryIdentity(
+    directory, directoryBefore, allNames, ignored,
+  );
   const directoryAfter = fs.lstatSync(directory, { bigint: true });
   if (JSON.stringify(exactStatIdentity(directoryBefore))
         !== JSON.stringify(exactStatIdentity(directoryAfter))
@@ -1422,7 +1447,7 @@ function captureDeadlineRecoveryNamespace(directory, { ignoreNames = [] } = {}) 
     throw new Error('staging deadline recovery namespace changed during capture');
   }
   const signature = JSON.stringify({
-    directory: exactStatIdentity(directoryAfter),
+    directory: semanticDirectoryIdentity,
     records: names.map((name) => {
       const record = records.get(name);
       return [name, record.identity, record.bytes.toString('base64')];
