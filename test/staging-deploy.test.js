@@ -69,6 +69,8 @@ function approvedAppEnvironment(password = 'staging-password') {
     XAI_API_KEY: '',
     XAI_ENABLED: 'false',
     XAI_MODEL: '',
+    XAI_VOICE_MODEL: 'grok-voice-think-fast-1.0',
+    XAI_VOICE_NAME: 'ara',
   };
 }
 

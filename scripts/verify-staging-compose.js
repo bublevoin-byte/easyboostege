@@ -41,6 +41,8 @@ const APP_ENVIRONMENT_NAMES = Object.freeze([
   'XAI_API_KEY',
   'XAI_ENABLED',
   'XAI_MODEL',
+  'XAI_VOICE_MODEL',
+  'XAI_VOICE_NAME',
 ]);
 const BOOLEAN_ENVIRONMENT_NAMES = Object.freeze([
   'ADAPTIVE_LEARNING_ENABLED', 'GROQ_ENABLED', 'SPEAKING_PRONUNCIATION_ENABLED',
@@ -133,6 +135,15 @@ function verifyEnvironment(app, postgres) {
     if (typeof value !== 'string' || value.length > 4096 || /[\0\r\n]/u.test(value)) {
       fail(`app environment ${name} has an unsafe value`);
     }
+  }
+  const voiceModel = app.XAI_VOICE_MODEL.trim();
+  const pinnedVoiceModel = /^grok-voice-[a-z0-9][a-z0-9.-]*-(?:\d{4}-\d{2}-\d{2}|\d+\.\d+)$/u.test(voiceModel)
+    && !/(?:^|[-_.])(?:alias|current|latest|preview|stable)(?:$|[-_.])/iu.test(voiceModel);
+  if (!pinnedVoiceModel) {
+    fail('app environment XAI_VOICE_MODEL must use a pinned immutable voice revision');
+  }
+  if (!/^[a-z][a-z0-9_-]{0,63}$/u.test(app.XAI_VOICE_NAME.trim())) {
+    fail('app environment XAI_VOICE_NAME must use a lowercase provider voice id');
   }
   for (const name of CREDENTIAL_ENVIRONMENT_NAMES) {
     const value = app[name].trim();

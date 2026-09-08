@@ -49,6 +49,7 @@ function approvedAppEnvironment(password = 'staging-password') {
     STT_REQUESTS_PER_HOUR: '100', TELEGRAM_BOT_TOKEN: '',
     TTS_REQUESTS_PER_HOUR: '100', WRITING_REQUESTS_PER_HOUR: '100',
     XAI_API_KEY: '', XAI_ENABLED: 'false', XAI_MODEL: '',
+    XAI_VOICE_MODEL: 'grok-voice-think-fast-1.0', XAI_VOICE_NAME: 'ara',
   };
 }
 
