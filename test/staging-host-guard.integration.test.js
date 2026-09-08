@@ -52,7 +52,8 @@ function fixture({ interruptBinding = false, replaceGuardAtBind = false,
   assert.equal(nodeDigest, createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex'));
   for (const name of ['posix-session-supervisor.js', 'staging-command-supervisor.js',
     'staging-deadline-control.js', 'staging-quiescent-maintenance.js',
-    'staging-transaction-supervisor.js', 'staging-release-common.sh']) {
+    'staging-transaction-supervisor.js', 'staging-release-common.sh',
+    'staging-cutover-host-lock.js', 'staging-runtime-authority.js', 'staging-release-archive.js']) {
     fs.copyFileSync(path.resolve('scripts', name), path.join(generation, name));
   }
   fs.writeFileSync(path.join(generation, 'package.json'), '{"type":"module"}\n');

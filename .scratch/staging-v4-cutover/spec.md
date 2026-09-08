@@ -1,5 +1,73 @@
 # Staging v4 cutover
 
+## Interrupted owner cutover postcheck — 2026-09-08
+
+Owner completed accepted d7 helper installation, private backed-up environment
+publication and two host parent directories. SSH closed during metadata cutover;
+postcheck finds partial journaled bridge state, dead typed cutover owner and retained
+launcher controls (target signal SIGPIPE). App/PG/volume remain unchanged healthy.
+Do not replay owner-prepare, delete locks/journals, restart app, or call recovery on
+speculation. Issue54 diagnosis confirmed the generic host-guard/typed-cutover
+dispatch conflict in an isolated actual-branch RED. Owner's subsequent «делай»
+authorizes the bounded local repair and real regressions below, not live execution.
+Any eventual resume must retain original nine cutover arguments and complete the
+launcher-control recovery before resuming the matching journaled operation. Owner
+launch should be independent of the SSH terminal; existing systemd service mode was
+read-only verified, but no unit/command has been created or launched. Prior handoff HOLD.
+
+### Issue54 bounded repair — 2026-09-09
+
+Repair the same protocol-dispatch mistake at control recovery and supervised
+resumption. A typed guard is admissible only after a read-only positive proof of
+its canonical owner/adoption chain, dead current owner, unchanged private paths,
+canonical matching journal and exact original nine-argument cutover command.
+The command must address staging-cutover.sh in the digest-named historical
+generation of the same proven installed root. Filename alone, absent generic
+association, or a caller-supplied protocol label is never sufficient authority.
+Keep generic guard handling unchanged; reject mixed, foreign, live or ambiguous
+state. Preserve all real session/deadline absence and completion proofs. Recovery
+must leave typed guard and journal intact; only the existing cutover owner-adoption
+path may resume them. Read-only validation must not settle adoption publications.
+
+Use real Linux installed-maintenance fd8, controller/session/deadline and typed
+guard producers for regressions. A supervised failing fixture with retained real
+controls is sufficient to prove dispatch; do not claim it reproduces the unknown
+cause of the SSH disconnect. Prove subsequent supervised entry reaches actual
+typed adoption, with original arguments unchanged, and add refusal cases.
+
+Delivery look-ahead: ordinary installation correctly refuses an active journal,
+and the old installed launcher also misdispatches typed guards on a new run.
+Do not weaken either installer guard, replace immutable generations, change the
+current pointer, or remove journal/locks. Assess a separate verified run-only
+owner repair capsule using the repaired supervisor for both recovery and one
+supervised invocation of the exact original installed cutover entry. Its existing
+prepareMaintenance seam may use a real adapter bound to the original pinned
+maintenance.lock/root, never injected success/absence proofs. Default installed
+operation continues deriving its root from the immutable module location; no
+arbitrary environment/CLI trust-root override is introduced. Capsule acceptance
+requires source/generation/Node verification and the real recovery/resume contour
+before handoff; a design draft is not executable approval.
+
+Independent review refinement: journal/typed owner bind the archive digest but
+not its original pathname. Therefore a default direct typed run MUST refuse;
+accepting a different canonical archive path could allocate new controls while
+the old controls remain. Resumption requires an explicit continuation assertion
+from the verified capsule's trusted maintenance adapter. That assertion pins the
+original complete command, app/host paths, both original control roots and their
+allocation identities from the approved postcheck/profile, not invocation argv,
+environment or an empty replacement root. It must re-prove the real maintenance
+lease and absence of the original control allocations; actual recovery retains
+its default session/deadline settlement. Then the supervisor revalidates the
+typed journal/owner before launch. No boolean skip flag or generic CLI trust-root
+override is acceptable. The immutable capsule profile allows a new process to
+repeat real recovery and continue after a crash between recovery and launch;
+an in-memory-only proof that permanently blocks such retry is not acceptable.
+Do not redesign POSIX retirement retention/cleanup to implement this repair.
+
+Required gates remain independent Standards/Spec review, lint, check, full npm
+test and new full CI before owner use. No diagnostic-only exception. UI, data,
+provider calls and live service state remain outside this repair.
+
 ## Цель
 
 Без потери работающего staging и PostgreSQL volume завершить первый переход с legacy release state

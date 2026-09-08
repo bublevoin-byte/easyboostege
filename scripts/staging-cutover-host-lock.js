@@ -5,6 +5,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { movePosixDirectoryNoReplace } from './posix-session-supervisor.js';
+import { readCutoverJournal } from './staging-runtime-authority.js';
 
 export const STAGING_CUTOVER_HOST_LOCK_PROTOCOL =
   'easyboost-staging-cutover-host-lock-v1';
@@ -560,6 +561,7 @@ function settleAdoptionPublication(
 
 function readChain(lockDirectory, expectedBinding, options, {
   publicationLockDirectory = lockDirectory,
+  settlePublications = true,
 } = {}) {
   const { filesystem, userId } = options;
   const directoryIdentity = safeDirectory(lockDirectory, {
@@ -574,6 +576,9 @@ function readChain(lockDirectory, expectedBinding, options, {
     throw lockError('staging cutover host-lock belongs to another journal');
   }
   current = Object.freeze({ ...current, file: path.join(lockDirectory, OWNER_FILE) });
+  if (!settlePublications && Number(current.identity.nlink) !== 1) {
+    throw lockError('staging cutover host-lock initial publication is unresolved');
+  }
   claims.push(current);
   for (let index = 1; index < MAX_CHAIN_LENGTH; index += 1) {
     const nextFile = path.join(lockDirectory, `claim-${current.sha256}.json`);
@@ -592,7 +597,19 @@ function readChain(lockDirectory, expectedBinding, options, {
         || !sameBinding(next.record.binding, expectedBinding)) {
       throw lockError('staging cutover host-lock adoption chain is invalid');
     }
-    next = settleAdoptionPublication(lockDirectory, publicationLockDirectory, next, options);
+    if (settlePublications) {
+      next = settleAdoptionPublication(lockDirectory, publicationLockDirectory, next, options);
+    } else {
+      const sourceDirectory = adoptionSourceDirectory(publicationLockDirectory,
+        next.record.predecessorSha256, next.record.publicationSource);
+      if (Number(next.identity.nlink) !== 1) {
+        throw lockError('staging cutover host-lock adoption publication is unresolved');
+      }
+      try {
+        filesystem.lstatSync(sourceDirectory);
+        throw lockError('staging cutover host-lock adoption publication is unresolved');
+      } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+    }
     claims.push(next);
     current = next;
   }
@@ -1102,6 +1119,72 @@ export function verifyStagingCutoverHostLock(capability, {
 } = {}) {
   const options = operationOptions(dependencies);
   verifyCapability(capability, ownerPid, options);
+  return true;
+}
+
+// Launcher recovery only validates this allocation. The journaled cutover owns
+// adoption and release; in particular, reading a chain here must not settle an
+// interrupted publication or consume any of its source links.
+export function assertRecoverableStagingCutoverHostLock({
+  appDirectory, bridgeSha256, bundleSha256, legacyAppMode, legacyComposeMode,
+  legacyComposeSha256, legacyMarkerMode, legacyMarkerSha256, lockDirectory,
+} = {}) {
+  const options = operationOptions();
+  const resolvedLock = exactAbsolutePath(lockDirectory, 'staging cutover host-lock path');
+  const parent = safeParent(resolvedLock, options);
+  const initial = readRecord(path.join(resolvedLock, OWNER_FILE), options);
+  const binding = bindingFromOptions({ appDirectory, bridgeSha256, bundleSha256,
+    legacyAppMode, legacyComposeMode, legacyComposeSha256, legacyMarkerMode,
+    legacyMarkerSha256, legacyAuthoritySha256: initial.record.binding.legacyAuthoritySha256,
+    nonce: initial.record.binding.nonce });
+  const journal = safeRecordFile(binding.journalPath, { ...options, allowedLinks: [1] });
+  const journalNonce = readCutoverJournal({ ...binding, file: binding.journalPath });
+  const expectedNonce = sha256(['easyboost-staging-cutover-v1', bridgeSha256,
+    legacyMarkerSha256, legacyComposeSha256, legacyAppMode, legacyMarkerMode,
+    legacyComposeMode, binding.legacyAuthoritySha256, bundleSha256].join('\0'));
+  if (journalNonce !== binding.nonce || journalNonce !== expectedNonce) {
+    throw lockError('staging cutover host-lock journal nonce does not match the transition');
+  }
+  const inventory = fs.opendirSync(path.dirname(resolvedLock));
+  try {
+    for (let count = 0, entry; (entry = inventory.readSync()) !== null; count += 1) {
+      if (count >= 4096 || entry.name === path.basename(initialCandidateDirectory(resolvedLock))
+          || entry.name === path.basename(releasedTombstone(resolvedLock))
+          || (entry.name.startsWith(`${path.basename(resolvedLock)}.claim-`)
+            && entry.name.endsWith('.preparing'))) {
+        throw lockError('staging cutover host-lock retains an unresolved publication');
+      }
+    }
+  } finally { inventory.closeSync(); }
+  const chain = readChain(resolvedLock, binding, options, { settlePublications: false });
+  for (const claim of chain.claims) {
+    if (ownerState(claim.record.owner, options) !== 'dead') throw locked(resolvedLock);
+    const confirmed = readRecord(claim.file, options);
+    if (!sameIdentity(confirmed.identity, claim.identity)
+        || confirmed.identity.ctimeNs !== claim.identity.ctimeNs
+        || Number(confirmed.identity.nlink) !== 1 || !confirmed.bytes.equals(claim.bytes)) {
+      throw lockError('staging cutover host-lock changed during recovery validation');
+    }
+  }
+  const directory = safeDirectory(resolvedLock, { ...options, expectedIdentity: chain.directoryIdentity,
+    expectedMode: 0o700 });
+  if (directory.ctimeNs !== chain.directoryIdentity.ctimeNs) {
+    throw lockError('staging cutover host-lock directory changed during recovery validation');
+  }
+  if (readCutoverJournal({ ...binding, file: binding.journalPath }) !== journalNonce) {
+    throw lockError('staging cutover host-lock journal changed during recovery validation');
+  }
+  const confirmedJournal = safeRecordFile(binding.journalPath, { ...options,
+    allowedLinks: [1], expectedIdentity: journal.identity });
+  if (confirmedJournal.identity.ctimeNs !== journal.identity.ctimeNs
+      || confirmedJournal.identity.size !== journal.identity.size
+      || !confirmedJournal.bytes.equals(journal.bytes)) {
+    throw lockError('staging cutover host-lock journal allocation changed during recovery validation');
+  }
+  assertParentUnchanged(resolvedLock, parent, options);
+  if (safeParent(resolvedLock, options).ctimeNs !== parent.ctimeNs) {
+    throw lockError('staging cutover host-lock parent changed during recovery validation');
+  }
   return true;
 }
 

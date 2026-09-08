@@ -34,6 +34,7 @@ import {
   sweepPosixSessionRetainedEvidence,
 } from './posix-session-supervisor.js';
 import { STAGING_COMMAND_CONTROL_ROOT_ENVIRONMENT } from './staging-command-supervisor.js';
+import { assertRecoverableStagingCutoverHostLock } from './staging-cutover-host-lock.js';
 import {
   STAGING_QUIESCENT_MAINTENANCE_ENVIRONMENT,
   bindStagingQuiescentMaintenanceRoot,
@@ -565,7 +566,39 @@ function boundHostGuardRetirement(bound, environment, maintenance) {
   };
 }
 
-function recoverBoundHostGuard(environment, maintenance) {
+function validateRetainedCutoverHostGuard(script, args, environment, maintenance) {
+  maintenance.assertHostGuardMaintenance();
+  const installRoot = maintenance.installRoot;
+  if (typeof installRoot !== 'string' || !path.isAbsolute(installRoot)
+      || path.resolve(installRoot) !== installRoot
+      || args.length !== 9 || args[7] !== 'immutable-archive-v4'
+      || !TOKEN_PATTERN.test(args[8] ?? '')
+      || script !== path.join(installRoot, 'generations', args[8], 'staging-cutover.sh')) {
+    return false;
+  }
+  if (typeof args[0] !== 'string' || !path.isAbsolute(args[0])
+      || path.resolve(args[0]) !== args[0]) {
+    throw new Error('staging cutover recovery archive path is invalid');
+  }
+  const directory = hostGuardPath(environment);
+  // File presence selects a parser only. All typed binding, journal, ownership
+  // and allocation checks below must succeed before leaving the guard intact.
+  if (pathIsAbsent(path.join(directory, 'owner.json'))) return false;
+  const appDirectory = hostGuardAppPath(environment);
+  const guardIdentity = hostGuardIdentity(directory, true);
+  const appIdentity = hostGuardIdentity(appDirectory, true);
+  assertRecoverableStagingCutoverHostLock({ appDirectory, lockDirectory: directory,
+    bridgeSha256: args[1], legacyMarkerSha256: args[2], legacyComposeSha256: args[3],
+    legacyAppMode: args[4], legacyMarkerMode: args[5], legacyComposeMode: args[6],
+    bundleSha256: args[8] });
+  sameHostGuardValue(hostGuardIdentity(directory, true), guardIdentity);
+  sameHostGuardValue(hostGuardIdentity(appDirectory, true), appIdentity);
+  maintenance.assertHostGuardMaintenance();
+  return true;
+}
+
+function recoverBoundHostGuard(environment, maintenance, script, args,
+  deadlineControlRoot, sessionControlRoot) {
   const directory = hostGuardPath(environment);
   if (pathIsAbsent(directory)) {
     const parent = path.dirname(directory);
@@ -586,6 +619,22 @@ function recoverBoundHostGuard(environment, maintenance) {
     return false;
   }
   if (!maintenance.reclaimCommandControls) return false;
+  if (validateRetainedCutoverHostGuard(script, args, environment, maintenance)) {
+    // The typed journal binds archive content, but not the original archive
+    // pathname or launcher namespaces. Only a verified continuation profile
+    // can attest that the original invocation's controls were recovered.
+    const context = Object.freeze({ script, args: Object.freeze([...args]),
+      deadlineControlRoot, sessionControlRoot, appDirectory: hostGuardAppPath(environment),
+      lockDirectory: directory, installRoot: maintenance.installRoot });
+    if (typeof maintenance.assertCutoverContinuation !== 'function'
+        || maintenance.assertCutoverContinuation(context) !== true) {
+      throw new Error('staging cutover continuation requires its verified original invocation');
+    }
+    if (!validateRetainedCutoverHostGuard(script, args, environment, maintenance)) {
+      throw new Error('staging cutover guard changed after continuation validation');
+    }
+    return false;
+  }
   const bound = readBoundHostGuard(directory);
   const { context } = bound.association;
   const originalMaintenance = maintenance.bindings.has(context.deadlineControlRoot)
@@ -618,9 +667,10 @@ function prepareQuiescentMaintenance(environment, roots) {
   if (sanitizedEnvironment[STAGING_QUIESCENT_MAINTENANCE_ENVIRONMENT] === undefined) {
     return Object.freeze({ bindings: new Map(), environment: sanitizedEnvironment });
   }
+  const installRoot = installedHelperRootForMaintenance();
   const lockProof = consumeStagingQuiescentMaintenanceLock({
     environment: sanitizedEnvironment,
-    expectedInstallRoot: installedHelperRootForMaintenance(),
+    expectedInstallRoot: installRoot,
   });
   const bindings = new Map();
   for (const root of roots) {
@@ -630,6 +680,7 @@ function prepareQuiescentMaintenance(environment, roots) {
   return Object.freeze({
     bindings,
     environment: sanitizedEnvironment,
+    installRoot,
     assertHostGuardMaintenance() {
       consumeStagingQuiescentMaintenanceLock({
         environment: { ...environment },
@@ -1433,11 +1484,13 @@ export function recoverStagingTransaction({
     if (beforeCompleteRecovery !== undefined) beforeCompleteRecovery();
     else if (maintenance.assertHostGuardMaintenance !== undefined
         && !pathIsAbsent(hostGuardPath(environment))) {
-      const bound = readBoundHostGuard(hostGuardPath(environment));
-      if (bound.association.context.controlDirectory !== sessionDirectory) {
-        throw new Error('staging host guard belongs to another transaction');
+      if (!validateRetainedCutoverHostGuard(script, args, environment, maintenance)) {
+        const bound = readBoundHostGuard(hostGuardPath(environment));
+        if (bound.association.context.controlDirectory !== sessionDirectory) {
+          throw new Error('staging host guard belongs to another transaction');
+        }
+        boundHostGuardRetirement(bound, environment, maintenance)();
       }
-      boundHostGuardRetirement(bound, environment, maintenance)();
     }
     completedHostGuardAssociation = assertPosixSessionHostGuardRetired(sessionDirectory);
   } catch (cause) {
@@ -1541,7 +1594,8 @@ export function runStagingTransaction({
   ]);
   if (maintenance.assertHostGuardMaintenance !== undefined) {
     try {
-      if (recoverBoundHostGuard(environment, maintenance)) return Promise.resolve(70);
+      if (recoverBoundHostGuard(environment, maintenance, script, args,
+        resolvedDeadlineRoot, resolvedSessionRoot)) return Promise.resolve(70);
     } catch (error) {
       processObject.stderr?.write(`HOST_OPERATION_LOCKED: ${diagnosticErrorMessages(error).join('; ')}\n`);
       if (error.recoveryAuthority) reportRecoveryRequired(error.recoveryAuthority);

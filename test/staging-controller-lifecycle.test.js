@@ -16,6 +16,7 @@ const modules = [
   'posix-session-supervisor.js', 'staging-command-supervisor.js',
   'staging-deadline-control.js', 'staging-quiescent-maintenance.js',
   'staging-transaction-supervisor.js',
+  'staging-cutover-host-lock.js', 'staging-runtime-authority.js', 'staging-release-archive.js',
 ];
 
 // Keep the acquiring process alive across exec: the kernel must identify the
