@@ -135,7 +135,7 @@ fi
 if [ "\${1:-}" = compose ]; then
   printf '%s\n' "$*" >> "$BARRIER_DIR/compose-invocations"
   case " $* " in
-    *" config --format json "*) record_phase config-json-enter; printf '%s' "$RESOLVED_COMPOSE_JSON"; record_phase config-json-complete ;;
+    *" config --format json "*) record_phase config-json-enter; if [[ " $* " == *" -f - "* ]]; then /usr/bin/cat > /dev/null || exit; fi; printf '%s' "$RESOLVED_COMPOSE_JSON"; record_phase config-json-complete ;;
     *" config --quiet "*) record_phase config-quiet-enter; :; record_phase config-quiet-complete ;;
     *" ps -q app "*) echo fake-container ;;
     *" ps --status running postgres --quiet "*) : ;;
@@ -223,11 +223,7 @@ async function release(root, name, copy) {
   await Promise.all([
     fs.writeFile(path.join(source, '.dockerignore'), '/backups\n/rollbacks\n'),
     fs.writeFile(path.join(source, 'Dockerfile'), 'FROM scratch\n'),
-    fs.writeFile(path.join(source, 'compose.staging.yml'), [
-      'services:', '  app:', '    image: easyboost-staging-app:local',
-      '    pull_policy: never', '    build:',
-      '      context: ./.guarded-staging-build-context-required', '',
-    ].join('\n')),
+    fs.copyFile(path.resolve('compose.staging.yml'), path.join(source, 'compose.staging.yml')),
     fs.writeFile(path.join(source, `${name}.txt`), `${copy}\n`),
   ]);
   const archive = path.join(root, `${name}.tar.gz`);

@@ -34,6 +34,7 @@ jobs:
           node --check scripts/staging-cutover-host-lock.js
           cp .env.staging.example .env.staging
           docker compose -f compose.staging.yml --env-file .env.staging config --quiet
+          EASYBOOST_REQUIRE_REAL_COMPOSE=1 node --test test/staging-compose-contract.test.js
       - name: PostgreSQL repository integration
         run: npm run test:postgres
       - name: Run the canonical one-build release gate

@@ -1,5 +1,8 @@
 * text=auto
 
+# The staging helper verifies literal template bytes on every platform.
+compose.staging.yml text eol=lf
+
 *.png binary
 *.jpg binary
 *.ico binary

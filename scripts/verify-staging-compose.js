@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_CONFIG_BYTES = 4 * 1024 * 1024;
+// This literal source contract is part of the trusted helper generation, not an
+// operator-supplied digest. Environment references in these bytes still resolve
+// against the protected environment at runtime. Intentional template changes
+// require a reviewed helper update, even when they are whitespace-only.
+const APPROVED_COMPOSE_SOURCE_SHA256 = 'af431736fd9a293a517fc4024785d6da024cc7dffb6428e1649babf1ce7c7fdc';
 const CANONICAL_IMAGE_ID = /^sha256:[0-9a-f]{64}$/u;
 export const STAGING_COMPOSE_PROTOCOL = 'immutable-archive-v4';
 const APP_ENVIRONMENT_NAMES = Object.freeze([
@@ -157,7 +163,22 @@ function portableAbsolute(value, base) {
   return path.posix.normalize(normalized).replace(/\/$/u, '');
 }
 
-export function verifyStagingComposeModel(model, expectedContext, expectedPostgresImageId) {
+function emptyPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && [Object.prototype, null].includes(Object.getPrototypeOf(value))
+    && Reflect.ownKeys(value).length === 0;
+}
+
+function sourceDefaultKeys(value, sourceVerified, names, label) {
+  if (!sourceVerified || !value || typeof value !== 'object') return [];
+  return names.filter((name) => {
+    if (!Object.hasOwn(value, name)) return false;
+    if (value[name] !== null) fail(`${label} has an unapproved ${name}`);
+    return true;
+  });
+}
+
+function verifyComposeModel(model, expectedContext, expectedPostgresImageId, sourceVerified) {
   if (!CANONICAL_IMAGE_ID.test(expectedPostgresImageId || '')) {
     fail('captured postgres image authority is not canonical');
   }
@@ -166,12 +187,16 @@ export function verifyStagingComposeModel(model, expectedContext, expectedPostgr
   if (model.name !== 'easyboost-staging') fail('project name is unapproved');
   exactKeys(model.services, ['app', 'postgres'], 'service allowlist');
   const { app, postgres } = model.services;
+  const omittedSourceEnvFile = sourceVerified && app && !Object.hasOwn(app, 'env_file');
   exactKeys(app, [
-    'build', 'depends_on', 'environment', 'env_file', 'image', 'networks', 'ports',
+    'build', 'depends_on', 'environment', 'image', 'networks', 'ports',
     'pull_policy', 'restart',
+    ...(omittedSourceEnvFile ? [] : ['env_file']),
+    ...sourceDefaultKeys(app, sourceVerified, ['command', 'entrypoint'], 'app service'),
   ], 'app service');
   exactKeys(postgres, [
     'environment', 'healthcheck', 'image', 'networks', 'pull_policy', 'restart', 'volumes',
+    ...sourceDefaultKeys(postgres, sourceVerified, ['command', 'entrypoint'], 'postgres service'),
   ], 'postgres service');
   if (app.image !== 'easyboost-staging-app:local' || app.pull_policy !== 'never') {
     fail('app image/pull policy is not local-only');
@@ -199,9 +224,11 @@ export function verifyStagingComposeModel(model, expectedContext, expectedPostgr
   if (!dependency || typeof dependency !== 'object' || Array.isArray(dependency)) {
     fail('app dependency is not a resolved health-gated object');
   }
-  exactKeys(dependency, ['condition', 'required', 'restart'], 'app dependency');
+  const omittedDependencyRestart = sourceVerified && !Object.hasOwn(dependency, 'restart');
+  exactKeys(dependency, ['condition', 'required',
+    ...(omittedDependencyRestart ? [] : ['restart'])], 'app dependency');
   if (dependency.condition !== 'service_healthy' || dependency.required !== true
-      || dependency.restart !== false) {
+      || (!omittedDependencyRestart && dependency.restart !== false)) {
     fail('app dependency condition is not health-gated');
   }
   if (postgres.depends_on && Object.keys(postgres.depends_on).length) {
@@ -233,26 +260,35 @@ export function verifyStagingComposeModel(model, expectedContext, expectedPostgr
       || port.protocol !== 'tcp' || port.mode !== 'ingress') {
     fail('app port is not loopback-bound to the approved target');
   }
-  if (!Array.isArray(app.env_file) || app.env_file.length !== 1) fail('app env_file is unapproved');
-  const entry = app.env_file[0];
-  exactKeys(entry, ['path', 'required'], 'app env_file entry');
-  if (portableAbsolute(entry.path ?? '', expected) !== path.posix.join(path.posix.dirname(expected), '.env.staging')
-      || entry.required !== true) {
-    fail('app env_file is not the protected staging environment');
+  // Real Compose removes env_file after loading its values. Its provenance is
+  // proven by the exact raw template, never fabricated into the resolved model.
+  if (!omittedSourceEnvFile) {
+    if (!Array.isArray(app.env_file) || app.env_file.length !== 1) fail('app env_file is unapproved');
+    const entry = app.env_file[0];
+    exactKeys(entry, ['path', 'required'], 'app env_file entry');
+    if (portableAbsolute(entry.path ?? '', expected) !== path.posix.join(path.posix.dirname(expected), '.env.staging')
+        || entry.required !== true) {
+      fail('app env_file is not the protected staging environment');
+    }
   }
 
   if (!Array.isArray(postgres.volumes) || postgres.volumes.length !== 1) {
     fail('postgres storage authority is unapproved');
   }
   const volume = postgres.volumes[0];
-  exactKeys(volume, ['source', 'target', 'type'], 'postgres volume');
+  const volumeDefault = sourceVerified && volume && Object.hasOwn(volume, 'volume');
+  exactKeys(volume, ['source', 'target', 'type', ...(volumeDefault ? ['volume'] : [])], 'postgres volume');
+  if (volumeDefault && !emptyPlainObject(volume.volume)) fail('postgres volume has unapproved options');
   if (volume.type !== 'volume' || volume.source !== 'postgres-data'
       || volume.target !== '/var/lib/postgresql/data') {
     fail('postgres must use only the approved named volume');
   }
 
   exactObjectMembers(model.networks, ['backend'], 'top-level networks');
-  exactKeys(model.networks.backend, ['name'], 'backend network');
+  const ipamDefault = sourceVerified && model.networks.backend
+    && Object.hasOwn(model.networks.backend, 'ipam');
+  exactKeys(model.networks.backend, ['name', ...(ipamDefault ? ['ipam'] : [])], 'backend network');
+  if (ipamDefault && !emptyPlainObject(model.networks.backend.ipam)) fail('backend network has unapproved IPAM');
   if (model.networks.backend.name !== 'easyboost-staging_backend') {
     fail('backend network name is not staging-scoped');
   }
@@ -264,13 +300,109 @@ export function verifyStagingComposeModel(model, expectedContext, expectedPostgr
   return { services: 2 };
 }
 
+export function verifyStagingComposeModel(model, expectedContext, expectedPostgresImageId) {
+  return verifyComposeModel(model, expectedContext, expectedPostgresImageId, false);
+}
+
+function verifyComposeSource(source) {
+  if (!Buffer.isBuffer(source) || source.length < 1 || source.length > MAX_CONFIG_BYTES) {
+    fail('Compose source must be bounded raw bytes');
+  }
+  if (crypto.createHash('sha256').update(source).digest('hex') !== APPROVED_COMPOSE_SOURCE_SHA256) {
+    fail('Compose source is not the approved literal template');
+  }
+}
+
+export function verifyStagingComposeWithSource(model, expectedContext, expectedPostgresImageId, source) {
+  verifyComposeSource(source);
+  return verifyComposeModel(model, expectedContext, expectedPostgresImageId, true);
+}
+
+function sourceIdentity(stat) {
+  return [stat.dev, stat.ino, stat.mode, stat.nlink, stat.uid, stat.gid,
+    stat.size, stat.mtimeNs, stat.ctimeNs].map(String).join(':');
+}
+
+function readSourceFile(sourcePath) {
+  const before = fs.lstatSync(sourcePath, { bigint: true });
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n
+      || before.size < 1n || before.size > BigInt(MAX_CONFIG_BYTES)) {
+    fail('Compose source file must be bounded, regular and single-link');
+  }
+  if (process.platform !== 'win32' && !Number.isInteger(fs.constants.O_NOFOLLOW)) {
+    fail('Compose source requires no-follow support');
+  }
+  const descriptor = fs.openSync(sourcePath, fs.constants.O_RDONLY
+    | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  try {
+    const identity = sourceIdentity(before);
+    if (sourceIdentity(fs.fstatSync(descriptor, { bigint: true })) !== identity) {
+      fail('Compose source changed while opening');
+    }
+    const bytes = Buffer.alloc(Number(before.size));
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = fs.readSync(descriptor, bytes, offset, bytes.length - offset, offset);
+      if (count === 0) fail('Compose source ended during bounded read');
+      offset += count;
+    }
+    if (sourceIdentity(fs.fstatSync(descriptor, { bigint: true })) !== identity
+        || sourceIdentity(fs.lstatSync(sourcePath, { bigint: true })) !== identity) {
+      fail('Compose source changed during read');
+    }
+    verifyComposeSource(bytes);
+    return { bytes, identity };
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+async function captureSource(mode, sourcePath) {
+  if (mode === '--source-file') return readSourceFile(sourcePath);
+  // These modules are already in the verified helper generation. No YAML parser
+  // or package outside that generation is trusted for literal source authority.
+  const [{ emitReleaseCompose, ARCHIVE_LIMITS }, { captureBoundedFileAuthority }] = await Promise.all([
+    import('./staging-release-archive.js'), import('./staging-bounded-stream.js'),
+  ]);
+  const capture = () => captureBoundedFileAuthority({ inputPath: sourcePath,
+    maximumBytes: ARCHIVE_LIMITS.maxCompressedBytes });
+  const identity = JSON.stringify(capture());
+  const chunks = [];
+  let total = 0;
+  await emitReleaseCompose({ archivePath: sourcePath, writeChunk(chunk) {
+    if (chunk.length > MAX_CONFIG_BYTES - total) fail('Compose source exceeds its byte bound');
+    total += chunk.length;
+    chunks.push(Buffer.from(chunk));
+    return chunk.length;
+  } });
+  if (JSON.stringify(capture()) !== identity) fail('Compose source archive changed during read');
+  const bytes = Buffer.concat(chunks);
+  verifyComposeSource(bytes);
+  return { bytes, identity };
+}
+
 async function run() {
   if (process.argv[2] === '--protocol' && process.argv.length === 3) {
     console.log(STAGING_COMPOSE_PROTOCOL);
     return;
   }
+  if (['--emit-source-file', '--emit-source-archive'].includes(process.argv[2])) {
+    if (process.argv.length !== 4 || !process.argv[3]) fail('Compose source arguments are invalid');
+    const mode = process.argv[2].replace('--emit-', '--');
+    const captured = await captureSource(mode, process.argv[3]);
+    // Nothing is emitted before the complete literal and filesystem/archive
+    // proof. Docker receives these exact bytes via stdin, not a second path read.
+    process.stdout.write(captured.bytes);
+    return;
+  }
   const expectedContext = process.argv[2];
   if (!expectedContext) fail('expected context is invalid');
+  const [sourceMode, sourcePath] = process.argv.slice(3);
+  if (process.argv.length !== 3 && (process.argv.length !== 5
+      || !['--source-file', '--source-archive'].includes(sourceMode) || !sourcePath)) {
+    fail('Compose source arguments are invalid');
+  }
+  const captured = sourceMode ? await captureSource(sourceMode, sourcePath) : null;
   const chunks = [];
   let bytes = 0;
   for await (const chunk of process.stdin) {
@@ -284,11 +416,17 @@ async function run() {
   } catch {
     fail('resolved model is not JSON');
   }
-  verifyStagingComposeModel(
-    model,
-    expectedContext,
-    process.env.EASYBOOST_STAGING_POSTGRES_IMAGE_ID,
-  );
+  if (captured) {
+    const after = await captureSource(sourceMode, sourcePath);
+    if (after.identity !== captured.identity || !after.bytes.equals(captured.bytes)) {
+      fail('Compose source changed while resolving its model');
+    }
+    verifyStagingComposeWithSource(model, expectedContext,
+      process.env.EASYBOOST_STAGING_POSTGRES_IMAGE_ID, captured.bytes);
+  } else {
+    verifyStagingComposeModel(model, expectedContext,
+      process.env.EASYBOOST_STAGING_POSTGRES_IMAGE_ID);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

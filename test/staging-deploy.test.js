@@ -217,16 +217,7 @@ async function createRelease(root, name, marker) {
       '/backups', '/rollbacks', '/.release-sha256', '/.staging-release.lock', '',
     ].join('\n')),
     fs.writeFile(path.join(directory, 'Dockerfile'), 'FROM scratch\nCOPY shared.txt /shared.txt\n'),
-    fs.writeFile(path.join(directory, 'compose.staging.yml'), [
-      'name: easyboost-staging',
-      'services:',
-      '  app:',
-      '    image: easyboost-staging-app:local',
-      '    pull_policy: never',
-      '    build:',
-      '      context: ./.guarded-staging-build-context-required',
-      '',
-    ].join('\n')),
+    fs.copyFile(path.resolve('compose.staging.yml'), path.join(directory, 'compose.staging.yml')),
     fs.writeFile(path.join(directory, 'shared.txt'), `${marker}\n`),
     fs.writeFile(path.join(directory, `${marker}-only.txt`), `${marker}-only\n`),
     fs.writeFile(path.join(directory, 'scripts', 'release.sh'), '#!/bin/sh\n'),
@@ -307,6 +298,7 @@ async function writeFakeCommands(root) {
     '  while [ "$#" -gt 0 ]; do case "$1" in --signal=*|--kill-after=*) shift ;; *s) shift; break ;; *) break ;; esac; done',
     '  if [ "${FAKE_WORKSPACE_PARENT_REBOUND_BEFORE_CREATE:-0}" = "1" ] && [[ " $* " == *"staging-runtime-authority.js capture-optional-file $STAGING_APP_DIR/.staging-recovery-required "* ]] && [ ! -f "$COMMAND_LOG.workspace-parent-rebound" ]; then "$@" || return; rebind_workspace_parent; return; fi',
     '  if [ "${FAKE_BOUNDED_COMPOSE_TIMEOUT:-0}" = "1" ] && [[ " $* " == *" config --format json "* ]]; then return 124; fi',
+    '  if [ "${1:-}" = node ] && [[ "${2:-}" == */verify-staging-compose.js ]] && [[ "${3:-}" == --emit-source-* ]]; then printf "%s\\n" "$4" > "$COMMAND_LOG.config-source"; fi',
     '  if [ "${FAKE_WORKSPACE_REBOUND_BEFORE_PREVIOUS_FREEZE:-0}" = "1" ] && [[ " $* " == *"staging-runtime-authority.js read-sha $STAGING_APP_DIR/.release-sha256 "* ]] && [ ! -f "$COMMAND_LOG.workspace-rebound" ]; then "$@" || return; rebind_workspace; return; fi',
     '  if [ "${FAKE_BACKUP_WRITE_TIMEOUT:-0}" = "1" ] && [[ " $* " == *staging-bounded-stream.js* ]] && [[ " $* " == *"/database-backup.dump "* ]]; then return 124; fi',
     '  if [ "${FAKE_BACKUP_FILE_SYNC_FAIL:-0}" = "1" ] && [[ " $* " == *"staging-bounded-stream.js fsync-file "* ]] && [[ " $* " == *"/backups/"* ]]; then return 124; fi',
@@ -417,7 +409,8 @@ async function writeFakeCommands(root) {
     '  if [[ " $* " == *" config --format json "* ]]; then',
     '    if [ "$1" = "compose" ] && [[ " $* " == *" -f - "* ]]; then /usr/bin/cat > /dev/null || return; fi',
     '    if [ "${FAKE_POSTGRES_RETAG_AFTER_CAPTURE:-0}" = "1" ] && [ ! -f "$COMMAND_LOG.postgres-retagged" ]; then : > "$COMMAND_LOG.postgres-retagged"; fi',
-    '    if [ -n "${FAKE_RESOLVED_COMPOSE_CANDIDATE_JSON:-}" ] && [[ "$*" == *"/candidate/compose.staging.yml"* ]]; then printf "%s" "$FAKE_RESOLVED_COMPOSE_CANDIDATE_JSON"; else printf "%s" "$FAKE_RESOLVED_COMPOSE_JSON"; fi',
+    '    config_source=""; [ ! -f "$COMMAND_LOG.config-source" ] || config_source="$(cat "$COMMAND_LOG.config-source")"',
+    '    if [ -n "${FAKE_RESOLVED_COMPOSE_CANDIDATE_JSON:-}" ] && [[ "$config_source" == *"/candidate/compose.staging.yml" ]]; then printf "%s" "$FAKE_RESOLVED_COMPOSE_CANDIDATE_JSON"; else printf "%s" "$FAKE_RESOLVED_COMPOSE_JSON"; fi',
     '    return 0',
     '  fi',
     '  if [ "$1" = "build" ]; then',
@@ -2286,7 +2279,7 @@ test('deploy rejects traversal, protected runtime paths and links before Docker'
   }
 });
 
-test('resolved Compose authority rejects comment-spoofed image and context values before build', async (context) => {
+test('literal Compose authority rejects comment-spoofed image and context values before build', async (context) => {
   const probe = runBash(['--version']);
   if (!probe) return context.skip('Git Bash is not installed');
   const fixture = await createFixture();
@@ -2308,7 +2301,7 @@ test('resolved Compose authority rejects comment-spoofed image and context value
   const result = runDeploy(fixture, { FAKE_RESOLVED_COMPOSE_INVALID: '1' });
   assert.equal(result.status, 65, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stderr,
-    /exact stable local image|unverified image|resolved fail-closed|local-only/u);
+    /Compose source is not the approved literal template/u);
   assert.equal(await fs.readFile(path.join(fixture.appDir, 'shared.txt'), 'utf8'), 'old\n');
   const log = await fs.readFile(fixture.commandLog, 'utf8');
   assert.match(log, / config --format json$/mu);

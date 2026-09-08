@@ -246,11 +246,12 @@ validate_staging_compose_archive_contract() {
   require_local_dependency_images || return 1
   expected_context="$(run_bounded "$COMMAND_SECONDS" readlink -m \
     "$app_dir/.guarded-staging-build-context-required")" || return 1
-  if ! run_bounded "$ARCHIVE_INSPECT_SECONDS" node "$archive_tool" \
-      emit-compose "$candidate_archive" \
+  if ! run_bounded "$ARCHIVE_INSPECT_SECONDS" node "$compose_contract_tool" \
+      --emit-source-archive "$candidate_archive" \
     | run_bounded "$COMMAND_SECONDS" docker compose --project-directory "$app_dir" \
       -f - --env-file "$env_file" config --format json 2>/dev/null \
-    | run_bounded "$COMMAND_SECONDS" node "$compose_contract_tool" "$expected_context"; then
+    | run_bounded "$COMMAND_SECONDS" node "$compose_contract_tool" "$expected_context" \
+      --source-archive "$candidate_archive"; then
     echo 'unsafe release archive: invalid staging Compose configuration' >&2
     return 1
   fi
