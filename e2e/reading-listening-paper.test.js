@@ -66,6 +66,19 @@ async function paperMetrics(page,screenId,prefix){
       nav:{hidden:document.getElementById('aisy-shell-nav').hidden,inert:document.getElementById('aisy-shell-nav').inert},
       localNavVisible:[...screen.querySelectorAll('.navclay')].some(node=>node.getClientRects().length),
       controls,
+      // Temporary CI148 geometry evidence, read last to preserve the original assertion measurements.
+      viewportGeometry:(()=>{
+        const root=document.documentElement,body=document.body,bodyStyle=getComputedStyle(body);
+        const box=node=>{const bounds=rect(node);return{top:bounds.top,right:bounds.right,bottom:bounds.bottom,left:bounds.left,width:bounds.width,height:bounds.height}};
+        const pixels=value=>{const number=Number.parseFloat(value);return Number.isFinite(number)?number:null};
+        const visual=window.visualViewport;
+        return{
+          root:{...box(root),clientWidth:root.clientWidth,clientHeight:root.clientHeight,offsetWidth:root.offsetWidth,offsetHeight:root.offsetHeight},
+          body:{...box(body),clientWidth:body.clientWidth,clientHeight:body.clientHeight,offsetWidth:body.offsetWidth,offsetHeight:body.offsetHeight,scrollWidth:body.scrollWidth,scrollHeight:body.scrollHeight,minHeightPx:pixels(bodyStyle.minHeight),minBlockSizePx:pixels(bodyStyle.minBlockSize)},
+          visualViewport:visual?{width:visual.width,height:visual.height,offsetLeft:visual.offsetLeft,offsetTop:visual.offsetTop,pageLeft:visual.pageLeft,pageTop:visual.pageTop,scale:visual.scale}:null,
+          scrollX,scrollY,
+        };
+      })(),
     };
   },{screenId,prefix});
 }
