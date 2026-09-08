@@ -8,6 +8,7 @@ import express from 'express';
 
 import { createVoiceTutorRoutes, rebuildSourceCapsule } from '../routes/voice-tutor.js';
 import { publicSpeakingReview, scoreSpeakingTask } from '../speaking/fipi-scoring.js';
+import { SPEAKING_PRONUNCIATION_POINTER_TTL_MS } from '../speaking/learning-loop.js';
 import { SPEAKING_TASK2_CATALOG } from '../public/content/speaking/task2-v1.js';
 import { createFileRepository } from '../storage/file-repository.js';
 import {
@@ -1070,10 +1071,21 @@ test('speaking review tracer uses the stored transcript and rejects stale or inc
       repository, owner, storedPronunciation.capsule, NOW,
     );
     assert.equal(rebuiltPronunciation.item.reference.pronunciationError.phoneme, 'w');
+    const maxScoreAttempt = await repository.getSpeakingAttempt(owner, maxScoreAttemptId);
+    const pronunciationExpiresAt = new Date(
+      new Date(maxScoreAttempt.evaluated_at).getTime() + SPEAKING_PRONUNCIATION_POINTER_TTL_MS,
+    );
+    assert.deepEqual(
+      await rebuildSourceCapsule(
+        repository, owner, storedPronunciation.capsule,
+        new Date(pronunciationExpiresAt.getTime() - 1),
+      ),
+      rebuiltPronunciation,
+    );
     await assert.rejects(
       rebuildSourceCapsule(
         repository, owner, storedPronunciation.capsule,
-        new Date('2026-10-08T08:00:00.000Z'),
+        pronunciationExpiresAt,
       ),
       (error) => error.code === 'VOICE_TUTOR_PRONUNCIATION_POINTER_EXPIRED',
     );
