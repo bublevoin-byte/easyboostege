@@ -2274,7 +2274,7 @@ test('Linux launcher exports a live fd8 flock proof for the exact canonical main
         assert.equal(observed.dev, String(lockStat.dev));
         assert.equal(observed.ino, String(lockStat.ino));
         assert.match(observed.fdinfoLock, new RegExp(
-          `^lock:\\s+[0-9]+:\\s+FLOCK\\s+ADVISORY\\s+WRITE\\s+[1-9][0-9]*`
+          `^lock:\\s+[0-9]+:\\s+FLOCK\\s+ADVISORY\\s+WRITE\\s+(?:0|[1-9][0-9]*)`
           + `\\s+[0-9a-f]+:[0-9a-f]+:${observed.ino}\\s+0\\s+EOF$`,
           'iu',
         ), 'the actual consumer must observe an exclusive kernel lock attached to exact fd8');

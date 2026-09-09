@@ -89,12 +89,14 @@ function linuxDeviceParts(device) {
 
 function descriptorInfoProvesExclusiveLock(value, stat) {
   const { major, minor } = linuxDeviceParts(stat.dev);
+  // Linux can record PID 0 after the flock caller exits; the inherited file
+  // description still owns the lock. Bind its exact type/range/device/inode.
   for (const line of value.split(/\r?\n/u)) {
     if (!line) continue;
     const fields = line.trim().split(/\s+/u);
     if (fields.length !== 9 || fields[0] !== 'lock:' || !/^[1-9][0-9]*:$/u.test(fields[1])
         || fields[2] !== 'FLOCK' || fields[3] !== 'ADVISORY'
-        || fields[4] !== 'WRITE' || !/^(?:-1|[1-9][0-9]*)$/u.test(fields[5])
+        || fields[4] !== 'WRITE' || !/^(?:-1|0|[1-9][0-9]*)$/u.test(fields[5])
         || fields[7] !== '0' || fields[8] !== 'EOF') continue;
     const match = /^([a-f0-9]+):([a-f0-9]+):([0-9]+)$/iu.exec(fields[6]);
     if (match && BigInt(`0x${match[1]}`) === major && BigInt(`0x${match[2]}`) === minor
