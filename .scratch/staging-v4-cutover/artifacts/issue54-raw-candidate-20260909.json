@@ -1,0 +1,14 @@
+{
+  "status": "LOCAL TEST CANDIDATE ONLY; NOT ACCEPTED FOR OWNER USE",
+  "commit": "cdf01bdf275a31f078ff83e962f339f25f0f2fae",
+  "source": "C:/Users/Ригер/AppData/Local/Temp/easyboost-issue54-ci150-raw-423ee46af65f4d58ba92c3540bc4d1c9/source",
+  "bundleDigest": "6545702a046146dae62fdb594cfe5c605ff3706a22f00b2df23da8447f416270",
+  "rawGitBlobsVerified": 18,
+  "gitArchiveOptions": ["core.autocrlf=false", "core.eol=lf"],
+  "purpose": "Allow generated capsule tests against exact committed helper bytes while CI150 runs. No accepted receipt was fabricated or acceptance exporter bypassed.",
+  "excludedAttempt": {
+    "directory": "C:/Users/Ригер/AppData/Local/Temp/easyboost-issue54-ci150-candidate-bb5d02fe7bc24a35a949e83726e31225",
+    "reason": "Initial tar path translation then raw Git package.json CRLF mismatch; caught before any helper import. Preserved, not reused."
+  },
+  "ownerAcceptanceRequired": "Successful exact CI150, independent normal accepted helper export, complete final capsule tests/review. No live upload/install/recovery/deploy performed."
+}

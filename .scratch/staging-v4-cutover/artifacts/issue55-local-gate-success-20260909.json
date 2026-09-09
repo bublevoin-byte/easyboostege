@@ -1,0 +1,36 @@
+{
+  "scope": "issue55-post-reboot-cutover",
+  "observedAt": "2026-09-09T08:23:16Z",
+  "baseCommit": "cdf01bdf275a31f078ff83e962f339f25f0f2fae",
+  "run": "issue55-20260909-final",
+  "execSession": 20640,
+  "node": "v22.23.2",
+  "concurrency": 2,
+  "terminalExitCode": 0,
+  "lint": { "exitCode": 0, "elapsedMs": 26422, "frozenSourcesUnchanged": true },
+  "check": { "exitCode": 0, "elapsedMs": 25044, "frozenSourcesUnchanged": true },
+  "unit": {
+    "exitCode": 0,
+    "signal": null,
+    "elapsedMs": 3659876,
+    "frozenSourcesUnchanged": true,
+    "topLevelTests": 3265,
+    "tests": 3403,
+    "pass": 3221,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 182,
+    "todo": 0,
+    "reportedDurationMs": 3659423.3312
+  },
+  "separateActualEntryRegression": {
+    "cleanExport": "easyboost-issue55-clean-H27pCs",
+    "execSession": 18912,
+    "exitCode": 0,
+    "exactStagedSourceFiles": 31,
+    "bootTransition": "simulated inside isolated Linux fixture, not a real OS reboot",
+    "externalDockerAndReadiness": "synthetic fixture dependencies, not live VPS acceptance"
+  },
+  "independentReview": { "standardsFindings": 0, "specFindings": 0 },
+  "notPerformed": ["new-source CI acceptance", "repair55 upload or execution", "app Docker load or start", "DNS changes", "real VK login", "physical-phone acceptance"]
+}

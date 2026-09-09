@@ -2,6 +2,14 @@
 
 # The staging helper verifies literal template bytes on every platform.
 compose.staging.yml text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-capsule-bootstrap.py text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-capsule-entry.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-capsule-generator.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-capsule-metadata.probe.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-capsule-retired-observer.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-maintenance-adapter.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue54-metadata-entry.probe.mjs text eol=lf
+.scratch/staging-v4-cutover/debug/issue55-*.mjs text eol=lf
 
 *.png binary
 *.jpg binary

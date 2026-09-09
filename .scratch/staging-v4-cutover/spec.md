@@ -1,5 +1,116 @@
 # Staging v4 cutover
 
+## Post-reboot continuation — 2026-09-09
+
+### Problem Statement
+
+After the owner paid the VPS rental, access returned but the host had rebooted.
+The old app and database are healthy and the persistent journal/typed guard and
+bridge bytes survive. The accepted delivery profile intentionally refuses the
+now-missing original volatile control roots. The user needs the same interrupted
+metadata transition completed safely, then the already-built new app deployed.
+Payment and health200 do not establish that metadata transition has finished.
+
+### Solution
+
+Add a separately reviewed, explicitly post-reboot continuation boundary, without
+changing the accepted same-boot R2 contract. Use the original frozen command and
+persistent transition evidence plus a positive different-boot proof; never
+pretend replacement empty roots are the original recovered allocations.
+First implement and test locally. No live use until acceptance and independent
+review. Existing one-time deployment authority remains scoped to aisy.space,
+preserving all data and unrelated sites; it does not waive these safety checks.
+
+### User Stories
+
+1. As the owner, I want the interrupted installation resumed after a verified
+   reboot, so that a temporary billing outage does not require deleting data.
+2. As the owner, I want the former release journal preserved until its exact
+   transition finishes, so that no lock cleanup silently abandons work.
+3. As the owner, I want the old working app and database unchanged during this
+   metadata-only repair, so that existing services remain available.
+4. As the operator, I want changed-boot evidence distinguished from a same-boot
+   missing-root case, so that accidental removal cannot masquerade as recovery.
+5. As the operator, I want the original command and archive bytes verified, so
+   that alternate paths, inputs or helper generations cannot gain authority.
+6. As the operator, I want live, foreign, ambiguous and partially prepared state
+   to refuse before mutation, so that concurrent work is not overwritten.
+7. As the owner, I want a durable, exact result and retained evidence, so that an
+   SSH disconnect cannot be mistaken for completion or trigger a blind retry.
+8. As the owner, I want the existing same-boot guards and tests preserved, so
+   that supporting this host state does not weaken previous protections.
+
+### Implementation Decisions
+
+- Keep default recovery, same-boot adapter, old R2 capsule/profile and immutable
+  installed generation unchanged. A new profile is explicitly a boot transition,
+  not a recapture of the old profile's root or uploaded-file identities.
+- The pinned prior owner must be bound to the unchanged persistent typed journal,
+  original operation and prior boot. Prove the current kernel boot differs and
+  remains the expected observed boot at every relevant continuation boundary.
+- Positive read-only typed-chain verification and the real installed maintenance
+  lease remain required. Every original claim must be dead; PID alone is not proof.
+- Preserve the original complete nine-argument command, helper digest, all
+  persistent pins, archive digest and historical modes. Archive byte restoration
+  is distinct from identity restoration; never claim the old upload inode survived.
+- New control namespace provisioning, if needed, belongs to an explicit durable
+  boot-transition record with exact ownership, absence/no-clobber checks and
+  refusal on foreign or ambiguous pre-existing state. It is not proof of old
+  controller settlement. Do not invent alternate root paths or ignore old controls.
+- Only the existing journaled cutover may adopt/finalize its typed guard. Do not
+  call a generic cleanup, standalone acquire/release or production recovery as a
+  substitute. Preserve real supervision and final pair/marker/runtime postchecks.
+- Prefer the existing highest capsule/metadata-entry seam. No general retirement
+  redesign, broad refactor or new product/auth/dependency behavior.
+
+### Testing Decisions
+
+One tracer-bullet regression through the actual verified delivery continuation
+and supervised historical metadata entry: retained typed journal + known previous
+boot + absent old volatile roots -> exact transition completes. Prove RED first
+against the accepted R2 behavior; the live read-only prerequisite already fails
+on changed /tmp device. Use real Linux maintenance/controller/cutover producers;
+an injected kernel boot boundary must be labelled simulated, not a real VPS reboot.
+Add same-boot missing-root, wrong boot, changed command/archive, live/mixed owner,
+changed journal/persistent pin and foreign new namespace refusals at public seams.
+No mocks of internal acceptance returning true, no weakened old refusal tests.
+Mandatory lint/check/full tests and required CI before any runtime change is used
+on the server. Separate final live acceptance from local fixture success.
+
+### Out of Scope
+
+No server reboot, lock/journal deletion, immutable-generation replacement,
+unrelated site mutation, data migration, AI calls, dependency upgrades, DNS/VK
+changes or live bootstrap during local implementation. Do not claim deploy ready
+or pupil acceptance from this repair alone.
+
+### Further Notes
+
+#### Data-only OS-tool amendment — 2026-09-09
+
+Fresh server verification found Ubuntu unattended security updates completed
+at07:04:53, after the first postpayment observation. Package-manager evidence
+attributes replacements of curl and Python to those completed updates; no
+application, journal, guard, helper or private-Node authority change is inferred.
+The old pins correctly refuse. Do not disable integrity checks or rewrite R2.
+
+For this single delivery, preserve the original R2 approval/profile bytes and
+prepare a separately named approval derivative. Its only semantic change may be
+the exact verified `tools.curl` replacement inode and SHA256. Python is outside
+that approval schema: its separately authenticated launcher pin must match the
+verified updated interpreter. Record old/new package versions and identities,
+prove package verification, and independently compare the complete derivative.
+The new transition explicitly binds the derivative digest and a distinct unused
+delivery root/unit. Its `approval.json` is therefore the reviewed derivative,
+NOT the original R2 approval. All transaction/runtime/Node/directory pins and
+original nine arguments remain unchanged. No mismatching preparation/unit may
+be overwritten or cleaned. Frozen continuation runtime/tests are unchanged;
+full local/CI and fresh exact live verification remain mandatory.
+
+Read-only source of current state: postpayment receipt in this feature's artifacts.
+Current accepted app source and CI remain cdf01bdf/CI150. New admission behavior is
+not automatically accepted merely because that earlier source passed CI.
+
 ## Interrupted owner cutover postcheck — 2026-09-08
 
 Owner completed accepted d7 helper installation, private backed-up environment

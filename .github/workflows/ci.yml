@@ -54,3 +54,40 @@ jobs:
         run: npm run test:e2e:iphone-webkit
       - name: Validate AI quality tooling and engineering fixtures
         run: npm run quality:check
+
+  post-reboot-cutover:
+    # Independent fixture: no VPS, Docker socket, host PID namespace or writable
+    # host mount. SYS_ADMIN is only for a simulated boot-ID mount in the container.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.2
+      - name: Export immutable historical helper generations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/issue55-accepted" "$RUNNER_TEMP/issue55-candidate"
+          git archive 773f4d9096c36344b20ce4c7734ff5b3cd355485 package.json scripts | tar -x -C "$RUNNER_TEMP/issue55-accepted"
+          git archive cdf01bdf275a31f078ff83e962f339f25f0f2fae package.json scripts | tar -x -C "$RUNNER_TEMP/issue55-candidate"
+          for source in .scratch/staging-v4-cutover/debug/issue55-*.mjs; do
+            node --check "$source"
+          done
+      - name: Build isolated Linux fault-injection fixture
+        run: docker build --tag easyboost-issue55-ci --file .scratch/staging-v4-cutover/debug/tmpfs-linux-runtime/Dockerfile .scratch/staging-v4-cutover/debug/tmpfs-linux-runtime
+      - name: Verify real interrupted entry and post-reboot continuation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --init --network none --read-only --user 0:0 \
+            --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/issue55-accepted,target=/accepted,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/issue55-candidate,target=/candidate,readonly" \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=4g \
+            --workdir /repo --entrypoint node easyboost-issue55-ci \
+            /repo/.scratch/staging-v4-cutover/debug/issue55-post-reboot.probe.mjs
