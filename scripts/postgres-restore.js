@@ -79,6 +79,44 @@ function forwardChildStderr(source, destination, accountCaptureBytes = () => {})
   });
 }
 
+function dockerCommandCloseFailure(authority, { exitCode, signal }, commandLabel) {
+  if (authority?.kind !== 'posix-owned-session-wrapper') {
+    return exitCode === 0 ? null : new Error(`${commandLabel} failed with exit code ${exitCode}`);
+  }
+  // The owned POSIX wrapper closes by killing its group after publishing the
+  // target's authenticated result. Tree settlement is still proved separately.
+  if (exitCode !== null || signal !== 'SIGKILL') {
+    return new Error(
+      `${commandLabel} POSIX wrapper failed with exit code ${exitCode} and signal ${signal ?? 'none'}`,
+    );
+  }
+  if (typeof authority.targetStatus !== 'function') {
+    return new Error(`${commandLabel} POSIX target status authority is unavailable`);
+  }
+  let status;
+  try {
+    status = authority.targetStatus();
+  } catch (cause) {
+    return new Error(`${commandLabel} POSIX target status could not be authenticated`, { cause });
+  }
+  if (status?.state !== 'present') {
+    return new Error(`${commandLabel} POSIX target status could not be authenticated`,
+      status?.error ? { cause: status.error } : undefined);
+  }
+  if (status.errorCode !== null) {
+    return new Error(`${commandLabel} target could not start (${status.errorCode ?? 'unknown error'})`);
+  }
+  if (status.signal !== null) {
+    return new Error(`${commandLabel} target failed with signal ${status.signal}`);
+  }
+  if (!Number.isInteger(status.exitCode)) {
+    return new Error(`${commandLabel} POSIX target status is incomplete`);
+  }
+  return status.exitCode === 0
+    ? null
+    : new Error(`${commandLabel} failed with exit code ${status.exitCode}`);
+}
+
 export async function runDockerCommand(args, {
   childLifecycle = {},
   commandTimeoutMs = 120_000,
@@ -166,18 +204,21 @@ export async function runDockerCommand(args, {
   const stderrTask = forwardChildStderr(child.stderr, stderrDestination, accountCaptureBytes);
   const completion = Promise.race([
     Promise.all([closeOutcome, inputTask, stderrTask]).then(([outcome]) => {
-      if (outcome.exitCode !== 0) {
-        throw new Error(`docker ${args.join(' ')} failed with exit code ${outcome.exitCode}`);
-      }
+      const failure = dockerCommandCloseFailure(authority, outcome, `docker ${args.join(' ')}`);
+      if (failure) throw failure;
     }),
     childErrors.firstError.then((error) => { throw error; }),
     streamFailure.then((error) => { throw error; }),
   ]);
   const commandTimeout = Symbol('command-timeout');
+  let commandTimer;
   const outcome = await Promise.race([
     completion.then(() => null, (error) => error),
-    deadline(commandTimeoutMs, commandTimeout),
+    new Promise((resolve) => {
+      commandTimer = setTimeout(() => { resolve(commandTimeout); }, commandTimeoutMs);
+    }),
   ]);
+  clearTimeout(commandTimer);
   let primaryError;
   if (outcome === null) {
     if (isBoundedChildSettled({ authority, isClosed: () => closed })) {
