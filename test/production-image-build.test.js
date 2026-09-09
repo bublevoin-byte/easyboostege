@@ -958,6 +958,45 @@ test('scheduled PostgreSQL backup commands require canonical app and database im
     }
   });
 
+test('backup Docker runner preserves binary output after authenticated POSIX target success',
+  async () => {
+    const { runDockerCommand } = await import('../scripts/postgres-backup.js');
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-backup-target-status-'));
+    try {
+      const outputFile = path.join(directory, 'binary.dump');
+      const bytes = Buffer.from([0x50, 0x47, 0x44, 0x4d, 0x50, 0x00, 0xff, 0x80, 0x0a, 0x20]);
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => { assert.fail('backup must not signal outside its owned tree'); };
+      const signals = [];
+      const childLifecycle = fakeOwnedPosixSession(child, signals);
+      childLifecycle.posixSessionControl.targetStatus = () => ({
+        errorCode: null, exitCode: 0, signal: null, state: 'present',
+      });
+      const output = await runDockerCommand(['exec', '-i', canonicalPostgresContainerId, 'pg_dump'], {
+        childLifecycle,
+        commandTimeoutMs: 200,
+        outputFile,
+        stderrDestination: new Writable({ write(chunk, encoding, callback) { callback(); } }),
+        spawnProcess() {
+          queueMicrotask(() => {
+            child.stdout.end(bytes);
+            child.stderr.end();
+            child.emit('close', null, 'SIGKILL');
+          });
+          return child;
+        },
+      });
+      assert.equal(output, '', 'binary dump bytes must not be returned as captured text');
+      assert.deepEqual(await fs.readFile(outputFile), bytes);
+      if (process.platform !== 'win32') assert.equal((await fs.stat(outputFile)).mode & 0o777, 0o600);
+      assert.deepEqual(signals, [], 'settled successful target must not be terminated again');
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
 test('database Docker subprocesses abort streams and use bounded TERM to KILL cleanup',
   async () => {
     for (const script of [
@@ -2918,6 +2957,97 @@ test('database tools await operation-lock release settlement before retaining th
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('backup publishes only authenticated successful POSIX dump bytes under its database guard',
+  async (t) => {
+    const { createPostgresBackup, runDockerCommand } = await import('../scripts/postgres-backup.js');
+    const targetSuccess = { errorCode: null, exitCode: 0, signal: null, state: 'present' };
+    const cases = [
+      ['success', targetSuccess, null],
+      ['failed target', { ...targetSuccess, exitCode: 23 }, /failed with exit code 23/u],
+      ['signalled target', { ...targetSuccess, exitCode: null, signal: 'SIGTERM' },
+        /target failed with signal SIGTERM/u],
+      ['missing proof', { state: 'absent' }, /target status could not be authenticated/u],
+      ['spawn failure', { ...targetSuccess, errorCode: 'ENOENT', exitCode: null },
+        /target could not start \(ENOENT\)/u],
+    ];
+    for (const [label, targetStatus, expectedError] of cases) {
+      await t.test(label, async () => {
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-backup-status-publish-'));
+        try {
+          const destination = path.join(directory, 'backup.dump');
+          const lockFile = path.join(directory, 'database.lock');
+          const applicationImageId = `sha256:${'a'.repeat(64)}`;
+          const postgresImageId = `sha256:${'b'.repeat(64)}`;
+          const bytes = Buffer.from([0x50, 0x47, 0x44, 0x4d, 0x50, 0x00, 0xff, 0x80, 0x0a]);
+          const signals = [];
+          let dumpCount = 0;
+          const operation = createPostgresBackup({
+            destination,
+            lockFile,
+            postgresExpectedImageId: postgresImageId,
+            productionAppImageId: applicationImageId,
+            log() {},
+            async runDocker(args, options) {
+              await fs.access(lockFile);
+              assert.equal(typeof options.operationLock, 'function',
+                'every command must retain the real database-operation authority');
+              const dump = args.includes('pg_dump');
+              let output;
+              if (args[0] === 'compose' && args.includes('ps')) output = canonicalPostgresContainerId;
+              else if (args[0] === 'inspect') output = exactPostgresProof(postgresImageId);
+              else if (dump) {
+                assert.deepEqual(args, ['exec', '-i', canonicalPostgresContainerId,
+                  'pg_dump', '-U', 'easyboost', '-d', 'easyboost', '--format=custom',
+                  '--no-owner', '--no-privileges']);
+                assert.equal(options.capture, undefined);
+                assert.equal(path.dirname(options.outputFile), directory);
+                dumpCount += 1;
+                output = bytes;
+              } else assert.fail(`unexpected backup command: ${args.join(' ')}`);
+              const child = new EventEmitter();
+              child.stdout = new PassThrough();
+              child.stderr = new PassThrough();
+              child.kill = () => { assert.fail('backup must not signal outside its owned tree'); };
+              const childLifecycle = fakeOwnedPosixSession(child, signals);
+              childLifecycle.posixSessionControl.targetStatus = () => dump ? targetStatus : targetSuccess;
+              return runDockerCommand(args, {
+                ...options,
+                childLifecycle,
+                commandTimeoutMs: 200,
+                stderrDestination: new Writable({ write(chunk, encoding, callback) { callback(); } }),
+                spawnProcess() {
+                  queueMicrotask(() => {
+                    child.stdout.end(output);
+                    child.stderr.end();
+                    child.emit('close', null, 'SIGKILL');
+                  });
+                  return child;
+                },
+              });
+            },
+          });
+          if (expectedError) {
+            await assert.rejects(operation, expectedError);
+            await assert.rejects(fs.access(destination), { code: 'ENOENT' });
+          } else {
+            assert.deepEqual(await operation, { destination, bytes: bytes.length });
+            assert.deepEqual(await fs.readFile(destination), bytes);
+            if (process.platform !== 'win32') {
+              assert.equal((await fs.stat(destination)).mode & 0o777, 0o600);
+            }
+          }
+          assert.equal(dumpCount, 1);
+          assert.deepEqual(signals, [], 'settled targets must not be signalled again');
+          await assert.rejects(fs.access(lockFile), { code: 'ENOENT' });
+          assert.deepEqual((await fs.readdir(directory)).filter((name) => name.endsWith('.tmp')), [],
+            'settled failure must remove its partial dump, while success publishes it without replacement');
+        } finally {
+          await fs.rm(directory, { recursive: true, force: true });
+        }
+      });
+    }
+  });
 
 test('concurrent backup writers publish one destination without replacement', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-backup-publish-race-'));
