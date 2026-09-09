@@ -295,7 +295,8 @@ test('uploaded release freeze rechecks descriptor identity after the bounded cop
   const originalRead = fsSync.readSync;
   let mutated = false;
   try {
-    await fs.writeFile(source, Buffer.alloc(2 * 1024 * 1024, 7));
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 7);
+    await fs.writeFile(source, bytes);
     const authority = captureBoundedFileAuthority({
       inputPath: source, maximumBytes: 3 * 1024 * 1024,
     });
@@ -306,6 +307,18 @@ test('uploaded release freeze rechecks descriptor identity after the bounded cop
         mutated = true;
         fsSync.appendFileSync(source, Buffer.from([8]));
         fsSync.truncateSync(source, Number(authority.size));
+        // Arrange observable drift; same-tick writes can retain identical timestamps.
+        const beforeUtimes = fsSync.statSync(source, { bigint: true });
+        fsSync.utimesSync(source, Number(beforeUtimes.atimeNs) / 1e9,
+          Number(BigInt(authority.mtimeNs)) / 1e9 + 1);
+        const changed = fsSync.statSync(source, { bigint: true });
+        assert.equal(String(changed.dev), authority.dev);
+        assert.equal(String(changed.ino), authority.ino);
+        assert.equal(String(changed.size), authority.size);
+        assert.notEqual(String(changed.mtimeNs), authority.mtimeNs,
+          'the real filesystem must expose the arranged source metadata drift');
+        assert.deepEqual(fsSync.readFileSync(source), bytes,
+          'append/truncate must preserve the original source content');
       }
       return count;
     };
@@ -392,6 +405,18 @@ test('uploaded release freeze preserves primary drift and never deletes a cleanu
         sourceMutated = true;
         fsSync.appendFileSync(source, Buffer.from([14]));
         fsSync.truncateSync(source, Number(authority.size));
+        // Arrange observable drift; same-tick writes can retain identical timestamps.
+        const beforeUtimes = fsSync.statSync(source, { bigint: true });
+        fsSync.utimesSync(source, Number(beforeUtimes.atimeNs) / 1e9,
+          Number(BigInt(authority.mtimeNs)) / 1e9 + 1);
+        const changed = fsSync.statSync(source, { bigint: true });
+        assert.equal(String(changed.dev), authority.dev);
+        assert.equal(String(changed.ino), authority.ino);
+        assert.equal(String(changed.size), authority.size);
+        assert.notEqual(String(changed.mtimeNs), authority.mtimeNs,
+          'the real filesystem must expose the arranged source metadata drift');
+        assert.deepEqual(fsSync.readFileSync(source), bytes,
+          'append/truncate must preserve the original source content');
       }
       return count;
     };

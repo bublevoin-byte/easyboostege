@@ -2678,6 +2678,7 @@ test('restore and verification reject same-size in-place mutation during archive
         const replacement = Buffer.alloc(original.length, 0x58);
         assert.equal(replacement.length, original.length, 'fixture mutation must preserve size');
         await fs.writeFile(backup, original, { mode: 0o600 });
+        const sourceIdentity = await fs.stat(backup, { bigint: true });
         let mutated = false;
         let pgCommandStarted = false;
         const runDocker = async (arguments_) => {
@@ -2700,6 +2701,18 @@ test('restore and verification reject same-size in-place mutation during archive
             if (!mutated) {
               mutated = true;
               await fs.writeFile(backup, replacement, { mode: 0o600 });
+              // Arrange observable drift, without assuming a new clock tick for the write.
+              await fs.utimes(backup, Number(sourceIdentity.atimeNs) / 1e9,
+                Number(sourceIdentity.mtimeNs) / 1e9 + 1);
+              const changed = await fs.stat(backup, { bigint: true });
+              assert.equal(changed.dev, sourceIdentity.dev);
+              assert.equal(changed.ino, sourceIdentity.ino);
+              assert.equal(changed.size, sourceIdentity.size);
+              assert.notEqual(changed.mtimeNs, sourceIdentity.mtimeNs,
+                'the real filesystem must expose the arranged source metadata drift');
+              assert.deepEqual(await fs.readFile(backup), replacement,
+                'the source must contain the actual same-size replacement bytes');
+              assert.notDeepEqual(replacement, original);
             }
             return result;
           },
