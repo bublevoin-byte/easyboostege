@@ -224,7 +224,14 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#ege-hub-sections > li').length === 5);
   assert.equal(await page.locator('#scr16.on').count(), 0,
     'top-level EGE navigation must open the hub, not the timed runner');
-  const hubText = await page.locator('#aisy-ege').innerText();
+  // The global help launcher now occupies the header instead of floating over
+  // content. Keep the no-answer-hints contract on every other hub element.
+  const hubText = await page.locator('#aisy-ege').evaluate((root) => {
+    const content = root.cloneNode(true);
+    content.querySelector('#asya-launcher')?.remove();
+    return content.textContent;
+  });
+  assert.equal(await page.locator('#aisy-ege header #asya-launcher').getAttribute('aria-label'), 'Открыть Асю');
   assert.match(hubText, /38 письменных заданий за 190 минут/u);
   assert.match(hubText, /устная часть на 17 минут/u);
   assert.match(hubText, /экспериментальную приблизительную оценку/u);

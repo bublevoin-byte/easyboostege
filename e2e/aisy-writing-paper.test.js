@@ -735,6 +735,25 @@ try{
   assert.deepEqual(pageErrors,[]);await context.close();
 
   const race=await createActiveSubscriptionPage(browser,{baseUrl,username:'owner-a',jwtSecret,contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'}});
+  await race.page.addInitScript(()=>{
+    const nativeFrame=window.requestAnimationFrame.bind(window),nativeCancel=window.cancelAnimationFrame.bind(window);
+    const queued=new Map();let nextId=-1;
+    const gate={armed:false,held:0,released:0};window.__writingOwnerFrames=gate;
+    window.requestAnimationFrame=function(callback){
+      if(!gate.armed)return nativeFrame(callback);
+      const id=nextId--;queued.set(id,callback);gate.held+=1;return id;
+    };
+    window.cancelAnimationFrame=function(id){if(!queued.delete(id))nativeCancel(id)};
+    document.addEventListener('focusin',event=>{
+      if(!gate.armed||event.target?.dataset?.destination!=='practice')return;
+      gate.armed=false;
+      // Pin the delayed startup frame between focus and keyboard activation, without a sleep/retry.
+      setTimeout(()=>{
+        const callbacks=[...queued.values()];queued.clear();gate.released+=callbacks.length;
+        callbacks.forEach(callback=>callback(performance.now()));
+      },0);
+    });
+  });
   const raceErrors=[];race.page.on('pageerror',error=>raceErrors.push(error.message));
   const lateTask=deferredResponse(fulfilledJson({taskId:'99',externalId:null,task:{topic:'Late A task',rows:[['One',40],['Two',30],['Three',20],['Four',10]]},source:'generated'},{owner:'owner-a'}));
   const lateEvaluation=deferredResponse(fulfilledJson(successBody({verdict:'Late A review'}),{owner:'owner-a'}));
@@ -762,7 +781,10 @@ try{
   await race.page.evaluate(()=>window.startApp());
   await race.page.locator('#scr5.on[data-access-state="no-session"]').waitFor({state:'visible'});
   await race.context.addCookies([{name:'eb_token',value:jwt.sign({u:'owner-b'},jwtSecret,{expiresIn:'1h'}),url:baseUrl,httpOnly:true,sameSite:'Lax'}]);
+  await race.page.evaluate(()=>{window.__writingOwnerFrames.armed=true});
   assert.equal(await race.page.evaluate(()=>window.startApp()),true);await race.page.locator('#scr1.on').waitFor({state:'visible'});await openWriting(race.page);
+  assert.equal(await race.page.evaluate(()=>window.__writingOwnerFrames.held>0&&window.__writingOwnerFrames.released>0),true,
+    'owner B navigation survives delayed startup frames after Practice receives keyboard focus');
   assert.equal(await race.page.locator('#w_editor').inputValue(),'','owner A draft text must not remain in owner B editor DOM');
   assert.equal(await race.page.evaluate(key=>localStorage.getItem(key),ownerARetryEnvelope.key),ownerARetryEnvelope.value,
     'ordinary authority reset preserves the owner-partitioned paid-call recovery envelope');

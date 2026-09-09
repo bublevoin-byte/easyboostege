@@ -365,8 +365,8 @@ try {
 
   await navigation.getByRole('button', { name: 'Сегодня', exact: true }).click();
   await page.locator('#scr1.on').waitFor({ state: 'visible' });
-  assert.equal(await page.locator('#asya-launcher').evaluate((launcher) => launcher.parentElement?.id), 'frame',
-    'Asya must return to the shell after leaving Progress/Profile');
+  assert.equal(await page.locator('#asya-launcher').evaluate((launcher) => launcher.parentElement?.matches('#scr1 .today__header')), true,
+    'Asya must move to the active Today header without covering content after leaving Progress/Profile');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.AisyTheme.set('dark'));

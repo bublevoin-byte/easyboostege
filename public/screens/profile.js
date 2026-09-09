@@ -78,12 +78,15 @@ function drawStudySettings() {
   const minutes = document.getElementById('profile_session_minutes');
   const summary = document.getElementById('pf_study_summary');
   const goalValue = document.getElementById('pf_goal_value');
+  const goalEnabled = window.__sub?.features?.adaptive_learning === true;
+  const goalButton = document.getElementById('profile_goal_edit');
+  if (goalButton) goalButton.disabled = !goalEnabled;
   if (grade) grade.value = preferences.schoolGrade == null ? '' : String(preferences.schoolGrade);
   if (minutes) minutes.value = String(preferences.preferredSessionMinutes);
   if (summary) summary.textContent = profileModule.studySummary(
     preferences, profileGoal, profileGoalAvailable,
   );
-  if (goalValue) goalValue.textContent = !profileGoalAvailable
+  if (goalValue) goalValue.textContent = !goalEnabled ? 'План пока не включён' : !profileGoalAvailable
     ? 'Временно недоступна' : profileGoal
       ? 'Цель: ' + profileGoal.targetScore + '+' : 'Не настроена';
 }
@@ -93,7 +96,7 @@ function bindThemePreferences() {
   const notice = document.getElementById('profile_theme_notice');
   if (!fieldset) return;
   const controller = window.AisyTheme;
-  const preference = controller?.preference || 'system';
+  const preference = controller?.preference || 'light';
   fieldset.querySelectorAll('input[name="profile_theme"]').forEach((input) => {
     input.checked = input.value === preference;
   });
@@ -142,6 +145,7 @@ function bindStudySettings() {
   if (editGoal && !editGoal.dataset.bound) {
     editGoal.dataset.bound = 'true';
     editGoal.addEventListener('click', () => {
+      if (window.__sub?.features?.adaptive_learning !== true) return;
       nav('scr10', () => window.dispatchEvent(new CustomEvent('adaptive-goal-edit')));
     });
   }
@@ -438,6 +442,7 @@ function drawProfilePlan(session) {
 }
 
 async function loadAdaptiveGoal(authority) {
+  if (window.__sub?.features?.adaptive_learning !== true) return;
   const owner = authority?.owner;
   const generation = authority?.ownerGeneration;
   if (!owner || !Number.isSafeInteger(generation)) return;
@@ -471,8 +476,8 @@ function renderProfile() {
   setTxt('pf_name', user);
   const ai = document.getElementById('pf_ai');
   if (ai) {
-    ai.textContent = SRV ? 'Подключено к серверу' : 'Недоступно';
-    ai.dataset.state = SRV ? 'active' : 'inactive';
+    ai.textContent = SRV ? 'Доступность проверим при отправке' : 'Нужна сеть';
+    ai.dataset.state = 'inactive';
   }
   drawProfilePlan(window.__sub);
   const authority = currentProfileAuthority();

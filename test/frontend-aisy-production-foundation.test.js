@@ -66,7 +66,7 @@ test('theme bootstrap applies light, dark and system preferences through one pub
   ]);
   assert.equal(normalizeThemePreference('dark'), 'dark');
   assert.equal(normalizeThemePreference('light'), 'light');
-  assert.equal(normalizeThemePreference('unexpected'), 'system');
+  assert.equal(normalizeThemePreference('unexpected'), 'light');
   assert.match(main, /^import '\.\/theme\.js';/u, 'theme must be the first production import');
 
   const values = new Map([['aisy.theme.preference.v1', 'dark']]);

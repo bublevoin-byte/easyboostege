@@ -31,8 +31,11 @@ function installAsyaLauncher({document,currentScreen,registerRouteHook,assistant
     if(event.altKey&&!event.ctrlKey&&!event.metaKey&&event.key.toLocaleLowerCase('en-US')==='a'&&!assistant){event.preventDefault();void open()}
   });
   function sync(){const screenId=currentScreen();const screen=document.getElementById(screenId);const enabled=available();
-    const paperHeader=(screenId==='scr10'||screenId==='scr11')&&screen?.querySelector?.('.paper-page-header');
+    const headers={scr1:'.today__header','aisy-practice':'.practice__header','aisy-ege':'.ege-hub__header',scr10:'.paper-page-header',scr11:'.paper-page-header'};
+    const paperHeader=headers[screenId]&&screen?.querySelector?.(headers[screenId]);
+    if(paperHeader)paperHeader.dataset.asyaHeader='true';
     const host=paperHeader||frame;if(launcher.parentElement!==host)host.append(launcher);
+    launcher.dataset.placement=paperHeader?'header':document.getElementById('aisy-shell-back')?.hidden===false?'backbar':'floating';
     launcher.dataset.screen=screenId||'';launcher.hidden=!enabled;launcher.inert=!enabled}
   registerRouteHook(sync);sync();
   return Object.freeze({launcher,open,loaded:()=>Boolean(assistant)})

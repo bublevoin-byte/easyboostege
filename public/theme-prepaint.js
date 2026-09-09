@@ -1,10 +1,10 @@
 (function applyAisyThemeBeforePaint() {
   'use strict';
   var key = 'aisy.theme.preference.v1';
-  var preference = 'system';
+  var preference = 'light';
   try {
     var stored = window.localStorage.getItem(key);
-    if (stored === 'light' || stored === 'dark') preference = stored;
+    if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
   } catch (_) {}
   var root = document.documentElement;
   root.dataset.themePreference = preference;

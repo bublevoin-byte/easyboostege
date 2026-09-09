@@ -31,6 +31,43 @@
 }
 
 .asya-launcher[hidden] { display: none; }
+
+/* Give help its own space; floating above content covered task buttons on phones. */
+[data-asya-header="true"] {
+  position: relative;
+  padding-inline-end: calc(var(--aisy-touch-target) + var(--aisy-space-3));
+}
+.asya-launcher[data-placement="header"],
+#frame > .asya-launcher[data-placement="backbar"] {
+  position: absolute;
+  inset: 0 0 auto auto;
+  inline-size: var(--aisy-touch-target);
+  min-inline-size: var(--aisy-touch-target);
+  block-size: var(--aisy-touch-target);
+  min-block-size: var(--aisy-touch-target);
+  padding: 0;
+  box-shadow: none;
+}
+#frame > .asya-launcher[data-placement="backbar"] {
+  top: max(var(--aisy-space-1), env(safe-area-inset-top));
+  right: calc(var(--aisy-space-2) + env(safe-area-inset-right));
+}
+.asya-launcher:is([data-placement="header"], [data-placement="backbar"]) > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.asya-launcher:is([data-placement="header"], [data-placement="backbar"]) svg {
+  inline-size: 24px;
+  block-size: 24px;
+}
+#frame:has(> .asya-launcher[data-placement="backbar"]:not([hidden])) > .aisy-shell-back {
+  inline-size: calc(100% - var(--aisy-touch-target) - 2 * var(--aisy-space-2));
+  padding-inline-end: var(--aisy-space-2);
+}
 #frame[data-speaking-dock-active="true"] > .asya-launcher { display: none; }
 #frame[data-speaking-dock-active="false"] > .asya-launcher {
   top: max(var(--aisy-space-1), env(safe-area-inset-top));
@@ -484,6 +521,6 @@
     animation-duration: 0s !important;
     animation-iteration-count: 1;
   }
-  .asya-launcher,
+  #asya-launcher,
   #frame .voiceTutorTrigger { transition-duration: var(--aisy-motion-reduced) !important; }
 }

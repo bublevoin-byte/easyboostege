@@ -324,10 +324,17 @@ function closeAccessGate(focusLogin=false){
   document.getElementById('access_gate')?.remove();setAccessBackgroundInert(false);
   if(focusLogin)queueMicrotask(function(){document.querySelector('#scr5 input, #scr5 button, #scr5 a')?.focus()});
 }
-function focusTodayHeading(){requestAnimationFrame(function(){
-  const heading=document.getElementById('today-title');
-  if(heading&&!heading.closest('[hidden]'))heading.focus()
-})}
+function focusTodayHeading(){
+  const owner=currentOwnerBinding(),sessionGeneration=AUTH_SESSION_GENERATION;
+  requestAnimationFrame(function(){
+    const current=currentOwnerBinding();
+    if(!owner||!current||owner.username!==current.username||owner.generation!==current.generation
+      ||sessionGeneration!==AUTH_SESSION_GENERATION||cur()!=='scr1')return;
+    const heading=document.getElementById('today-title'),screen=document.getElementById('scr1'),active=document.activeElement;
+    if(active&&active!==document.body&&active!==screen&&active!==heading)return;
+    if(heading&&!heading.closest('[hidden]'))heading.focus()
+  });
+}
 function accessGate(){
   let gate=document.getElementById('access_gate');if(gate)return gate;
   gate=document.createElement('section');gate.id='access_gate';gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');gate.setAttribute('aria-labelledby','access_gate_title');gate.setAttribute('aria-describedby','access_gate_copy');
@@ -579,9 +586,6 @@ async function logout(expectedAuthority=null){
 }
 
 function generateAiContent(operation,payload,headers){return EasyBoostApi.generateContent(operation,payload,headers)}
-
-/* профиль: в серверном режиме ключ не нужен на клиенте */
-registerProfileHook(function(){var ai=document.getElementById('pf_ai');if(ai){ai.textContent='Подключено к серверу';ai.dataset.state='active'}})
 
 /* До завершения единого first-launch gate учебная оболочка скрыта. */
 hideLearningShell();

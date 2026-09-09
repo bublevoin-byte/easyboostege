@@ -68,6 +68,7 @@ async function asyaMetrics(page) {
       },
       launcher: {
         parent: launcher.parentElement?.id || '',
+        inNavigation: Boolean(launcher.closest('nav')),
         width: rect(launcher).width,
         height: rect(launcher).height,
         color: launcherStyle.color,
@@ -104,7 +105,7 @@ function assertAsyaMetrics(metrics, label) {
     `${label}: Asya sheet leaves the phone canvas`);
   assert.ok(metrics.panel.bottom <= metrics.viewport.height + 1, `${label}: Asya sheet leaves the viewport`);
   assert.notEqual(metrics.panel.background, 'rgba(0, 0, 0, 0)', `${label}: Paper surface is transparent`);
-  assert.equal(metrics.launcher.parent, 'frame', `${label}: Asya became a navigation item`);
+  assert.equal(metrics.launcher.inNavigation, false, `${label}: Asya became a navigation item`);
   assert.ok(metrics.launcher.width >= 44 && metrics.launcher.height >= 44, `${label}: launcher target is undersized`);
   assert.ok(metrics.launcher.accent, `${label}: bounded Asya accent token is missing`);
   assert.equal(Math.round(metrics.microphone.height), 58, `${label}: canonical CTA height`);

@@ -251,7 +251,8 @@ import {SRV,currentUser,invalidateLearningAuthority,registerAuthorityReset} from
   function updateProfile() {
     const label = document.getElementById('pf_ai');
     if (label) {
-      label.textContent = current?.text_processing ? 'Разрешено' : 'Выключено';
+      label.textContent = current?.text_processing
+        ? 'Текст разрешён · доступность при отправке' : 'Обработка текста выключена';
       label.dataset.state = current?.text_processing ? 'active' : 'inactive';
     }
   }

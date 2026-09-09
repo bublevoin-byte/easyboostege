@@ -171,7 +171,7 @@ try{
         assert.ok(layout.liveStates>=1,`${destination.name} must expose an assistive live state at ${evidenceLabel}`);
         assert.equal(await navigation.locator('[aria-current="page"]').count(),1);
         if(surfaceMode.reducedMotion==='reduce'){
-          assert.ok(layout.motion==='0s'||Number.parseFloat(layout.motion)<=0.01,`reduced motion exceeds the existing 10ms accessibility contract at ${evidenceLabel}`);
+          assert.ok(layout.motion==='0s'||Number.parseFloat(layout.motion)<=0.01,`${destination.name} reduced motion ${layout.motion} exceeds the existing 10ms accessibility contract at ${evidenceLabel}`);
           assert.equal(layout.reducedMotion,true,`reduced-motion media query did not apply at ${evidenceLabel}`);
         }else{
           assert.ok(Number.parseFloat(layout.motion)>=0.1,`normal motion was accidentally suppressed at ${evidenceLabel}`);

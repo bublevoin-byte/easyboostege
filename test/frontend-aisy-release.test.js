@@ -103,7 +103,7 @@ test('the default and dedicated release gates build once and run one unique Aisy
     'e2e/aisy-writing-offline-cache.test.js', 'e2e/aisy-speaking-paper.test.js',
     'e2e/aisy-ege-hub.test.js', 'e2e/ege-mock-release.test.js',
     'e2e/aisy-progress-profile.test.js',
-    'e2e/aisy-first-diagnostic.test.js',
+    'e2e/aisy-first-diagnostic.test.js', 'e2e/aisy-mobile-controls.test.js',
   ]) {
     assert.ok(files.includes(file), `${file} must remain in the release inventory`);
   }

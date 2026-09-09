@@ -3,11 +3,11 @@ const THEME_COLORS = Object.freeze({ light: '#fff9f3', dark: '#171219' });
 const THEME_PREFERENCES = new Set(['system', 'light', 'dark']);
 
 function normalizeThemePreference(value) {
-  return THEME_PREFERENCES.has(value) ? value : 'system';
+  return THEME_PREFERENCES.has(value) ? value : 'light';
 }
 
 function safeRead(storage) {
-  try { return normalizeThemePreference(storage?.getItem(THEME_STORAGE_KEY)); } catch { return 'system'; }
+  try { return normalizeThemePreference(storage?.getItem(THEME_STORAGE_KEY)); } catch { return 'light'; }
 }
 
 function safeWrite(storage, value) {
