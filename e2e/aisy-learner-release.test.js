@@ -198,7 +198,8 @@ try {
   await page.locator('#scr1.on #today-content:not([hidden])').waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(await page.locator('#today-title').innerText(), `Здравствуйте, ${displayName}`);
   assert.doesNotMatch(await page.locator('#scr1').innerText(), new RegExp(username, 'u'));
-  assert.match(await page.locator('#scr1').innerText(), /план пока предварительный.*ЕГЭ · английский/isu);
+  assert.equal(await page.locator('#today-primary').innerText(), 'Пройти диагностику');
+  assert.match(await page.locator('#scr1').innerText(), /профиль предварительный.*ЕГЭ · английский/isu);
   assert.equal(await page.locator('#scr1 .clayCard').count(), 0);
   const cleanFirstStartOverview = await browserGet(page, '/api/v1/adaptive-learning/overview');
   assert.equal(cleanFirstStartOverview.status, 200);
@@ -211,9 +212,13 @@ try {
   const recommendation = page.getByRole('region', { name: 'Рекомендация на сегодня' });
   const diagnostic = page.locator('#today-diagnostic[data-state="recommended"]');
   await diagnostic.waitFor({ state: 'visible', timeout: 10_000 });
-  assert.equal(await diagnostic.getByRole('button').count(), 0,
-    'diagnostic context must not compete with the one Today route CTA');
+  assert.equal(await diagnostic.locator('button:visible').count(), 1,
+    'the first diagnostic has one secondary deferral, while Today retains the one primary route CTA');
   assert.match(await page.locator('#today-diagnostic-copy').innerText(), /короткая диагностика.*можно отложить/isu);
+  await page.locator('#today-diagnostic-defer').click();
+  assert.equal(await page.locator('#today-primary').innerText(), 'Начать практику');
+  assert.equal(await page.locator('#today-diagnostic-return').isVisible(), true);
+  assert.match(await page.locator('#scr1').innerText(), /план пока предварительный.*ЕГЭ · английский/isu);
 
   const firstPreferenceSaved = page.waitForResponse((response) => (
     response.request().method() === 'POST'

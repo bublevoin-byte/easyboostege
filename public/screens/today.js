@@ -5,7 +5,7 @@ import {
   finishAdaptiveSession,
   resumeAdaptiveExecution,
 } from '../adaptive-session-loader.js';
-import {projectToday} from '../modules/today.js';
+import {createTodayDiagnosticDeferral,projectToday} from '../modules/today.js';
 import {cur,nav,navigateTopLevel,registerRouteHook} from '../router.js';
 import {
   S,
@@ -26,7 +26,7 @@ import {
   verifyLearningAccessForLaunch,
 } from '../app.js';
 
-const DEFERRED_KEY='easyboost.today.diagnostic-deferred.v1';
+const diagnosticDeferral=createTodayDiagnosticDeferral(()=>sessionStorage);
 const TODAY_LOAD_TIMEOUT_MS=8_000;
 let todayAuthority=null;
 let todayToken=0;
@@ -53,8 +53,12 @@ function todayAuthorityCurrent(authority){return Boolean(authority&&authority.to
 function commitToday(authority,commit){if(!todayAuthorityCurrent(authority))return false;commit();return true}
 function expectedOwnerHeaders(authority){return{headers:{'X-EasyBoost-Expected-Owner':authority.owner}}}
 function expectedOwnerHeader(authority){return{'X-EasyBoost-Expected-Owner':authority.owner}}
-function deferredStorageKey(authority){return DEFERRED_KEY+':'+encodeURIComponent(authority.owner)+':g'+authority.ownerGeneration}
-function diagnosticDeferred(authority){try{return sessionStorage.getItem(deferredStorageKey(authority))==='true'}catch(_){return false}}
+function diagnosticDeferred(authority){return diagnosticDeferral.read(authority)}
+function setDiagnosticDeferred(authority,deferred){
+  if(!todayAuthorityCurrent(authority))return false;
+  diagnosticDeferral.set(authority,deferred);
+  return true;
+}
 function idempotencyKey(){return globalThis.crypto&&typeof globalThis.crypto.randomUUID==='function'
   ?globalThis.crypto.randomUUID():'today-session-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
 
@@ -207,6 +211,12 @@ function renderReady(){
   const diagnostic=document.getElementById('today-diagnostic');if(diagnostic){diagnostic.hidden=!view.diagnostic.visible;diagnostic.dataset.state=view.diagnostic.state;
     text('today-diagnostic-title',view.diagnostic.title);text('today-diagnostic-copy',view.diagnostic.copy);
   }
+  const diagnosticPrimary=view.recommendation.action.kind==='open-diagnostic';
+  const defer=document.getElementById('today-diagnostic-defer');if(defer){defer.hidden=!diagnosticPrimary;defer.disabled=startInFlight}
+  const returnAction=document.getElementById('today-diagnostic-return');if(returnAction){
+    returnAction.hidden=diagnosticPrimary||!view.diagnostic.action;returnAction.disabled=startInFlight;
+    returnAction.textContent=view.diagnostic.action?.label||'Вернуться к диагностике';
+  }
   if(changed)announce((presentation==='offline'
     ?'Нет сети. Показана сохранённая копия. '
     :presentation==='resume'?'Можно продолжить занятие. ':'Маршрут на сегодня готов. ')+view.recommendation.title)
@@ -214,7 +224,7 @@ function renderReady(){
 
 function fallbackOverview(){return{
   goal:null,profile:{needsDiagnostic:false,evidenceCount:0},plan:null,
-  retention:{rediagnostic:{due:false}},access:{capabilities:{adaptivePlan:false}},
+  retention:{rediagnostic:{due:false}},access:{capabilities:{adaptivePlan:false,shortDiagnostic:false}},
 }}
 async function loadToday(){
   const authority=beginTodayView();pendingStart=null;startInFlight=false;actionNotice='';todayData=null;
@@ -258,6 +268,22 @@ async function loadToday(){
 
 function openQuickPractice(){nav('scr2',function(canCommit){if(canCommit()&&typeof window.wStartPractice==='function')window.wStartPractice()})}
 function openPlan(){nav('scr10',function(canCommit){if(!canCommit())return;requestAnimationFrame(function(){const target=document.getElementById('adaptive_goal_form');if(!target||target.closest('[hidden]'))return;target.querySelector('input,button')?.focus();target.scrollIntoView({block:'start'})})})}
+async function openDiagnostic(){
+  if(startInFlight||!todayView?.diagnostic?.action||todayData?.source!=='online')return;
+  const authority=Object.freeze({...todayAuthority,token:todayToken});if(!todayAuthorityCurrent(authority))return;
+  startInFlight=true;actionNotice='Открываем диагностику…';renderReady();
+  try{
+    if(!await verifyLearningAccessForLaunch()||!todayAuthorityCurrent(authority))return;
+    setDiagnosticDeferred(authority,false);
+    const stillOwned=function(){return sameOwner(authority,ownerAuthority())&&window.__sub?.features?.adaptive_learning===true};
+    nav('scr10',async function(canCommit){
+      if(!canCommit()||!stillOwned())return;
+      const progress=await import('./progress.js');
+      if(canCommit()&&stillOwned())await progress.openAdaptiveDiagnostic(authority,canCommit);
+    },{beforeCommit:stillOwned});
+  }catch(error){if(todayAuthorityCurrent(authority)){actionNotice=apiMessage(error,'request');announce(actionNotice)}}
+  finally{if(todayAuthorityCurrent(authority)){startInFlight=false;renderReady()}}
+}
 async function launchCurrentSession(session,execution,authority){
   if(!session||!execution)return nav('scr10');
   await resumeAdaptiveExecution();
@@ -295,6 +321,7 @@ async function runPrimary(){
   }
   const action=todayView?.recommendation?.action;if(!action)return;
   if(action.kind==='quick-practice'){openQuickPractice();return}
+  if(action.kind==='open-diagnostic'){await openDiagnostic();return}
   const authority=Object.freeze({...todayAuthority,token:todayToken});if(!todayAuthorityCurrent(authority))return;
   startInFlight=true;actionNotice='Открываем занятие…';renderReady();announce(actionNotice);
   try{await launchAdaptive(action.adaptiveMinutes,authority)}catch(error){
@@ -307,10 +334,15 @@ async function runPrimary(){
 function bindToday(){
   const primary=document.getElementById('today-primary');if(!primary||primary.dataset.bound)return;primary.dataset.bound='true';
   primary.addEventListener('click',runPrimary);
+  document.getElementById('today-diagnostic-defer')?.addEventListener('click',function(){
+    if(startInFlight||todayView?.recommendation?.action?.kind!=='open-diagnostic')return;
+    if(setDiagnosticDeferred({...todayAuthority,token:todayToken},true)){renderReady();announce('Диагностика отложена. План остаётся предварительным.');primary.focus()}
+  });
+  document.getElementById('today-diagnostic-return')?.addEventListener('click',openDiagnostic);
 }
 
 bindToday();
-function resetToday(){todayLoadController?.abort();todayLoadController=null;todayToken+=1;todayAuthority=null;todayData=null;todayView=null;pendingStart=null;startInFlight=false;actionNotice='';selectedMinutes=null}
-registerAuthorityReset(function(authority){if(!sameOwner(authority,todayAuthority))return;resetToday();renderState('access')});
-registerRouteHook(function(id,previous){if(id==='scr1'){void loadToday();return}if(previous==='scr1')resetToday()});
+function resetToday({preserveDeferral=false}={}){if(!preserveDeferral)diagnosticDeferral.reset();todayLoadController?.abort();todayLoadController=null;todayToken+=1;todayAuthority=null;todayData=null;todayView=null;pendingStart=null;startInFlight=false;actionNotice='';selectedMinutes=null}
+registerAuthorityReset(function(authority){diagnosticDeferral.reset(authority);if(!sameOwner(authority,todayAuthority))return;resetToday();renderState('access')});
+registerRouteHook(function(id,previous){if(id==='scr1'){void loadToday();return}if(previous==='scr1')resetToday({preserveDeferral:true})});
 if(cur()==='scr1')void loadToday();

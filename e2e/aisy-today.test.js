@@ -226,8 +226,10 @@ try {
   assert.equal(await learner.page.locator('#scr1 .clayCard').count(), 0,
     'Today must not expose the old six-module dashboard');
   assert.equal(await learner.page.locator('#today-primary').count(), 1);
-  assert.equal(await learner.page.locator('#today-diagnostic button').count(), 0,
-    'diagnostic context is information, not a competing route CTA');
+  assert.equal(await learner.page.locator('#today-primary').innerText(), 'Пройти диагностику');
+  assert.equal(await learner.page.locator('#today-diagnostic button:visible').count(), 1,
+    'a first learner has only the secondary deferral beside the primary diagnostic action');
+  await learner.page.locator('#today-diagnostic-defer').press('Enter');
   assert.deepEqual(await learner.page.locator('#aisy-shell-nav button').allTextContents(), [
     'Сегодня', 'Практика', 'ЕГЭ', 'Прогресс', 'Профиль',
   ]);

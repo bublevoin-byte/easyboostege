@@ -3,6 +3,38 @@ import fs from 'node:fs/promises';
 import test from 'node:test';
 
 import { projectToday } from '../public/modules/today.js';
+import * as todayModule from '../public/modules/today.js';
+
+test('diagnostic deferral survives throwing storage for only its owner generation and clears on return or reset', () => {
+  const storage = {
+    getItem() { throw new Error('Storage unavailable'); },
+    setItem() { throw new Error('Quota exceeded'); },
+    removeItem() { throw new Error('Storage unavailable'); },
+  };
+  const deferral = todayModule.createTodayDiagnosticDeferral(() => storage);
+  const owner = { owner: 'learner', ownerGeneration: 7 };
+  assert.equal(deferral.read(owner), false);
+  deferral.set(owner, true);
+  assert.equal(deferral.read(owner), true);
+  assert.equal(deferral.read({ owner: 'another', ownerGeneration: 7 }), false);
+  assert.equal(deferral.read({ owner: 'learner', ownerGeneration: 8 }), false);
+  deferral.set(owner, false);
+  assert.equal(deferral.read(owner), false, 'return cancels the in-memory choice even when remove throws');
+  deferral.set(owner, true);
+  deferral.reset();
+  assert.equal(deferral.read(owner), false);
+});
+
+test('diagnostic return overrides a stale stored deferral when removal alone fails', () => {
+  const deferral = todayModule.createTodayDiagnosticDeferral(() => ({
+    getItem: () => 'true',
+    removeItem() { throw new Error('Storage is read-only'); },
+  }));
+  const owner = { owner: 'learner', ownerGeneration: 7 };
+  assert.equal(deferral.read(owner), true);
+  deferral.set(owner, false);
+  assert.equal(deferral.read(owner), false);
+});
 
 const READY_OVERVIEW = Object.freeze({
   goal: { examDate: '2027-06-01', weeklyMinutes: 300 },
@@ -25,8 +57,13 @@ test('Today publishes one stable Direction A paper hero and one route action slo
 
   assert.match(todayMarkup, /id="today-hero"[\s\S]*id="today-ready"[\s\S]*id="today-state"[\s\S]*id="today-primary"/u);
   assert.match(todayMarkup, /id="today-route"[\s\S]*id="today-route-steps"/u);
-  assert.equal((todayMarkup.match(/<button\b/gu) || []).length, 1,
-    'duration radios are generated controls; the static Today route has one CTA slot');
+  assert.equal((todayMarkup.match(/id="today-primary"/gu) || []).length, 1,
+    'Today retains one prominent route action');
+  assert.equal((todayMarkup.match(/<button\b/gu) || []).length, 3,
+    'the primary action and explicit secondary diagnostic defer/return controls are the only static buttons');
+  for (const id of ['today-diagnostic-defer', 'today-diagnostic-return']) {
+    assert.match(todayMarkup, new RegExp(`id="${id}"[^>]*hidden`, 'u'));
+  }
   assert.match(css, /\.today-hero\s*\{[^}]*min-block-size:\s*var\(--today-hero-min-block-size\)/su);
   assert.match(css, /\.today-hero::before[\s\S]*\.today-hero::after/u);
   assert.match(css, /@keyframes\s+today-paper-settle/u);
@@ -119,13 +156,45 @@ test('Today projects one evidence-led recommendation and an honest diagnostic de
   const recommended = projectToday(provisionalInput);
   assert.equal(recommended.diagnostic.state, 'recommended');
   assert.equal(recommended.diagnostic.action.kind, 'open-diagnostic');
-  assert.equal(recommended.recommendation.action.kind, 'quick-practice');
+  assert.equal(recommended.recommendation.action.kind, 'open-diagnostic');
   assert.match(recommended.recommendation.reason, /предварител/u);
 
   const deferred = projectToday({ ...provisionalInput, diagnosticDeferred: true });
   assert.equal(deferred.diagnostic.state, 'deferred');
   assert.match(deferred.diagnostic.copy, /не оценк/u);
   assert.doesNotMatch(deferred.diagnostic.copy, /ваш уровень/u);
+  assert.equal(deferred.recommendation.action.kind, 'quick-practice');
+});
+
+test('a first learner gets one primary diagnostic action with honest start, resume and restart states', () => {
+  const input = readyInput(10);
+  input.overview = {
+    ...READY_OVERVIEW, goal: null, plan: null,
+    profile: { ...READY_OVERVIEW.profile, needsDiagnostic: true, evidenceCount: 0 },
+  };
+  for (const [status, label] of [[null, 'Пройти диагностику'], ['in_progress', 'Продолжить диагностику'], ['ready', 'Продолжить диагностику'], ['expired', 'Начать заново']]) {
+    const view = projectToday({ ...input, diagnostic: status ? { diagnostic: { id: 'owned-diagnostic', status } } : null });
+    assert.equal(view.recommendation.action.kind, 'open-diagnostic');
+    assert.equal(view.recommendation.ctaLabel, label);
+    assert.equal(view.recommendation.estimatedMinutes, 15);
+    assert.equal(view.route.steps[0].label, 'Короткая диагностика');
+    assert.match(view.duration.help, /15 минут/u);
+    const deferred = projectToday({ ...input, diagnosticDeferred: true, diagnostic: status ? { diagnostic: { id: 'owned-diagnostic', status } } : null });
+    assert.equal(deferred.recommendation.action.kind, 'quick-practice');
+    assert.equal(deferred.diagnostic.visible, true);
+    assert.equal(deferred.diagnostic.action.kind, 'open-diagnostic');
+  }
+});
+
+test('disabled diagnostic rollout is unavailable, never a completed assessment', () => {
+  const input = readyInput(20);
+  input.overview = { goal: null, plan: null, profile: { needsDiagnostic: false, evidenceCount: 0 },
+    access: { capabilities: { adaptivePlan: false, shortDiagnostic: false } } };
+  const view = projectToday(input);
+  assert.equal(view.diagnostic.state, 'unavailable');
+  assert.equal(view.diagnostic.visible, false);
+  assert.equal(view.diagnostic.action, null);
+  assert.equal(view.recommendation.action.kind, 'quick-practice');
 });
 
 test('Today makes a resumable session the only primary route', () => {

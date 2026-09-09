@@ -21,6 +21,7 @@ export const AISY_RELEASE_E2E_FILES = Object.freeze([
   'e2e/aisy-first-launch.test.js',
   'e2e/aisy-shell.test.js',
   'e2e/aisy-today.test.js',
+  'e2e/aisy-first-diagnostic.test.js',
   'e2e/aisy-accessibility.test.js',
   'e2e/aisy-learner-release.test.js',
   'e2e/aisy-practice.test.js',

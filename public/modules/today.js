@@ -2,6 +2,27 @@ const TODAY_DURATIONS = Object.freeze([10, 20, 30, 40]);
 const MIN_ADAPTIVE_DURATION = 15;
 const MAX_ADAPTIVE_DURATION = 120;
 
+export function createTodayDiagnosticDeferral(storageProvider) {
+  const choices = new Map();
+  const keyFor = (authority) => `easyboost.today.diagnostic-deferred.v1:${encodeURIComponent(authority.owner)}:g${authority.ownerGeneration}`;
+  return {
+    read(authority) {
+      const key = keyFor(authority);
+      if (choices.has(key)) return choices.get(key);
+      try { return storageProvider().getItem(key) === 'true'; } catch (_) { return false; }
+    },
+    set(authority, deferred) {
+      const key = keyFor(authority);
+      choices.set(key, Boolean(deferred));
+      try {
+        if (deferred) storageProvider().setItem(key, 'true');
+        else storageProvider().removeItem(key);
+      } catch (_) {}
+    },
+    reset(authority) { if (authority) choices.delete(keyFor(authority)); else choices.clear(); },
+  };
+}
+
 function isAdaptiveDuration(value) {
   return Number.isInteger(value)
     && value >= MIN_ADAPTIVE_DURATION
@@ -100,6 +121,9 @@ function countdown(goal, now, timeZone) {
 }
 
 function diagnosticProjection(input) {
+  if (input.overview?.access?.capabilities?.shortDiagnostic === false) return {
+    visible: false, state: 'unavailable', action: null, blocksAdaptive: false,
+  };
   const active = input.diagnostic?.diagnostic;
   const initialNeeded = input.overview?.profile?.needsDiagnostic === true;
   const refreshDue = input.overview?.retention?.rediagnostic?.due === true;
@@ -165,6 +189,14 @@ function recommendationProjection(input, minutes, diagnostic) {
   const provisional = diagnostic.blocksAdaptive === true;
   const adaptiveAvailable = input.overview?.access?.capabilities?.adaptivePlan !== false;
   const offline = input.source === 'offline';
+  if (!offline && provisional && !input.diagnosticDeferred && diagnostic.action) return {
+    title: diagnostic.state === 'active' ? 'Продолжим знакомство с вашим уровнем' : 'Начнём с короткой диагностики',
+    reason: 'Пока профиль предварительный: самостоятельные ответы помогут выбрать первый учебный шаг.',
+    estimatedMinutes: input.diagnostic?.diagnostic?.estimatedMinutes || 15,
+    ctaLabel: diagnostic.action.label,
+    outcome: 'Получите предварительный профиль; это ориентир для подготовки, а не официальный балл ЕГЭ.',
+    action: { kind: 'open-diagnostic', adaptiveMinutes: null },
+  };
   if (minutes === 10 || provisional || !adaptiveAvailable || offline) return {
     title: 'Быстрая практика слов',
     reason: offline
@@ -233,6 +265,14 @@ function sessionRoute(input) {
 function plannedRoute(input, minutes, recommendation) {
   const current = sessionRoute(input);
   if (current) return current;
+  if (recommendation.action.kind === 'open-diagnostic') return {
+    label: 'Первый шаг к личному маршруту',
+    steps: [
+      { position: 1, label: 'Короткая диагностика', detail: 'Самостоятельные ответы · сейчас', state: 'current' },
+      { position: 2, label: 'Предварительный профиль', detail: 'После завершения', state: 'next' },
+      { position: 3, label: 'Цель и учебный маршрут', detail: 'По вашим результатам', state: 'next' },
+    ],
+  };
   if (recommendation.action.kind === 'quick-practice') return {
     label: `Маршрут быстрой практики на ${recommendation.estimatedMinutes || minutes} минут`,
     steps: [
@@ -292,7 +332,9 @@ export function projectToday(input = {}) {
       choices: durationChoices(minutes),
       selected: minutes,
       preferenceMinutes: isQuickPractice ? null : minutes,
-      help: isQuickPractice
+      help: recommendation.action.kind === 'open-diagnostic'
+        ? `Диагностика занимает около ${recommendation.estimatedMinutes} минут. Выбранное время сохранено для занятий.`
+        : isQuickPractice
         ? hasCurrentSession
           ? '10 минут — отдельная быстрая практика; длительность текущего занятия не изменится.'
           : 'Быстрая практика на 10 минут не меняет обычную длительность занятия.'
