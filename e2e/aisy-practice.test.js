@@ -117,6 +117,14 @@ try{
 
   for(const viewport of [{width:320,height:720},{width:720,height:320}]){
     await mobile.page.setViewportSize(viewport);
+    // Chromium can expose the new viewport before CSS viewport units reach layout.
+    await mobile.page.waitForFunction(({width,height})=>{
+      const frame=document.getElementById('frame').getBoundingClientRect();
+      const nav=document.getElementById('aisy-shell-nav');
+      return innerWidth===width&&innerHeight===height
+        &&Math.abs(frame.width-Math.min(width,1280))<=1&&Math.abs(frame.height-height)<=1
+        &&nav.hidden&&nav.inert;
+    },viewport,{timeout:5_000});
     const layout=await mobile.page.evaluate(()=>{
       const screen=document.getElementById('scr2').getBoundingClientRect();
       const frame=document.getElementById('frame').getBoundingClientRect();
