@@ -200,7 +200,10 @@ function processIdentity(pid) {
     const fields = bytes.slice(bytes.lastIndexOf(')') + 2).trim().split(/\s+/u);
     return { pid, parentPid: Number(fields[1]), processGroupId: Number(fields[2]),
       sessionId: Number(fields[3]), startTime: fields[19] };
-  } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ESRCH') return null;
+    throw error;
+  }
 }
 
 function diagnostic(value) {

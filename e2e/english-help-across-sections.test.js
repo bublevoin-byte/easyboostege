@@ -48,7 +48,9 @@ try {
   await capture(page,'mobile-grammar-task.png');
   await page.locator('.grammar-option-help .aisy-help-toggle').press('Enter');
   await capture(page,'mobile-grammar-word-help.png');
-  await page.locator('.grammar-option-help .aisy-help-choice').first().press('Enter');
+  // Every built-in topic 1 exercise has a lemma covered by the local dictionary.
+  await page.locator('.grammar-option-help .aisy-help-choice')
+    .filter({hasText:/^(?:go|rain|boil|hear|get|look|know|read)$/u}).first().press('Enter');
   await page.locator('#r_pop[open]').waitFor();
   await page.locator('#r_pop[data-lookup-state="online"]').waitFor();
   assert.equal(await page.evaluate(()=>window.S.grammarRunner.answerAssisted),true);
