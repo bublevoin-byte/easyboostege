@@ -21,6 +21,11 @@ prefix = prefix.replace("from './issue54-capsule-generator.mjs'", `from '${pathT
   .replace("from '../../../scripts/staging-runtime-authority.js'", "from 'file:///repo/scripts/staging-runtime-authority.js'")
   .replace(/new URL\('([^']+)', import.meta.url\)/gu, (_match, relative) =>
     `new URL(${JSON.stringify(pathToFileURL(path.resolve(debug, relative)).href)})`);
+// Use the pinned fixture observer to stop after Compose publication and retire
+// the supervised command before the historical recovery inspects its records.
+const retirementSeam = "const allRetired = process.argv[2] === '--live-all-retired';";
+assert.ok(prefix.includes(retirementSeam));
+prefix = prefix.replace(retirementSeam, 'const allRetired = true;');
 const seam = 'assert.ok(prefix.endsWith("\\n"));';
 assert.ok(prefix.includes(seam));
 prefix = prefix.replace(seam, seam + '\n' + [
