@@ -25,6 +25,8 @@ const seam = 'assert.ok(prefix.endsWith("\\n"));';
 assert.ok(prefix.includes(seam));
 prefix = prefix.replace(seam, seam + '\n' + [
   'prefix = prefix.replace("const args = [f.previous.archive,", [',
+  '  "// The copied Compose fixture may retain the checkout owner and group.",',
+  '  "await fs.chown(path.join(f.appDir, \'compose.staging.yml\'), process.getuid(), process.getgid());",',
   '  "const upload = path.join(root, \'volatile-upload\');",',
   '  "await fs.mkdir(upload, { mode: 0o700 });",',
   '  "const uploadedArchive = path.join(upload, \'bridge.tar.gz\');",',

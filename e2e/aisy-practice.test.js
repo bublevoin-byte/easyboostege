@@ -245,6 +245,7 @@ try{
   await listeningPrimary.press('Enter');
   const firstListeningAnswer=mobile.page.getByRole('radio',{name:'Говорящий A, утверждение 1'});
   await firstListeningAnswer.press('Enter');
+  await firstListeningAnswer.and(mobile.page.locator('[aria-checked="true"]')).waitFor({state:'visible',timeout:5_000});
   const listeningProgress=await mobile.page.evaluate(()=>({stage:window.LE?.stage,selections:window.LE?.selM?.slice(),startedAt:window.LE?.t0}));
   assert.equal(listeningProgress.selections[0]!==null,true);
   await mobile.page.getByRole('button',{name:'Назад в раздел Практика',exact:true}).press('Enter');

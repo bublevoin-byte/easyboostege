@@ -111,7 +111,7 @@ try {
       if (request.url().endsWith('/pronunciation-assessments/status')) assessmentRequests.push(request.url());
       if (/\/(?:pronunciation-assessment|evaluate-speaking)$/u.test(request.url())) paidPathRequests.push(request.url());
     });
-    await context.addInitScript(({ enableDecoding }) => {
+    await context.addInitScript(() => {
       window.__e2eMicrophoneMode = 'success';
       Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
@@ -135,8 +135,8 @@ try {
         }
         async close() {}
       }
-      Object.defineProperty(window, 'AudioContext', { configurable: true, value: enableDecoding ? FakeAudioContext : undefined });
-      Object.defineProperty(window, 'webkitAudioContext', { configurable: true, value: enableDecoding ? FakeAudioContext : undefined });
+      Object.defineProperty(window, 'AudioContext', { configurable: true, value: FakeAudioContext });
+      Object.defineProperty(window, 'webkitAudioContext', { configurable: true, value: FakeAudioContext });
       class E2EMediaRecorder {
         static isTypeSupported(type) { return type === 'audio/webm'; }
         constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive'; }
@@ -162,12 +162,23 @@ try {
           pause() {}
         },
       });
-    }, { enableDecoding: viewport.width === 320 || viewport.width === 1440 });
+    });
 
+    const statusPath = '**/api/v1/speaking/pronunciation-assessments/status';
+    const responseOwner = { 'X-EasyBoost-Response-Owner': username };
+    const availableStatus = (route) => route.fulfill({
+      headers: responseOwner,
+      json: { provider: { provider: transcriptOnly ? 'xai-stt' : 'azure-speech', available: true,
+        ...(transcriptOnly ? { evidenceType: 'transcript_only', mode: 'xai_transcript' } : {}) },
+      quota: { tier: 'premium', limitSeconds: 3_600, remainingSeconds: 3_600 } },
+    });
+    // Start with an available provider; the real local outage begins before the assessment click.
+    await page.route(statusPath, availableStatus);
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
     await openPracticeSkill(page, 'speaking');
     await page.locator('#scr9.on').waitFor({ state: 'visible', timeout: 5_000 });
+    await page.locator('#speaking_pronunciation_status[data-state="ready"]').waitFor({ state: 'visible', timeout: 5_000 });
     await page.getByRole('button', { name: /Монолог по фото/ }).press('Enter');
 
     const photo = page.locator('#s9_area img[src^="/assets/speaking/task4-v1/"]');
@@ -269,7 +280,9 @@ try {
     );
     if (viewport.width === 320 || viewport.width === 1440) {
       // Real local server capability says unavailable: no audio or grading request may follow.
+      await page.unroute(statusPath, availableStatus);
       const statusRequestsBefore = assessmentRequests.length;
+      const decodesBeforeAssessment = await page.evaluate(() => window.__speakingRecordingDecodes || 0);
       await page.getByRole('button', { name: transcriptOnly ? 'Разобрать запись' : 'Оценить по критериям ЕГЭ' }).press('Enter');
       const unavailable = page.locator('#sp_evalbox [data-state="provider-unavailable"]');
       await unavailable.waitFor({ state: 'visible', timeout: 5_000 });
@@ -278,7 +291,8 @@ try {
       assert.doesNotMatch(await unavailable.innerText(), /не удалось распознать|запиши ещё раз|запишите/iu);
       assert.equal(assessmentRequests.length, statusRequestsBefore + 1);
       assert.deepEqual(paidPathRequests, [], 'unavailable preflight must not upload audio or ask for a grade');
-      assert.equal(await page.evaluate(() => window.__speakingRecordingDecodes || 0), 0);
+      assert.equal(await page.evaluate(() => window.__speakingRecordingDecodes || 0), decodesBeforeAssessment,
+        'unavailable preflight must not decode the recording for upload');
       const retryAvailability = page.getByRole('button', { name: 'Проверить доступность оценки' });
       assert.equal(await retryAvailability.isEnabled(), true);
       await fs.mkdir(recoveryEvidenceDirectory, { recursive: true });
@@ -293,32 +307,27 @@ try {
       assert.equal(playedUrls[0], playedUrls[1], 'recovery replays the same retained local recording');
 
       // Synthetic provider recovery exercises the actual built frontend and owner-bound session.
-      await page.route('**/api/v1/speaking/pronunciation-assessments/status', (route) => route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ provider: { provider: transcriptOnly ? 'xai-stt' : 'azure-speech', available: true,
-          ...(transcriptOnly ? { evidenceType: 'transcript_only', mode: 'xai_transcript' } : {}) },
-          quota: { tier: 'premium', limitSeconds: 3_600, remainingSeconds: 3_600 } }),
-      }));
+      await page.route(statusPath, availableStatus);
       await page.route('**/api/v1/speaking/task-4/sessions/*/pronunciation-assessment', async (route) => {
         const request = route.request();
-        assert.equal(request.headers()['x-easyboost-speaking-feedback'], 'transcript-v1');
+        assert.equal(request.headers()['x-easyboost-speaking-feedback'], 'text-estimate-v1');
         assessmentUploads.push({ url: request.url(), key: request.headers()['idempotency-key'],
           contentType: request.headers()['content-type'], bytes: request.postDataBuffer()?.length || 0 });
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        await route.fulfill({ status: 200, headers: responseOwner, contentType: 'application/json', body: JSON.stringify({
           billing: { assessmentId: 'synthetic-monologue-assessment' },
           assessment: { status: 'success', transcript: 'These photographs show different ways of studying.' },
         }) });
       });
       await page.route('**/api/v1/ai/evaluate-speaking', async (route) => {
-        assert.equal(route.request().headers()['x-easyboost-speaking-feedback'], 'transcript-v1');
+        assert.equal(route.request().headers()['x-easyboost-speaking-feedback'], 'text-estimate-v1');
         evaluationRequests.push(route.request().postDataJSON());
         if (evaluationRequests.length === 1) {
-          await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({
+          await route.fulfill({ status: 503, headers: responseOwner, contentType: 'application/json', body: JSON.stringify({
             error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'Synthetic grading outage' },
           }) });
           return;
         }
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        await route.fulfill({ status: 200, headers: responseOwner, contentType: 'application/json', body: JSON.stringify({
           attemptId: 804, review: transcriptOnly ? { status: 'feedback_only', assessmentMode: 'transcript_only',
             pronunciationAssessed: false, got: null, max: null, criteria: [],
             verdict: 'Синтетический разбор для проверки интерфейса. Сравнение понятно, но добавь объяснение своего выбора.',
@@ -365,7 +374,8 @@ try {
       assert.equal(assessmentUploads.length, 1, 'grading retry must reuse the completed speech assessment');
       assert.deepEqual(evaluationRequests[1], evaluationRequests[0], 'grading retry retains the same session and assessment key');
       assert.equal(await page.evaluate(() => window.__speakingRecorderStarts), 1);
-      assert.equal(await page.evaluate(() => window.__speakingRecordingDecodes), 1);
+      assert.equal(await page.evaluate(() => window.__speakingRecordingDecodes), decodesBeforeAssessment + 1,
+        'grading retry must reuse the prepared WAV without decoding again');
       await page.screenshot({ path: path.join(recoveryEvidenceDirectory, `task4-recovered-${viewport.width}.png`) });
       console.log(`Synthetic provider UI recovery passed at ${viewport.width}px: unavailable preflight, replay, cached grading retry.`);
     }
