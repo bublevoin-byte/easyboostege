@@ -170,6 +170,11 @@ function assertFreshPostgresImageSeed(document, label, composeUp = 'up --pull ne
     `${label} must reject empty, abbreviated and non-canonical image identities`);
 }
 
+// Markdown may be checked out with CRLF, but the extracted commands run in Bash.
+function bashFenceContents(source) {
+  return source.replaceAll('\r\n', '\n');
+}
+
 function bashProcedureAfterHeading(document, heading) {
   const headingIndex = document.indexOf(heading);
   assert.ok(headingIndex >= 0, `missing procedure heading: ${heading}`);
@@ -178,7 +183,7 @@ function bashProcedureAfterHeading(document, heading) {
   const procedureEnd = document.indexOf('```', procedureStart);
   assert.ok(fenceIndex >= 0 && procedureEnd > procedureStart,
     `missing Bash procedure after heading: ${heading}`);
-  return document.slice(procedureStart, procedureEnd);
+  return bashFenceContents(document.slice(procedureStart, procedureEnd));
 }
 
 function bashProcedureContaining(document, token) {
@@ -189,7 +194,7 @@ function bashProcedureContaining(document, token) {
   const procedureEnd = document.indexOf('```', tokenIndex + token.length);
   assert.ok(fenceIndex >= 0 && procedureEnd > tokenIndex,
     `missing Bash procedure containing token: ${token}`);
-  return document.slice(procedureStart, procedureEnd);
+  return bashFenceContents(document.slice(procedureStart, procedureEnd));
 }
 
 function assertManagedProductionAppStart(procedure, label) {
@@ -269,7 +274,7 @@ function assertApprovedProductionAppRestart(procedure, label) {
     `${label} must not restart the app outside the shared host guard`);
 }
 function bashProcedures(document) {
-  return [...document.matchAll(/```bash\r?\n([\s\S]*?)```/gu)].map((match) => match[1]);
+  return [...document.matchAll(/```bash\r?\n([\s\S]*?)```/gu)].map((match) => bashFenceContents(match[1]));
 }
 
 async function runTemporaryModuleHarness(directory, source, environment = {}) {
@@ -3470,12 +3475,7 @@ test('cron authority persistence fails atomically without replacing the previous
     const probe = spawnSync(gitBash, ['--version'], { encoding: 'utf8' });
     if (probe.error?.code === 'ENOENT') return context.skip('Bash is not installed');
     const readme = await fs.readFile(path.join(projectDirectory, 'README_DEPLOY.md'), 'utf8');
-    const markerIndex = readme.indexOf('production_app_image_authority_tmp="$(mktemp)"');
-    const blockStart = readme.lastIndexOf('```bash', markerIndex);
-    const blockEnd = readme.indexOf('```', markerIndex);
-    const originalProcedure = readme.slice(blockStart + '```bash'.length, blockEnd);
-    assert.ok(blockStart >= 0 && blockEnd > markerIndex,
-      'cron authority persistence must remain an executable Bash block');
+    const originalProcedure = bashProcedureContaining(readme, 'production_app_image_authority_tmp="$(mktemp)"');
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-cron-authority-atomic-'));
     try {
       const authorityDirectory = path.join(directory, 'authority');
@@ -3509,8 +3509,8 @@ test('cron authority persistence fails atomically without replacing the previous
           EASYBOOST_PRODUCTION_APP_IMAGE_ID: `sha256:${'d'.repeat(64)}`,
         },
       });
-      assert.notEqual(result.status, 0,
-        `failed authority install must fail the procedure: ${result.stdout}\n${result.stderr}`);
+      assert.equal(result.status, 73,
+        `procedure must reach and propagate the injected authority install failure: ${result.stdout}\n${result.stderr}`);
       assert.equal(await fs.readFile(authorityFile, 'utf8'),
         'sha256:previous-owner-approved-id\n',
         'a failed install must leave the previous approved authority byte-identical');

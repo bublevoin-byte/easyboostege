@@ -1289,6 +1289,18 @@ if (mode === 'journaled') {
 setInterval(() => {}, 1000);
 `;
 
+const RECOVERY_CONTENDER_WORKER = String.raw`
+const lock = await import(process.argv[1]);
+const request = JSON.parse(process.argv[2]);
+try {
+  lock.recoverStagingReleaseHostLock({ ...request, ownerPid: process.pid });
+  process.exit(93);
+} catch (error) {
+  process.stderr.write(String(error?.message || error) + '\n');
+  process.exit(Number.isInteger(error?.exitCode) ? error.exitCode : 70);
+}
+`;
+
 const RECOVERY_PHASE_WORKER = String.raw`
 const { spawnSync } = await import('node:child_process');
 const fs = await import('node:fs');
@@ -1296,20 +1308,10 @@ const { fileURLToPath } = await import('node:url');
 const lock = await import(process.argv[1]);
 const request = JSON.parse(process.argv[2]);
 const phase = process.argv[3];
+const contenderSource = process.argv[4];
 const afterPhase = (observed) => {
   if (observed !== phase) return;
   if (!fs.lstatSync(request.lockDirectory).isDirectory()) process.exit(91);
-  const contenderSource = String.raw\`
-    const lock = await import(process.argv[1]);
-    const request = JSON.parse(process.argv[2]);
-    try {
-      lock.recoverStagingReleaseHostLock({ ...request, ownerPid: process.pid });
-      process.exit(93);
-    } catch (error) {
-      process.stderr.write(String(error?.message || error) + "\\n");
-      process.exit(Number.isInteger(error?.exitCode) ? error.exitCode : 70);
-    }
-  \`;
   const competitor = spawnSync(process.execPath, [
     '--input-type=module', '-e', contenderSource,
     process.argv[1], JSON.stringify(request),
@@ -1467,7 +1469,7 @@ test('Linux SIGKILL journal recovery keeps canonical lock continuously held', {
 
       const killed = spawnSync(process.execPath, [
         '--input-type=module', '-e', RECOVERY_PHASE_WORKER,
-        MODULE_URL, JSON.stringify(specification), phase,
+        MODULE_URL, JSON.stringify(specification), phase, RECOVERY_CONTENDER_WORKER,
       ], { encoding: 'utf8' });
       assert.equal(killed.status, null, killed.stderr);
       assert.equal(killed.signal, 'SIGKILL', killed.stderr);
