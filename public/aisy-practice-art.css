@@ -1,0 +1,126 @@
+/* The practice catalogue stays a list; illustration belongs to its overview. */
+#aisy-practice .practice { padding-top: 28px; }
+#aisy-practice .practice__header { position: relative; min-height: 146px; padding: 12px 195px 30px 0; }
+#aisy-practice .practice__header h1 { margin: 0; font: 600 clamp(38px, 5.1vw, 60px)/1.08 var(--aisy-font-friendly); letter-spacing: -.035em; }
+#aisy-practice .practice__intro { max-width: 52ch; margin-top: 12px; font-size: 18px; line-height: 1.45; }
+#aisy-practice .practice__overview-art { position: absolute; right: 10px; top: -20px; width: 190px; pointer-events: none; }
+#aisy-practice .practice__overview-art .aisy-illustration,
+#aisy-practice .practice-exam__art .aisy-illustration,
+#aisy-practice .practice-recommendation__art .aisy-illustration,
+#aisy-practice .practice-network__art .aisy-illustration { width: 100%; max-width: none; margin: 0; }
+#aisy-practice .practice-network { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; padding: 14px 18px; border-radius: 12px; background: var(--aisy-color-surface-muted); }
+#aisy-practice .practice-network .practice__network { flex: 1; margin: 0; padding: 0; border: 0; background: transparent; }
+#aisy-practice .practice-network__art { flex: 0 0 64px; }
+#aisy-practice .practice-exam { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 20px; align-items: center; padding: 26px 28px; border: 0; border-radius: 16px; background: var(--aisy-color-surface-muted); }
+#aisy-practice .practice-exam__copy { position: relative; min-width: 0; }
+#aisy-practice .practice-exam h2 { margin: 0; font: 600 32px/1.12 var(--aisy-font-friendly); letter-spacing: -.03em; text-wrap: balance; }
+#aisy-practice .practice-exam p { font-size: 17px; line-height: 1.45; }
+#aisy-practice .practice-exam .practice-exam__scope { margin-top: 12px; color: var(--aisy-color-text); font-size: 15px; line-height: 1.4; }
+#aisy-practice .practice-exam .practice-exam__meta { gap: 4px 16px; margin-top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
+#aisy-practice .practice-exam__copy > .aisy-button { width: 100%; min-height: 48px; margin-top: 20px; }
+#aisy-practice .practice-exam__art { width: 100%; pointer-events: none; }
+#aisy-practice .practice__section-heading { margin: 34px 0 12px; align-items: baseline; }
+#aisy-practice .practice__section-title { font: 600 26px/1.2 var(--aisy-font-friendly); letter-spacing: -.03em; }
+#aisy-practice .practice__section-heading > span { font-size: 15px; }
+#aisy-practice .practice__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--aisy-color-border); }
+#aisy-practice .practice-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 16px; align-items: start; padding: 21px 0 10px; border: 0; border-bottom: 1px solid var(--aisy-color-border); border-radius: 0; box-shadow: none; background: transparent; }
+#aisy-practice .practice-row__icon { width: 28px; height: 30px; margin-top: 1px; }
+#aisy-practice .practice-row__icon svg { width: 25px; height: 25px; stroke-width: 1.65; }
+#aisy-practice .practice-row__copy { margin: 0; }
+#aisy-practice .practice-row__copy h2 { font: 600 23px/1.2 var(--aisy-font-friendly); letter-spacing: -.025em; }
+#aisy-practice .practice-row__copy p { margin-top: 6px; font-size: 17px; line-height: 1.35; }
+#aisy-practice .practice-row__controls { gap: 5px; align-items: end; margin: 0; padding: 0; }
+#aisy-practice .practice-row__state { font-size: 14px; line-height: 1.3; }
+#aisy-practice .practice-row__action.aisy-button { min-width: 102px; min-height: 44px; padding: 8px 13px; font-size: 16px; line-height: 1.3; }
+#aisy-practice .practice-row__details { grid-column: 2 / -1; min-width: 0; margin-top: 1px; border: 0; }
+#aisy-practice .practice-row__details summary { width: fit-content; min-height: 44px; padding-block: 11px 9px; font-size: 15px; line-height: 1.4; text-underline-offset: 4px; }
+#aisy-practice .practice-row__details summary:hover { color: var(--aisy-color-action-text); }
+#aisy-practice .practice-row__details summary:focus-visible { outline: 2px solid var(--aisy-color-action-text); outline-offset: 2px; border-radius: 4px; }
+#aisy-practice .practice-row__details[open] summary { color: var(--aisy-color-action-text); }
+#aisy-practice .practice-row__details p { max-width: 65ch; margin-bottom: 12px; font-size: 17px; line-height: 1.45; }
+#aisy-practice .practice-recommendation { display: grid; grid-template-columns: minmax(0, 1fr) 85px; gap: 18px; padding-block: 26px; margin-top: 28px; border-bottom: 0; }
+#aisy-practice .practice-recommendation__copy { display: grid; gap: 10px; min-width: 0; }
+#aisy-practice .practice-recommendation h2 { font: 600 25px/1.2 var(--aisy-font-friendly); letter-spacing: -.025em; text-wrap: balance; }
+#aisy-practice .practice-recommendation__reason,
+#aisy-practice .practice-recommendation__outcome,
+#aisy-practice .practice-recommendation__availability { font-size: 17px; line-height: 1.45; }
+#aisy-practice .practice-recommendation__art { align-self: start; width: 85px; }
+#aisy-practice .practice-recommendation__action { justify-self: start; width: 100%; margin-top: 9px; }
+#aisy-practice .practice-recommendation[data-has-art="false"] { grid-template-columns: minmax(0, 1fr); }
+#aisy-practice .practice-diagnostic { padding-block: 26px; border-top: 1px solid var(--aisy-color-border); }
+#aisy-practice .practice-diagnostic h2 { font: 600 24px/1.2 var(--aisy-font-friendly); letter-spacing: -.025em; }
+#aisy-practice .practice-diagnostic p { font-size: 17px; line-height: 1.45; }
+#aisy-practice #practice-diagnostic-notice:empty { display: none; }
+@media (min-width: 960px) {
+  #aisy-practice .practice { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(420px, 1.2fr); gap: 0 46px; align-content: start; align-items: start; padding-top: 40px; }
+  #aisy-practice .practice__header { grid-column: 1 / -1; grid-row: 1; min-height: 175px; }
+  #aisy-practice .practice__overview-art { top: -25px; right: 60px; width: 210px; }
+  #aisy-practice .practice-network { grid-column: 1 / -1; grid-row: 2; }
+  #aisy-practice .practice-exam { grid-column: 1; grid-row: 3; display: block; padding: 28px; }
+  #aisy-practice .practice-exam__copy { z-index: 1; }
+  #aisy-practice .practice-exam__art { position: relative; width: 200px; margin: 12px auto -18px; }
+  #aisy-practice .practice-catalog { grid-column: 2; grid-row: 3 / 6; }
+  #aisy-practice .practice__section-heading { margin: 0 0 18px; }
+  #aisy-practice .practice-recommendation { grid-column: 1; grid-row: 4; grid-template-columns: minmax(0, 1fr) 66px; gap: 12px; margin-top: 26px; }
+  #aisy-practice .practice-recommendation__art { width: 66px; }
+  #aisy-practice .practice-diagnostic { grid-column: 1; grid-row: 5; }
+}
+/* Portrait offers two short lists; landscape gives the catalogue its own column. */
+@media (min-width: 768px) {
+  #aisy-practice .practice { padding-top: 30px; }
+  #aisy-practice .practice__header { min-height: 154px; padding-top: 4px; padding-bottom: 24px; }
+  #aisy-practice .practice__header h1 { font-size: clamp(42px, 4.2vw, 54px); }
+  #aisy-practice .practice__overview-art { top: -18px; right: 18px; width: 175px; }
+  #aisy-practice .practice-exam__copy > .aisy-button { max-width: 440px; }
+  #aisy-practice .practice-recommendation__reason,
+  #aisy-practice .practice-diagnostic p { max-width: 54ch; }
+}
+@media (min-width: 768px) and (max-width: 959px) {
+  #aisy-practice .practice__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  #aisy-practice .practice-row { grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; padding-block: 20px 10px; }
+  #aisy-practice .practice-row__copy h2 { font-size: 22px; }
+  #aisy-practice .practice-row__copy p { font-size: 16px; }
+  #aisy-practice .practice-row__controls { grid-column: 2; align-items: start; margin-top: 12px; }
+  #aisy-practice .practice-row__action.aisy-button { width: auto; min-width: 112px; }
+  #aisy-practice .practice-row__details { grid-column: 2; }
+}
+@media (min-width: 960px) {
+  #aisy-practice .practice { grid-template-columns: minmax(280px, .78fr) minmax(0, 1.22fr); column-gap: clamp(28px, 3vw, 44px); }
+  #aisy-practice .practice-exam { padding: 26px; }
+  #aisy-practice .practice-exam h2 { font-size: 30px; }
+  #aisy-practice .practice-exam__art { width: 168px; margin: 20px auto -10px; }
+  #aisy-practice .practice-row { column-gap: 12px; padding-top: 18px; }
+  #aisy-practice .practice-row__copy h2 { font-size: 22px; }
+  #aisy-practice .practice-row__copy p { font-size: 16px; line-height: 1.4; }
+  #aisy-practice .practice-row__action.aisy-button { min-width: 100px; }
+}
+@media (max-width: 700px) {
+  #aisy-practice .practice { padding-top: 22px; }
+  #aisy-practice .practice__header { min-height: 115px; padding: 4px 100px 22px 0; }
+  #aisy-practice .practice__header h1 { font-size: 38px; }
+  #aisy-practice .practice__intro { margin-top: 10px; font-size: 17px; }
+  #aisy-practice .practice__overview-art { width: 114px; top: -11px; right: -10px; }
+  #aisy-practice .practice-exam { display: block; padding: 21px 20px; }
+  #aisy-practice .practice-exam h2 { max-width: calc(100% - 64px); font-size: 27px; }
+  #aisy-practice .practice-exam .practice-exam__scope { max-width: calc(100% - 65px); margin-top: 8px; font-size: 14px; }
+  #aisy-practice .practice-exam__copy > p:not(.practice-exam__scope) { position: relative; z-index: 1; }
+  #aisy-practice .practice-exam__art { position: absolute; top: 8px; right: 5px; width: 83px; }
+  #aisy-practice .practice-exam__copy > .aisy-button { margin-top: 16px; }
+  #aisy-practice .practice__section-heading { margin-top: 28px; }
+  #aisy-practice .practice-row { grid-template-columns: 25px minmax(0, 1fr) auto; gap: 0 11px; padding-top: 18px; }
+  #aisy-practice .practice-row__icon svg { width: 23px; height: 23px; }
+  #aisy-practice .practice-row__copy h2 { font-size: 21px; }
+  #aisy-practice .practice-row__copy p { font-size: 16px; }
+  #aisy-practice .practice-row__action.aisy-button { min-width: 0; padding-inline: 11px; }
+  #aisy-practice .practice-recommendation { grid-template-columns: minmax(0, 1fr) 64px; gap: 12px; }
+  #aisy-practice .practice-recommendation__art { width: 64px; }
+}
+@media (max-width: 359px) {
+  #aisy-practice .practice__header { padding-right: 65px; }
+  #aisy-practice .practice__header h1 { font-size: 34px; }
+  #aisy-practice .practice__overview-art { width: 80px; top: 8px; }
+  #aisy-practice .practice-row { grid-template-columns: 24px minmax(0, 1fr); }
+  #aisy-practice .practice-row__controls { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 12px; }
+  #aisy-practice .practice-row__controls .practice-row__action { width: auto; margin-left: auto; }
+  #aisy-practice .practice-row__copy h2 { font-size: 21px; }
+}

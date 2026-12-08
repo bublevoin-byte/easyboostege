@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { canStartVoiceTutor, eventForVoiceTutorState, voiceTutorButton } from '../public/voice-tutor-contract.js';
 
@@ -67,18 +68,29 @@ test('writing and speaking reviews mount the shared tutor and keep only server-i
   );
 
   assert.match(writingSource, /import \{voiceTutorButton\} from '\.\.\/voice-tutor-loader\.js'/u);
-  assert.match(writingSource, /renderReview\(d,response\.evaluationScope,response\.voiceTutor,\{progressStored\}\)/u);
+  const applyWritingEvaluation = writingSource.slice(
+    writingSource.indexOf('async function applyWritingEvaluation('),
+    writingSource.indexOf('function watchWritingStatus('),
+  );
+  assert.match(applyWritingEvaluation, /if\(!requestCurrent\(request,allowed\)\)return false;[\s\S]*const detail=\{contractVersion:'writing-attempt-detail-v1',attemptId:response\.attemptId,/u,
+    'the writing review uses the server attempt for the current owner and screen');
+  assert.match(applyWritingEvaluation, /if\(!requestCurrent\(request,allowed\)\)return false;\s*AMBIGUOUS_REQUEST=null;[\s\S]*const options=\{progressStored,detail,archive:Boolean\(recoveryRecord\)\};[\s\S]*renderReview\(response\.review,response\.evaluationScope,response\.voiceTutor,options\)/u,
+    'the review receives the server-issued Voice Tutor pointer and saved attempt detail after rechecking the owner');
   assert.match(writingSource, /voiceTutorButton\(voiceTutor\)/u);
 
   assert.match(speakingSource, /import \{voiceTutorButton\} from '\.\.\/voice-tutor-loader\.js'/u);
   assert.doesNotMatch(speakingSource, /spShowEval\(d,tr,response\.voiceTutor\)/u,
     'the evaluation response must not authorize a Voice Tutor control after the subscription can change');
-  assert.match(speakingSource, /freshVoiceReport=await apiGet\('\/api\/v1\/speaking\/learning-report'\)/u,
+  assert.match(speakingSource, /freshVoiceReport=await apiGet\('\/api\/v1\/speaking\/learning-report',\{headers:\{'X-EasyBoost-Speaking-Feedback':'text-estimate-v1'\}\}\)/u,
     'the evaluation screen must re-read fresh server entitlements before mounting Voice Tutor');
   assert.match(speakingSource, /freshVoiceReport\.premium&&freshVoiceReport\.premium\.voiceTutor/u);
+  assert.match(speakingSource, /if\(!textEstimate&&freshVoiceOptions&&String\(freshVoicePointer\.attemptId\)===String\(response\.attemptId\)\)freshVoiceTutor=freshVoiceOptions/u,
+    'a fresh matching entitlement can authorize only full scored attempts, never text estimates');
+  assert.match(speakingSource, /!textEstimate&&voiceTutor\?voiceTutorButton\(voiceTutor\)/u,
+    'text estimates cannot render the scored-attempt Voice Tutor trigger');
   assert.match(speakingSource, /voiceTutorButton\(voiceTutor\)/u);
-  assert.match(speakingSource, /profile:\{entitlements:\{voice_tutor:true\}\}/u,
-    'fresh report.premium must authorize its own Voice Tutor control');
+  assert.doesNotMatch(speakingSource, /profile:\{entitlements:\{voice_tutor:true\}\}/u,
+    'a server-issued report pointer does not grant paid tutor access');
   assert.match(speakingSource, /contentRef:targetedPractice\.contentRef/u,
     'the browser must replay the exact server-issued pronunciation target reference');
   assert.match(speakingSource, /reportRevision:targetedPractice\.reportRevision/u);
@@ -230,7 +242,14 @@ test('the shared sheet exposes bounded transient clarification and structured le
 test('reading and listening result screens register completed canonical sets before mounting the shared bottom-sheet trigger', () => {
   assert.match(readingSource, /import \{prepareVoiceTutorContextResult,registerVoiceTutorContextResult\} from '\.\.\/voice-tutor-loader\.js'/u);
   assert.match(readingSource, /readingModule\.voiceSet\(item\.set\)/u);
-  assert.match(readingSource, /function renderFullResult\(\)[\s\S]*KINDS\.map[\s\S]*readingModule\.voiceSet[\s\S]*prepareVoiceTutorContextResult[\s\S]*KINDS\.forEach[\s\S]*registerVoiceTutorContextResult/u);
+  const readingFullResult = readingSource.slice(
+    readingSource.indexOf('function renderFullResult()'),
+    readingSource.indexOf('function savedWorkEntries('),
+  );
+  assert.match(readingFullResult, /if\(!full\.fromHistory&&!full\.awaitingReceipt\)for\(const kind of KINDS\)\{[\s\S]*readingModule\.voiceSet\(full\.attempt\.section\.sets\[kind\]\)[\s\S]*prepareVoiceTutorContextResult\(\{module:'reading',set,selections:full\.attempt\.answers\[kind\]\}\)[\s\S]*reviewMarkup\(full\.attempt\.section\.sets\[kind\],result\.perKind\[kind\],voice\[kind\]\)/u,
+    'only a confirmed live result prepares its canonical sets before rendering the review');
+  assert.match(readingFullResult, /bindActions\(\);focusViewHeading\(\);KINDS\.forEach\(\(kind\)=>\{if\(voice\[kind\]\?\.result\)registerVoiceTutorContextResult\(voice\[kind\]\.result,resultAuthority,\(\)=>readingContentGeneration===resultContent&&readingRequestCurrent\(resultView,resultAuthority\)&&full===resultAttempt&&resultAttempt\.result===result\)/u,
+    'registration requires the same rendered result, view and owner');
   assert.match(readingSource, /function renderTrainingResult\(\)[\s\S]*prepareVoiceTutorContextResult[\s\S]*registerVoiceTutorContextResult\(voiceResult,resultAuthority,[\s\S]*readingRequestCurrent/u);
   assert.doesNotMatch(readingSource, /generateAiContent\('reading_questions'/u);
 
@@ -238,8 +257,12 @@ test('reading and listening result screens register completed canonical sets bef
   assert.match(listeningSource, /listening\.alex-swimming\.reason/u);
   assert.match(listeningSource, /listening\.exam\.interview\.alex/u);
   assert.match(listeningSource, /generate\('listening_interview'\)[\s\S]*d\.voice_tutor[\s\S]*voice:\{id:String\(voice\.item_ids\[i\]\),revision:1\}/u);
-  assert.match(listeningSource, /function lExamFinish\(\)[\s\S]*prepareVoiceTutorContextResult[\s\S]*registerVoiceTutorContextResult\(voiceResult,session\.authority,[\s\S]*lRequestCurrent/u);
-  assert.match(listeningSource, /function lIqCheck\(\)[\s\S]*prepareVoiceTutorContextResult[\s\S]*registerVoiceTutorContextResult\(voiceResult,session\.authority,[\s\S]*L_CONTEXT_RESULT===session[\s\S]*lSessionCurrent/u);
+  assert.match(listeningSource, /function lExamFinish\(restoring=false\)[\s\S]*prepareVoiceTutorContextResult[\s\S]*registerVoiceTutorContextResult\(voiceResult,session\.authority,[\s\S]*lRequestCurrent/u);
+  assert.match(listeningSource, /function lIqCheck\(\)\{return lFinishTraining\(LI\)\}/u);
+  assert.match(listeningSource, /function lFinishTraining\(session\)\{[\s\S]*!lSessionCurrent\(session\)\|\|session\.done[\s\S]*if\(!lCommit\(work,snapshot,progress,\[\.\.\.work\.record\.pending,receipt\]\)\)return false;[\s\S]*lShowRunner\(snapshot,/u,
+    'the interview renders a completed runner only after the current attempt was saved');
+  assert.match(listeningSource, /else\{LI=session;if\(session\.done\)[\s\S]*if\(!archived\)session\.voiceResult=prepareVoiceTutorContextResult\(\{module:'listening',set:iq,selections:session\.sel\}\);L_CONTEXT_RESULT=session\}lIqRender\(null,true\);[\s\S]*registerVoiceTutorContextResult\(session\.voiceResult,session\.authority,function\(\)\{return L_CONTEXT_RESULT===session&&LI===session&&lSessionCurrent\(session\)&&session\.done\}/u,
+    'the completed interview registers only the current owner and rendered result');
 
   for (const screenSource of [readingSource, listeningSource]) {
     assert.doesNotMatch(screenSource, /sourceExcerpt|transcriptSegment|reference:/u);
@@ -251,4 +274,23 @@ test('lazy context-result registration remains bound to the captured owner and c
   assert.match(source, /registerVoiceTutorContextResult\([^)]*authority[^)]*isCurrent\)[\s\S]*X-EasyBoost-Expected-Owner/u);
   assert.match(source, /responseOwner\(result\) !== owner/u);
   assert.match(source, /for \(const error of result\?\.errors \|\| \[\]\)[\s\S]*!isCurrent\(\)[\s\S]*voiceTutorSlotId/u);
+});
+
+test('a speaking report pointer uses the learner profile and cannot grant paid voice access', () => {
+  const pointer = { attemptId: 501, revision: 1, attemptSummary: { attemptId: 501 },
+    criterion: { index: 0, label: 'Содержание' } };
+  const window = {},
+    chooseOptions = vm.runInNewContext('(' + speakingSource.slice(
+      speakingSource.indexOf('function spVoiceTutorOptions'),
+      speakingSource.indexOf('function spLearningReportMarkup'),
+    ).trim() + ')', { window, currentUser: 'learner' });
+  assert.equal(chooseOptions(pointer), null);
+  window.__sub = { username: 'learner', active: true, entitlements: { voice_tutor: false } };
+  assert.equal(chooseOptions(pointer), null);
+  window.__sub = { username: 'someone-else', active: true, entitlements: { voice_tutor: true } };
+  assert.equal(chooseOptions(pointer), null);
+  window.__sub = { username: 'learner', active: true, entitlements: { voice_tutor: true } };
+  assert.match(voiceTutorButton(chooseOptions(pointer)), /data-attempt="501"/u);
+  window.EasyBoostAndroidRuntime = {};
+  assert.equal(chooseOptions(pointer), null);
 });

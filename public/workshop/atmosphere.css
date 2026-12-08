@@ -1,0 +1,35 @@
+.aisy-workshop [data-workshop-atmosphere]{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:1}
+.aisy-workshop [data-workshop-atmosphere]>svg{display:block;overflow:hidden}
+.aisy-workshop [data-workshop-atmosphere][data-awake=false]{visibility:hidden}
+.aisy-workshop [data-workshop-atmosphere][data-awake=false] *{animation-play-state:paused!important}
+.aisy-workshop [data-workshop-atmosphere] .amb-flock{animation:amb-cross var(--period) linear var(--start) infinite}
+@keyframes amb-cross{0%,3%{transform:translate(0,0)}94%,100%{transform:translate(var(--travel-x),var(--travel-y))}}
+.aisy-workshop [data-workshop-atmosphere] .amb-wing{animation:amb-wingbeat .73s ease-in-out var(--wing-delay,0s) infinite;transform-origin:0 .9px}
+@keyframes amb-wingbeat{0%,100%{transform:scaleY(1)}47%{transform:scaleY(-.54)}72%{transform:scaleY(.37)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-ripple{animation:amb-glint var(--cycle) ease-in-out var(--offset) infinite;transform-origin:0 0}
+@keyframes amb-glint{0%{opacity:.02;transform:translateX(-2px) scaleX(.55)}42%{opacity:.82;transform:translateX(.5px) scaleX(1)}100%{opacity:.02;transform:translateX(3.2px) scaleX(.64)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-vinyl{transform-origin:0 0;animation:amb-turn 2.3s linear infinite;animation-play-state:paused}
+.aisy-workshop [data-workshop-atmosphere][data-record=true] .amb-vinyl{animation-play-state:running}
+@keyframes amb-turn{to{transform:rotate(360deg)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-steam{animation:amb-steam 4.4s ease-out -1.3s infinite}
+@keyframes amb-steam{0%{opacity:0;transform:translate(0,1px) scale(.8,.6)}28%{opacity:.52}64%{opacity:.29}100%{opacity:0;transform:translate(2.7px,-4px) scale(1.09,1.1)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-daylight{animation:amb-sun 7s ease-in-out -1s infinite}
+@keyframes amb-sun{0%,100%{opacity:.07;transform:translateX(-5px) scaleX(.92)}55%{opacity:.26;transform:translateX(6px) scaleX(1.03)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-foliage{transform-origin:-14px 11px;animation:amb-breeze 7.4s ease-in-out -1.3s infinite}
+@keyframes amb-breeze{0%,100%{opacity:.12;transform:translate(-1.7px,0) skewX(-4deg) rotate(-3deg)}43%{opacity:.28;transform:translate(2px,.5px) skewX(4deg) rotate(7deg)}70%{opacity:.17;transform:translate(.4px,.2px) rotate(2deg)}}
+.aisy-workshop [data-workshop-atmosphere] .amb-paper{animation:amb-page 7.1s ease-in-out -1.4s infinite;transform-origin:12px 0}
+@keyframes amb-page{0%,57%,100%{transform:skewY(2deg) scaleY(.35);opacity:.35}24%{transform:skewY(-6deg) scaleY(1.12);opacity:.8}36%{transform:skewY(-2deg) scaleY(.85);opacity:.7}}
+.aisy-workshop [data-workshop-atmosphere] .amb-bus{animation:amb-drive 28s linear -7.4s infinite}
+@keyframes amb-drive{0%,4%{transform:translate(0,0)}91%,100%{transform:translate(-276px,-6.624px)}}
+@media(prefers-reduced-motion:reduce){.aisy-workshop [data-workshop-atmosphere]{display:none}.aisy-workshop [data-workshop-atmosphere] *{animation:none!important}}
+
+.aisy-workshop [data-workshop-atmosphere] .amb-mobile{transform-origin:0 0;animation:amb-pendulum 8.8s ease-in-out -1.2s infinite}
+.aisy-workshop [data-workshop-atmosphere] .amb-fold{transform-origin:0 -2px;animation:amb-bank 7.6s ease-in-out -2s infinite}
+/* A gust catches the hanging paper, then the swings settle around its pin. */
+@keyframes amb-pendulum{0%,100%{transform:rotate(-.6deg)}21%{transform:rotate(4.2deg)}43%{transform:rotate(-3.2deg)}62%{transform:rotate(1.9deg)}79%{transform:rotate(-1.4deg)}93%{transform:rotate(.5deg)}}
+@keyframes amb-bank{0%,100%{transform:scaleX(.86) rotate(-3deg)}48%{transform:scaleX(1.03) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){
+ .aisy-workshop [data-workshop-atmosphere][data-set=room][data-displayed=true]{display:block;visibility:visible}
+ .aisy-workshop [data-workshop-atmosphere][data-set=room] svg>g:not(.amb-ornament){display:none}
+}
+

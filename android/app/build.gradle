@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+def preparedWeb = providers.gradleProperty('aisyWebDir')
+if (!preparedWeb.isPresent()) {
+    throw new GradleException('Run npm run android:prepare and pass -PaisyWebDir=<printed directory>.')
+}
+def webAssets = rootProject.file(preparedWeb.get())
+if (!new File(webAssets, 'public/index.html').isFile()) {
+    throw new GradleException('Prepared webDir does not contain public/index.html.')
+}
+
+android {
+    namespace 'space.aisy.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'space.aisy.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            manifestPlaceholders = [aisyAppLinkHost: 'app-staging.aisy.space']
+            buildConfigField 'String', 'API_ORIGIN', '"http://127.0.0.1:3100"'
+            buildConfigField 'String', 'ANDROID_RETURN_URL', '"https://app-staging.aisy.space/return/android-v1"'
+        }
+        release {
+            manifestPlaceholders = [aisyAppLinkHost: 'app.aisy.space']
+            buildConfigField 'String', 'API_ORIGIN', '"https://aisy.space"'
+            buildConfigField 'String', 'ANDROID_RETURN_URL', '"https://app.aisy.space/return/android-v1"'
+        }
+    }
+
+    sourceSets.main.assets.srcDir(webAssets)
+
+    androidResources {
+        // Preserve the verified Vite manifest under assets/public/.vite/.
+        ignoreAssetsPatterns.addAll([
+            '!.svn', '!.git', '!.ds_store', '!*.scc', '<dir>_*', '!CVS',
+            '!thumbs.db', '!picasa.ini', '!*~'
+        ])
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

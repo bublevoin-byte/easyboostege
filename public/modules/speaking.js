@@ -153,8 +153,10 @@ import { isSpeakingAssessmentNotRequested } from '../speaking-assessment-contrac
   function pronunciationStatusView(payload) {
     const provider = payload && payload.provider;
     const quota = payload && payload.quota;
+    const transcriptOnly = provider?.provider === 'xai-stt'
+      && provider.evidenceType === 'transcript_only' && provider.mode === 'xai_transcript';
     const providerValid = provider && typeof provider === 'object'
-      && provider.provider === 'azure-speech' && typeof provider.available === 'boolean';
+      && (provider.provider === 'azure-speech' || transcriptOnly) && typeof provider.available === 'boolean';
     const tier = quota && (quota.tier === 'base' || quota.tier === 'premium') ? quota.tier : null;
     const limitSeconds = Number(quota && quota.limitSeconds);
     const remainingSeconds = Number(quota && quota.remainingSeconds);
@@ -166,7 +168,14 @@ import { isSpeakingAssessmentNotRequested } from '../speaking-assessment-contrac
     const allowedReasons = ['provider_not_configured', 'sdk_not_installed', 'provider_unavailable'];
     const reason = provider.available ? null
       : allowedReasons.includes(provider.reason) ? provider.reason : 'provider_unavailable';
-    return { available: provider.available, reason, tier, remainingSeconds, limitSeconds };
+    return { available: provider.available, reason, tier, remainingSeconds, limitSeconds,
+      ...(transcriptOnly ? { provider: 'xai-stt', assessmentMode: 'transcript_only',
+        textEstimatesEnabled: provider.textEstimatesEnabled === true } : {}) };
+  }
+
+  function isTranscriptFeedback(review) {
+    return review?.status === 'feedback_only' && review.assessmentMode === 'transcript_only'
+      && review.pronunciationAssessed === false && review.got === null && review.max === null;
   }
 
   function serverTask1Set(session) {
@@ -282,6 +291,7 @@ import { isSpeakingAssessmentNotRequested } from '../speaking-assessment-contrac
     preferredMimeType,
     formatTime,
     pronunciationStatusView,
+    isTranscriptFeedback,
     pool,
     select,
     assignment,

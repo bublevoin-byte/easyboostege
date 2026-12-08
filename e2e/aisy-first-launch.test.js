@@ -143,13 +143,14 @@ async function openingLayout(page) {
 async function assertOpeningShellPrivate(page, label) {
   await page.waitForFunction(() => (
     document.getElementById('aisy-shell-nav') && document.getElementById('aisy-shell-back')
-      && document.getElementById('asya-launcher')
+      && document.getElementById('asya-launcher') && document.getElementById('aisy-shell-header')
   ));
-  const state = await page.evaluate(() => ['aisy-shell-nav', 'aisy-shell-back', 'asya-launcher'].map((id) => {
+  const state = await page.evaluate(() => ['aisy-shell-header', 'aisy-shell-nav', 'aisy-shell-back', 'asya-launcher'].map((id) => {
     const element = document.getElementById(id);
     return { id, hidden: element.hidden, inert: element.inert, rectangles: element.getClientRects().length };
   }));
   assert.deepEqual(state, [
+    { id: 'aisy-shell-header', hidden: true, inert: true, rectangles: 0 },
     { id: 'aisy-shell-nav', hidden: true, inert: true, rectangles: 0 },
     { id: 'aisy-shell-back', hidden: true, inert: true, rectangles: 0 },
     { id: 'asya-launcher', hidden: true, inert: true, rectangles: 0 },
@@ -422,10 +423,11 @@ try {
     await page.setViewportSize(viewport);
     const layout = await openingLayout(page);
     assert.ok(layout.documentWidth <= layout.viewportWidth, `opening overflows at ${viewport.width}×${viewport.height}`);
-    assert.ok(layout.frameWidth <= 390.5, `opening exceeds phone width at ${viewport.width}×${viewport.height}`);
+    assert.ok(Math.abs(layout.frameWidth - Math.min(viewport.width, 1280)) <= 1,
+      `opening must use the viewport up to 1280px at ${viewport.width}×${viewport.height}`);
     assert.ok(layout.frameLeft >= -0.5 && layout.frameRight <= layout.viewportWidth + 0.5);
     assert.ok(Math.abs(layout.frameLeft - ((layout.viewportWidth - layout.frameWidth) / 2)) <= 1,
-      `phone canvas is not centered at ${viewport.width}×${viewport.height}`);
+      `opening canvas is not centered at ${viewport.width}×${viewport.height}`);
     assert.equal(layout.visibleStep, '0');
     assert.equal(layout.activeDots, 1);
     assert.equal(layout.hiddenViews, true);
@@ -459,7 +461,7 @@ try {
       const style = getComputedStyle(screen);
       return {
         effective: window.AisyTheme.effective,
-        background: style.backgroundImage,
+        background: style.backgroundColor,
         color: style.color,
         documentWidth: document.documentElement.scrollWidth,
         viewportWidth: document.documentElement.clientWidth,
@@ -499,16 +501,17 @@ try {
     return {
       height: button.getBoundingClientRect().height,
       radius: Number.parseFloat(style.borderRadius),
-      affordanceWidth: Number.parseFloat(affordance.width),
-      affordanceHeight: Number.parseFloat(affordance.height),
+      fontSize: Number.parseFloat(style.fontSize),
+      paddingStart: Number.parseFloat(style.paddingInlineStart),
+      paddingEnd: Number.parseFloat(style.paddingInlineEnd),
+      affordanceDisplay: affordance.display,
     };
   });
   assert.ok(primaryButtonGeometry.height >= 58);
-  assert.equal(primaryButtonGeometry.radius, 28);
-  assert.deepEqual(
-    [primaryButtonGeometry.affordanceWidth, primaryButtonGeometry.affordanceHeight],
-    [38, 38],
-  );
+  assert.equal(primaryButtonGeometry.radius, 15);
+  assert.equal(primaryButtonGeometry.fontSize, 16);
+  assert.deepEqual([primaryButtonGeometry.paddingStart, primaryButtonGeometry.paddingEnd], [20, 20]);
+  assert.equal(primaryButtonGeometry.affordanceDisplay, 'none', 'the approved primary uses its visible label without an arrow pseudo-element');
 
   await page.setViewportSize({ width: 568, height: 320 });
   await page.locator('#scr5').evaluate((screen) => { screen.scrollTop = screen.scrollHeight; });
@@ -869,6 +872,30 @@ try {
   }
   await dismissPrivacyOffer({ persist: true });
 
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  for (const selector of ['[data-destination="practice"]', '#asya-launcher']) {
+    const control = page.locator(selector);
+    await control.focus();
+    const outline = await control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+    });
+    assert.notEqual(outline.style, 'none', `${selector} keeps its visible keyboard focus ring`);
+    assert.ok(outline.width >= 3, `${selector} keeps its keyboard focus ring at least 3px wide`);
+  }
+  for (const selector of ['#today-title', '#scr1']) {
+    const target = page.locator(selector);
+    await target.focus();
+    const routeFocus = await target.evaluate((element) => ({
+      active: document.activeElement === element,
+      tabIndex: element.tabIndex,
+      outlineStyle: getComputedStyle(element).outlineStyle,
+    }));
+    assert.deepEqual(routeFocus, { active: true, tabIndex: -1, outlineStyle: 'none' },
+      `${selector} retains programmatic route focus without a non-interactive outline`);
+  }
+
   async function assertFailClosedActiveSession(status) {
     const failureContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -906,12 +933,13 @@ try {
       assert.equal(await failurePage.locator('#today-content').isVisible(), false,
         `${status} must not expose private Today copy`);
       const controls = await failurePage.evaluate(() => (
-        ['aisy-shell-nav', 'aisy-shell-back', 'asya-launcher'].map((id) => {
+        ['aisy-shell-header', 'aisy-shell-nav', 'aisy-shell-back', 'asya-launcher'].map((id) => {
           const element = document.getElementById(id);
           return { id, hidden: element.hidden, inert: element.inert, rendered: element.getClientRects().length };
         })
       ));
       assert.deepEqual(controls, [
+        { id: 'aisy-shell-header', hidden: true, inert: true, rendered: 0 },
         { id: 'aisy-shell-nav', hidden: true, inert: true, rendered: 0 },
         { id: 'aisy-shell-back', hidden: true, inert: true, rendered: 0 },
         { id: 'asya-launcher', hidden: true, inert: true, rendered: 0 },
@@ -994,7 +1022,7 @@ try {
   });
   await dismissPrivacyOffer();
 
-  await page.getByRole('navigation', { name: 'Основные разделы' })
+  await page.locator('#aisy-shell-header')
     .getByRole('button', { name: 'Профиль', exact: true }).click();
   await page.locator('#scr11.on').waitFor({ state: 'visible' });
   const replayContrast = await page.locator('#profile_onboarding_restart').evaluate((control) => {
@@ -1038,7 +1066,7 @@ try {
   assert.equal(await page.locator('#scr5.on').count(), 0,
     'reloading mid-replay returns an authenticated learner to Today instead of first-time onboarding');
   await dismissPrivacyOffer();
-  await page.getByRole('navigation', { name: 'Основные разделы' })
+  await page.locator('#aisy-shell-header')
     .getByRole('button', { name: 'Профиль', exact: true }).click();
   await page.locator('#scr11.on').waitFor({ state: 'visible' });
   await page.locator('#profile_onboarding_restart').click();

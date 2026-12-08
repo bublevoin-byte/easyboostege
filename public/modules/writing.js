@@ -93,10 +93,15 @@
       && left.answer === right.answer);
   }
 
+  function evaluationRecoveryExpired(error = {}) {
+    return error.writingRecoveryMode === 'expired' || error.code === 'WRITING_RESULT_RECOVERY_EXPIRED';
+  }
+
   function evaluationMayBeInFlight(error = {}) {
-    return ['NETWORK_ERROR', 'REQUEST_TIMEOUT', 'TIMEOUT', 'WRITING_EVALUATION_IN_PROGRESS',
+    return !evaluationRecoveryExpired(error) && ['NETWORK_ERROR', 'REQUEST_TIMEOUT', 'TIMEOUT', 'WRITING_EVALUATION_IN_PROGRESS',
       'WRITING_EVALUATION_SETTLEMENT_UNKNOWN', 'WRITING_EVALUATION_RESPONSE_INVALID',
-      'WRITING_PROGRESS_UNAVAILABLE', 'WRITING_REPLAY_CONTRACT_UNAVAILABLE']
+      'WRITING_PROGRESS_UNAVAILABLE', 'WRITING_REPLAY_CONTRACT_UNAVAILABLE', 'WRITING_EVALUATION_NOT_FOUND',
+      'WRITING_EVALUATION_STATUS_UNAVAILABLE']
       .includes(String(error.code || ''));
   }
 
@@ -115,6 +120,31 @@
       title: 'Результат ещё не подтверждён',
       description: 'Провайдер мог принять работу. Сначала проверьте статус; новая проверка может повторить платную обработку.',
       retryable: true,
+    }),
+    pending: Object.freeze({
+      title: 'Проверка продолжается',
+      description: 'Сервер ещё проверяет письмо. Получить результат можно кнопкой «Проверить статус»; повторно отправлять письмо не нужно.',
+      retryable: true,
+    }),
+    'status-unavailable': Object.freeze({
+      title: 'Не удалось получить результат',
+      description: 'Сейчас не удалось прочитать статус предыдущей отправки. Письмо сохранено; попробуйте «Проверить статус» позже, без новой отправки.',
+      retryable: true,
+    }),
+    missing: Object.freeze({
+      title: 'Проверка не найдена',
+      description: 'Сервер не нашёл эту отправку. Письмо сохранено; можно вернуться к нему или явно отправить на проверку.',
+      retryable: true,
+    }),
+    'recovery-expired': Object.freeze({
+      title: 'Срок восстановления результата истёк',
+      description: 'Текст остался на устройстве. Сервер больше не может получить результат этой отправки. Можно вернуться к черновику.',
+      retryable: false,
+    }),
+    'changed-draft': Object.freeze({
+      title: 'Письмо изменилось после отправки',
+      description: 'Предыдущий разбор относится к отправленной версии. Текущий черновик сохранён; вернитесь к письму, чтобы проверить новую версию.',
+      retryable: false,
     }),
     superseded: Object.freeze({
       title: 'Эта проверка уже заменена',
@@ -182,7 +212,12 @@
     const code = String(error.code || 'REQUEST_FAILED');
     const status = Number(error.status) || 0;
     let kind = 'recoverable';
-    if (code === 'NETWORK_ERROR') kind = 'offline';
+    if (evaluationRecoveryExpired(error)) kind = 'recovery-expired';
+    else if (code === 'WRITING_EVALUATION_IN_PROGRESS') kind = 'pending';
+    else if (code === 'WRITING_EVALUATION_STATUS_UNAVAILABLE') kind = 'status-unavailable';
+    else if (code === 'WRITING_EVALUATION_NOT_FOUND') kind = 'missing';
+    else if (code === 'WRITING_EVALUATION_STATUS_DRAFT_CHANGED') kind = 'changed-draft';
+    else if (code === 'NETWORK_ERROR') kind = 'offline';
     else if (code === 'REQUEST_TIMEOUT' || code === 'TIMEOUT'
       || code === 'WRITING_EVALUATION_SETTLEMENT_UNKNOWN'
       || code === 'WRITING_EVALUATION_RESPONSE_INVALID'
@@ -207,7 +242,8 @@
     const state = FAILURE_STATES[kind];
     return Object.freeze({
       kind, title: state.title, description: state.description, retryable: state.retryable,
-      allowPaidRepeat: kind === 'ambiguous' && code !== 'WRITING_EVALUATION_RESPONSE_INVALID',
+      allowPaidRepeat: kind === 'ambiguous' && error.writingRecoveryMode !== 'status-only'
+        && code !== 'WRITING_EVALUATION_RESPONSE_INVALID',
     });
   }
 
@@ -403,6 +439,12 @@
 
   /* A task delivered by the bank always arrives with its identifier; without one it is unusable,
      because the answer could never be submitted for marking. */
+  function normalizePlan(plan) {
+    if (!Array.isArray(plan) || plan.length !== 5
+      || !plan.every((point) => typeof point === 'string' && point.trim() && point.trim().length <= 500)) return null;
+    return plan.map((point) => point.trim());
+  }
+
   function normalizeGenerated(task, data, taskId) {
     if (!data) return null;
     const id = String(taskId == null ? (data.id || '') : taskId);
@@ -417,7 +459,14 @@
     if (!data.topic || rows.length < 4 || rows.length > 5) return null;
     const valid = rows.every((row) => Array.isArray(row) && row[0] && Number.isFinite(Number(row[1])) && Number(row[1]) > 0);
     if (!valid) return null;
-    return { id: id, topic: String(data.topic), rows: rows.map((row) => [String(row[0]), Number(row[1])]) };
+    if (Object.hasOwn(data, 'surveyQuestion') && (typeof data.surveyQuestion !== 'string'
+      || !data.surveyQuestion.trim() || data.surveyQuestion.length > 500)) return null;
+    const plan = Object.hasOwn(data, 'plan') ? normalizePlan(data.plan) : null;
+    if (Object.hasOwn(data, 'plan') && !plan) return null;
+    return { id: id, topic: String(data.topic),
+      ...(data.surveyQuestion ? { surveyQuestion: data.surveyQuestion.trim() } : {}),
+      rows: rows.map((row) => [String(row[0]), Number(row[1])]),
+      ...(plan ? { plan } : {}) };
   }
 
   global.EasyBoostWriting = Object.freeze({
@@ -433,6 +482,7 @@
     sameOwner,
     requestIsCurrent,
     sameEvaluationPayload,
+    evaluationRecoveryExpired,
     evaluationMayBeInFlight,
     classifyEvaluationFailure,
     appendWork,
@@ -444,6 +494,7 @@
     evaluationNotice,
     buildPayload,
     normalizeGenerated,
+    normalizePlan,
     HISTORY_LIMIT,
     AVERAGE_WINDOW,
   });

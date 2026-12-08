@@ -123,3 +123,56 @@ test('playback URL binds service-worker lookup to the exact form fingerprint cac
     /^easyboost-ege-mock-assets-v1-ege-en-2026-form-1@1-[a-f0-9]{64}$/u);
   assert.equal(url.searchParams.get('egeMockAssetDigest'), asset.sha256);
 });
+
+test('Android plays verified packaged bytes and restores the same form without a service worker', async () => {
+  const manifest = egeMockWrittenAssetManifest(form);
+  const assets = new Map(manifest.map((asset) => [asset.path, asset]));
+  const issued = new Map();
+  const revoked = [];
+  let requests = 0;
+  let corrupted = false;
+  const options = {
+    packagedAndroid: true,
+    cacheStorage: { async open() { assert.fail('Android opened the PWA cache'); } },
+    playbackControl: async () => false,
+    lockManager: serialLocks(),
+    async fetch(path) {
+      requests += 1;
+      const asset = assets.get(path);
+      assert.ok(asset, 'only a packaged catalog asset can be requested');
+      const response = responseFor(asset);
+      const exact = new Uint8Array(asset.bytes);
+      exact[0] = corrupted ? 13 : 42;
+      response.arrayBuffer = async () => exact.buffer;
+      return response;
+    },
+    async digest(bytes, asset) { return new Uint8Array(bytes)[0] === 42 ? asset.sha256 : 'bad'; },
+    urlApi: {
+      createObjectURL(blob) { const url = `blob:test-${issued.size}`; issued.set(url, blob); return url; },
+      revokeObjectURL(url) { revoked.push(url); },
+    },
+  };
+  const adapter = createEgeMockAssetPreflight(options);
+  const evidence = await adapter.preflight(form);
+  const firstUrl = adapter.assetUrl(form, manifest[0].path);
+  assert.equal(issued.get(firstUrl).type, 'audio/mpeg');
+  assert.equal(new Uint8Array(await issued.get(firstUrl).arrayBuffer())[0], 42);
+  assert.equal(await adapter.isReady(form, evidence), true);
+  assert.equal(await adapter.isReady(form, { ...evidence, assetCount: 19 }), false);
+  assert.equal(requests, 20);
+  adapter.dispose();
+  assert.equal(revoked.length, 20);
+  assert.throws(() => adapter.assetUrl(form, manifest[0].path), /ASSET/u);
+
+  const restored = createEgeMockAssetPreflight(options);
+  assert.equal(await restored.isReady(form, evidence), true);
+  assert.equal(requests, 40, 'a new screen verifies the packaged bytes without the browser cache');
+  assert.notEqual(restored.assetUrl(form, manifest[0].path), firstUrl);
+  restored.dispose();
+
+  corrupted = true;
+  const failed = createEgeMockAssetPreflight(options);
+  await assert.rejects(failed.preflight(form), /ASSET_DIGEST_MISMATCH/u);
+  assert.throws(() => failed.assetUrl(form, manifest[0].path), /ASSET/u);
+  assert.equal(issued.size, 40, 'corrupt bytes never get a playback URL');
+});

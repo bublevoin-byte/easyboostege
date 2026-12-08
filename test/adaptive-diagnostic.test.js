@@ -21,6 +21,7 @@ import {
   SHORT_DIAGNOSTIC_CATALOG,
 } from '../adaptive-learning/diagnostic-catalog.js';
 import { createFileRepository } from '../storage/file-repository.js';
+import { createWritingHistoryController } from '../public/writing-history-view.js';
 import { completeShortAdaptiveDiagnostic } from './support/adaptive-diagnostic-public.js';
 
 const STARTED_AT = new Date('2026-08-04T09:00:00.000Z');
@@ -62,13 +63,14 @@ async function withDiagnosticApp(run, { enabled = true, diagnosticRegistry } = {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  const request = (username, pathname, options = {}) => fetch(
+  const request = (username, pathname, { expectedOwner = username, ...options } = {}) => fetch(
     `http://127.0.0.1:${server.address().port}${pathname}`,
     {
       ...options,
       headers: {
         'Content-Type': 'application/json',
-        ...(username ? { 'X-Test-User': username, 'X-EasyBoost-Expected-Owner': username } : {}),
+        ...(username ? { 'X-Test-User': username } : {}),
+        ...(expectedOwner ? { 'X-EasyBoost-Expected-Owner': expectedOwner } : {}),
         ...(options.headers || {}),
       },
     },
@@ -93,6 +95,7 @@ function renderDiagnosticDom(screenSource, payload) {
     textContent: '',
     value: 0,
     max: 1,
+    setAttribute() {},
     replaceChildren() {},
     ...overrides,
   });
@@ -115,8 +118,13 @@ function renderDiagnosticDom(screenSource, payload) {
     .replace(/^import .*;\r?\n/gmu, '')
     .replace(/^registerRouteHook\(.*\);\r?$/gmu, '')
     .replace(/^export \{.*\};\r?$/gmu, '')
-    .concat('\nglobalThis.__drawAdaptiveDiagnostic = drawAdaptiveDiagnostic;');
+    .concat('\nadaptiveLatestOverview={profile:{needsDiagnostic:true},access:{capabilities:{shortDiagnostic:true,deepDiagnostic:true}}}; globalThis.__drawAdaptiveDiagnostic = drawAdaptiveDiagnostic;');
   const context = {
+    createWritingHistoryController,
+    readDiagnosticPending: () => null, localStorage: {}, currentUser: 'learner', clearTimeout,
+    apiResponseOwner() { throw new Error('Diagnostic rendering must not read writing history'); },
+    invalidateLearningAuthority() { throw new Error('Diagnostic rendering must not invalidate history authority'); },
+    apiIsAuthorityFailure() { throw new Error('Diagnostic rendering must not handle a history request'); },
     document: {
       getElementById(id) { return elements[id] || null; },
       createElement() { return element({ setAttribute() {}, appendChild() {} }); },
@@ -924,10 +932,10 @@ test('browser renders progress and timing from the stored diagnostic policy proj
 
   assert.equal(elements.adaptive_diagnostic_progress.max, 9);
   assert.equal(elements.adaptive_diagnostic_progress.value, 4);
-  assert.equal(elements.adaptive_diagnostic_progress_label.textContent, '4 из 9');
+  assert.equal(elements.adaptive_diagnostic_progress_label.textContent, 'Сохранено 4 ответов · не больше 9');
   assert.match(elements.adaptive_diagnostic_timing.textContent, /40 минут/u);
   assert.match(elements.adaptive_diagnostic_timing.textContent, /40 минут после старта/u);
-  assert.match(elements.adaptive_diagnostic_start.textContent, /около 40 минут/u);
+  assert.equal(elements.adaptive_diagnostic_start.hidden, true, 'starting another diagnostic must not compete with the current run');
 });
 
 test('browser preserves deep depth when an expired Premium diagnostic is restarted', async () => {
@@ -949,8 +957,8 @@ test('browser preserves deep depth when an expired Premium diagnostic is restart
 
   assert.equal(elements.adaptive_diagnostic_start.hidden, false);
   assert.equal(elements.adaptive_diagnostic_start.dataset.diagnosticDepth, 'deep');
-  assert.match(elements.adaptive_diagnostic_start.textContent, /заново/u);
-  assert.match(elements.adaptive_diagnostic_title.textContent, /Глубокая/u);
+  assert.match(elements.adaptive_diagnostic_start.textContent, /новую попытку/u);
+  assert.match(elements.adaptive_diagnostic_title.textContent, /Время попытки истекло/u);
 });
 
 test('browser presents a scheduled re-diagnostic when cadence is due and no run is active', async () => {
@@ -972,6 +980,7 @@ test('browser presents a scheduled re-diagnostic when cadence is due and no run 
   assert.equal(elements.adaptive_diagnostic_start.hidden, false);
   assert.equal(elements.adaptive_diagnostic_start.dataset.diagnosticDepth, 'short');
   assert.match(elements.adaptive_diagnostic_notice.textContent, /уточнить профиль/u);
+  assert.doesNotMatch(elements.adaptive_diagnostic_notice.textContent, /прошлого этапа|устаревает|4–6/u);
 });
 
 test('plan card exposes an accessible start, progress, audio and resumable diagnostic workflow', async () => {
@@ -988,10 +997,10 @@ test('plan card exposes an accessible start, progress, audio and resumable diagn
   assert.match(markup, /id="adaptive_diagnostic_audio"[^>]*type="button"/u);
   assert.match(markup, /id="adaptive_diagnostic_notice"[^>]*role="status"/u);
   assert.doesNotMatch(markup, /можно продолжить позже/u);
-  assert.match(markup, /Точное время и предел заданий появятся после старта/u);
-  assert.doesNotMatch(markup, /(?:около 15|После 20|0 из 12)/u);
-  assert.match(screen, /adaptiveGet\('\/api\/v1\/adaptive-learning\/diagnostics\/current',authority\)/u);
-  assert.match(screen, /adaptivePostIdempotent\('\/api\/v1\/adaptive-learning\/diagnostics\/start'/u);
+  assert.match(markup, /обычно около 15 минут, до 12 вопросов/u);
+  assert.match(markup, /завершить нужно в течение 20 минут после старта/u);
+  assert.match(screen, /apiGet\('\/api\/v1\/adaptive-learning\/diagnostics\/current',\{\.\.\.adaptiveOwnerHeaders\(authority\),signal\}\)/u);
+  assert.match(screen, /apiPostIdempotent\(operation.path,operation.body,operation.key,adaptiveOwnerHeader\(authority\),\{signal\}\)/u);
   assert.match(screen, /\/answers'/u);
   assert.match(screen, /\/complete'/u);
   assert.match(screen, /speechSynthesis/u);
@@ -1000,7 +1009,9 @@ test('plan card exposes an accessible start, progress, audio and resumable diagn
   assert.match(screen, /diagnostic\.deadlineMinutes/u);
   assert.match(screen, /measurementNotice/u);
   assert.match(screen, /start\.dataset\.diagnosticDepth/u);
-  assert.match(screen, /await loadAdaptiveOverview\(authority\);commitAdaptiveUi\(authority,function\(\)\{delete complete\.dataset\.pendingKey;drawAdaptiveDiagnostic\(result\);focusAdaptiveDiagnosticStep\(\)\}\)/u);
+  assert.match(screen, /renderDiagnosticFindings\(payload\)/u);
+  assert.match(screen, /saveDiagnosticPending\(localStorage,authority.owner/u);
+  assert.match(screen, /diagnosticPendingDisposition\(pending,current\)/u);
   assert.match(screen, /textContent/u);
   assert.doesNotMatch(screen, /innerHTML/u);
   assert.match(appSource, /apiPostIdempotent/u);
@@ -1047,4 +1058,30 @@ test('public contract documents bounded diagnostic data, retention and server-ow
   assert.match(retention, /completion replay snapshot/iu);
   assert.match(retention, /Короткая адаптивная диагностика/u);
   assert.match(retention, /не сохраняются/u);
+});
+
+test('previous clients reopen immutable diagnostic history and results belonging to their account', async () => {
+  await withDiagnosticApp(async ({ owner, stranger, request }) => {
+    const completed = await completeShortAdaptiveDiagnostic(request, owner, 'history-owner');
+    const { diagnostic, result } = completed;
+    const historyPath = '/api/v1/adaptive-learning/diagnostics/history';
+    const resultPath = '/api/v1/adaptive-learning/diagnostics/' + diagnostic.id + '/result';
+    const history = await request(owner, historyPath, { expectedOwner: null });
+    assert.equal(history.status, 200);
+    assert.equal(history.headers.get('Cache-Control'), 'no-store');
+    assert.equal(history.headers.get('X-EasyBoost-Response-Owner'), owner);
+    assert.deepEqual(await history.json(), { diagnostics: [{ diagnostic, result }], limit: 10 });
+    const reopened = await request(owner, resultPath, { expectedOwner: null });
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.headers.get('Cache-Control'), 'no-store');
+    assert.equal(reopened.headers.get('X-EasyBoost-Response-Owner'), owner);
+    assert.deepEqual(await reopened.json(), completed);
+    assert.deepEqual(await (await request(stranger, historyPath + '?limit=1')).json(), { diagnostics: [], limit: 1 });
+    assert.equal((await request(stranger, resultPath)).status, 404);
+    assert.equal((await request(null, resultPath)).status, 401);
+    assert.equal((await request(stranger, resultPath, { expectedOwner: owner })).status, 409);
+    assert.equal((await request(owner, historyPath + '?limit=21')).status, 400);
+    assert.equal((await request(owner, historyPath + '?limit=1&limit=2')).status, 400);
+    assert.equal((await request(owner, resultPath + '?debug=1')).status, 400);
+  });
 });

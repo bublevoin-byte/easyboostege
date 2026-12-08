@@ -116,7 +116,9 @@
       examples: contexts.map((context) => ({
         text: String(context?.text || ''), source: context?.source || 'reading',
       })).filter((context) => context.text),
-      source: 'Из чтения',
+      source: contexts.some(context => context.source === 'practice')
+        ? (contexts.some(context => context.source === 'reading') ? 'Из чтения и практики' : 'Из практики')
+        : 'Из чтения',
       provenance: 'personal',
     };
   }
@@ -150,7 +152,7 @@
     return 'type';
   }
 
-  function calculateStats(catalog, records) {
+  function calculateStats(catalog, records, { stateFor = null } = {}) {
     let learned = 0;
     let learning = 0;
     const verifiedCatalog = (catalog || []).filter((item) => (
@@ -158,9 +160,13 @@
       || (!item?.provenance && Number(item?.t) !== 0)
     ));
     for (const item of verifiedCatalog) {
-      const stage = Math.max(0, Number(progressRecord(records, item.w)?.s) || 0);
-      if (!stage) continue;
-      if (stage >= 5) learned += 1;
+      const progress = progressRecord(records, item.w);
+      if (!progress) continue;
+      if (typeof stateFor === 'function') {
+        const state = stateFor(progress, item);
+        if (state === 'strong') learned += 1;
+        else if (state !== 'new') learning += 1;
+      } else if (Math.max(0, Number(progress.s) || 0) >= 5) learned += 1;
       else learning += 1;
     }
     const total = verifiedCatalog.length;

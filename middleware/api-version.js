@@ -36,6 +36,8 @@ export function createApiVersionRewrite({ enabled = true, log = console.log } = 
   return function rewriteLegacyApiPath(req, res, next) {
     const { pathname, search } = splitUrl(req.url || '');
     if (!isApiPath(pathname) || isVersionedApiPath(pathname)) return next();
+    // Android handoff is new and has no legacy browser API alias.
+    if (pathname === '/api/auth/android' || pathname.startsWith('/api/auth/android/')) return next();
 
     /* With the legacy surface disabled the request falls through to the 404
        handler, which is the honest answer for a path that no longer exists. */

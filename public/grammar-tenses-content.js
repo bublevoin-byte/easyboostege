@@ -556,3 +556,44 @@ export const ACTIVE_TENSES_BANK = Object.freeze({
     ]),
   }),
 });
+
+// Grammar v4 gives these three question-formation items one explicit whole-sentence
+// response. v3 remains immutable so a learner can finish an older saved session.
+export const ACTIVE_TENSES_V4_SENTENCE_OVERRIDES = Object.freeze({
+  1: Object.freeze({
+    answerFormat: 'sentence',
+    responseInstruction: 'Составь весь вопрос на английском из опорных слов',
+    s: 'your cousins / WAIT / outside / right now',
+    ans: ['Are your cousins waiting outside right now?'],
+    e: 'О действии прямо сейчас спрашиваем: Are + your cousins + waiting. Полный вопрос: Are your cousins waiting outside right now?',
+    revision: 4,
+  }),
+  2: Object.freeze({
+    answerFormat: 'sentence',
+    responseInstruction: 'Составь весь вопрос на английском из опорных слов',
+    s: 'Maya / CALL / you / after the lesson / yesterday',
+    ans: ['Did Maya call you after the lesson yesterday?'],
+    e: 'Yesterday называет завершённое прошлое. В вопросе используем Did + Maya + call: Did Maya call you after the lesson yesterday?',
+    revision: 4,
+  }),
+  3: Object.freeze({
+    answerFormat: 'sentence',
+    responseInstruction: 'Составь весь вопрос об опыте на английском из опорных слов',
+    s: 'you / ever / TRY / snowboarding',
+    ans: ['Have you ever tried snowboarding?'],
+    e: 'Вопрос об опыте до настоящего: Have + you + ever + tried. Полный вопрос: Have you ever tried snowboarding?',
+    revision: 4,
+  }),
+});
+
+// Reviewed, item-specific equivalences. Do not expand contractions or remove
+// punctuation globally: each entry has a contrastive wrong answer in tests.
+export const ACTIVE_TENSES_V5_ACCEPTED_OVERRIDES = Object.freeze({
+  'core.g.1.correction.5': "We're not waiting for anyone.",
+  'core.g.4.transform.4': "We're meeting the guide at ten tomorrow.",
+  'core.g.4.correction.6': "I promise I'll call you tonight.",
+  'core.g.13.correction.8': 'We had not eaten before the trip.',
+  'core.g.6.correction.8': "If she had called, I wouldn't have answered her.",
+  'core.g.3.transform.3': 'Yesterday I sent the parcel.',
+  'core.g.1.transform.4': 'Usually Kate goes to the gym.',
+});

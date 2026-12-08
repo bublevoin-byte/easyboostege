@@ -1,4 +1,18 @@
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const FORWARDED_HEADERS = [
+  'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-port', 'x-forwarded-proto',
+];
+
+export function isDirectLoopbackRequest(request, authority) {
+  if (FORWARDED_HEADERS.some((name) => String(request.get(name) || '').trim())) return false;
+  try {
+    const actual = new URL(`http://${String(request.get('host') || '').trim()}`);
+    return !actual.username && !actual.password && actual.pathname === '/' && !actual.search && !actual.hash
+      && actual.host.toLowerCase() === authority.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 export function normalizeOrigin(value) {
   try {

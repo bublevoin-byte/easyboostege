@@ -1,0 +1,188 @@
+{
+  "timestamp": "2026-09-28T14:18:14.563Z",
+  "seam": "real screen evaluated with mocked DOM/storage/network; real grammar reducer/schema/rewards",
+  "results": [
+    {
+      "name": "Double-submit commits one choice outcome",
+      "status": "PASS",
+      "observed": {
+        "done": 1,
+        "ok": 1,
+        "outcomes": 1
+      }
+    },
+    {
+      "name": "Ordinary reload preserves selected answer and explanation",
+      "status": "PASS",
+      "observed": {
+        "index": 0,
+        "done": 1,
+        "phase": "explain",
+        "selected": 1
+      }
+    },
+    {
+      "name": "Reload from durable next-step checkpoint must not skip unanswered item",
+      "status": "FAIL",
+      "message": "Expected values to be strictly equal:\n\n2 !== 1\n",
+      "observed": {
+        "checkpoint": {
+          "i": 1,
+          "done": 1,
+          "phase": "advance"
+        },
+        "restored": {
+          "i": 2,
+          "done": 1,
+          "phase": "question",
+          "shownItem": "core.g.1.c.8",
+          "expectedItem": "core.g.1.c.7"
+        }
+      }
+    },
+    {
+      "name": "Spaced review should bound repeated failure on the same two questions",
+      "status": "PASS",
+      "observed": {
+        "initial": 2,
+        "done": 4,
+        "queueLength": 4,
+        "remaining": 0,
+        "uniqueItems": 2
+      }
+    },
+    {
+      "name": "Assisted perfect first practice should be marked started",
+      "status": "FAIL",
+      "message": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'not_started'\n- 'learning'\n",
+      "observed": {
+        "assisted": true,
+        "items": 16,
+        "stage": "not_started",
+        "label": "Не начата",
+        "stats": {
+          "correct": 16,
+          "errors": 0,
+          "advancedStreak": 0,
+          "assistedAttempts": 1
+        }
+      }
+    },
+    {
+      "name": "Same activity cannot farm repeat points on one day; points denote participation",
+      "status": "PASS",
+      "observed": {
+        "version": 2,
+        "points": 10,
+        "level": 1,
+        "nextLevelAt": 50,
+        "completedSessions": 1,
+        "delayedRecalls": 0,
+        "byModule": {
+          "vocabulary": 0,
+          "grammar": 10,
+          "reading": 0,
+          "listening": 0,
+          "writing": 0,
+          "speaking": 0
+        },
+        "achievements": [
+          {
+            "id": "first-step",
+            "name": "Первый шаг",
+            "earned": true
+          },
+          {
+            "id": "remembered-later",
+            "name": "Вспомнил позже",
+            "earned": false
+          },
+          {
+            "id": "own-rhythm",
+            "name": "Свой ритм",
+            "earned": false
+          },
+          {
+            "id": "words-in-context",
+            "name": "Слова в деле",
+            "earned": false
+          },
+          {
+            "id": "first-letter",
+            "name": "Первое письмо",
+            "earned": false
+          },
+          {
+            "id": "first-voice",
+            "name": "Мой голос",
+            "earned": false
+          },
+          {
+            "id": "three-skills",
+            "name": "Три навыка",
+            "earned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "Changing only saved transition phase identifies the double-advance cause",
+      "status": "PASS",
+      "observed": {
+        "i": 1,
+        "done": 1,
+        "queueLength": 16
+      }
+    },
+    {
+      "name": "Module-history queue refusal must remain retryable instead of marked reported",
+      "status": "FAIL",
+      "message": "Expected values to be strictly equal:\n\ntrue !== false\n",
+      "observed": {
+        "returnedStatus": "MODULE_ATTEMPT_QUEUE_FULL",
+        "reported": true,
+        "recordCalls": 1
+      }
+    },
+    {
+      "name": "A corrected weakness should stop being the only recent recommendation",
+      "status": "FAIL",
+      "message": "Expected values to be strictly equal:\n\ntrue !== false\n",
+      "observed": {
+        "originalError": {
+          "id": "core.g.1.c.7",
+          "type": "choice",
+          "transfer": false,
+          "correct": false,
+          "diagnosticId": "core.g.1.c.7.diagnostic.3",
+          "errorCode": "agreement",
+          "confusionPair": null,
+          "transferStatus": null
+        },
+        "subsequentPerfectSessions": 3,
+        "correct": 64,
+        "stage": "learned",
+        "recommendation": {
+          "pointer": {
+            "version": "grammar-focus-v1",
+            "catalogVersion": "grammar-core-v5",
+            "catalogRevision": 5,
+            "topicId": 1,
+            "errorCode": "agreement",
+            "confusionPair": null,
+            "masteryRevision": 4,
+            "eligibleAt": 1800086402000,
+            "earlyPractice": false,
+            "stateFingerprint": "d4159563a673aaf615e0defa460d68097cfd3bf5fb8189bbff93b1bb26b1850f",
+            "ref": "9005a19c3c972db466171ef680f640849dde04fe10c57f8f21161b09c09e5ff8"
+          },
+          "reasonCodes": [
+            "recent_weakness"
+          ],
+          "observedErrorCount": 1,
+          "observedAt": 1800000001000
+        }
+      }
+    }
+  ]
+}

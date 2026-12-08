@@ -221,6 +221,10 @@ function text(value) {
 function canonicalAttempt(attempt) {
   const metadata = attempt?.metadata && typeof attempt.metadata === 'object' && !Array.isArray(attempt.metadata)
     ? attempt.metadata : {};
+  const missionSummary = String(attempt?.id || '').startsWith('grammar_mission:')
+    && metadata.grammarMissionSummary?.version === 'grammar-mission-summary-v1'
+    && metadata.grammarMissionSummary?.grading === 'server_recomputed'
+    ? metadata.grammarMissionSummary : null;
   return {
     id: text(attempt?.id),
     module: text(attempt?.module),
@@ -230,6 +234,7 @@ function canonicalAttempt(attempt) {
     metadata: {
       skill_id: text(metadata.skill_id ?? metadata.skillId),
       source_attempt_id: text(metadata.source_attempt_id ?? metadata.sourceAttemptId),
+      ...(missionSummary ? { grammarMissionSummary: missionSummary } : {}),
     },
     evidence_quality: normalizeModuleAttemptEvidenceQuality(
       attempt?.evidence_quality ?? attempt?.evidenceQuality,

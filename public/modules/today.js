@@ -40,6 +40,15 @@ const MODULE_LABELS = Object.freeze({
   exam: 'ЕГЭ',
 });
 
+const DESTINATION_LABELS = Object.freeze({
+  reading: 'Эдинбург',
+  listening: 'Ливерпуль',
+  writing: 'Оксфорд',
+  speaking: 'Лондон',
+  vocabulary: 'Словарь',
+  grammar: 'Грамматика',
+});
+
 const REASON_LABELS = Object.freeze({
   high_uncertainty: 'здесь пока мало самостоятельных результатов',
   due_review: 'этот навык пора повторить',
@@ -111,13 +120,13 @@ function localCalendarDay(value, timeZone) {
 
 function countdown(goal, now, timeZone) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(String(goal?.examDate || ''));
-  if (!match) return { days: null, label: 'Дата ЕГЭ пока не указана' };
+  if (!match) return { days: null, label: 'Дата цели пока не указана' };
   const today = localCalendarDay(Number(now || Date.now()), timeZone);
   const examDay = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   const todayDay = Date.UTC(today.year, today.month - 1, today.day);
   const days = Math.round((examDay - todayDay) / 86_400_000);
-  if (days < 0) return { days: null, label: 'Дата ЕГЭ прошла' };
-  return { days, label: days === 0 ? 'ЕГЭ сегодня' : `До ЕГЭ — ${days} дн.` };
+  if (days < 0) return { days: null, label: 'Выбранная дата прошла' };
+  return { days, label: days === 0 ? 'Выбранная дата — сегодня' : `До выбранной даты — ${days} дн.` };
 }
 
 function diagnosticProjection(input) {
@@ -158,7 +167,9 @@ function diagnosticProjection(input) {
     visible: true,
     state: 'deferred',
     title: 'План пока предварительный',
-    copy: 'Пропуск — это не оценка: маршрут будет уточняться по самостоятельным результатам.',
+    copy: initialNeeded
+      ? 'Пропуск — это не оценка: маршрут будет уточняться по самостоятельным результатам.'
+      : 'План остаётся доступен. К диагностике можно вернуться позже.',
     action: { kind: 'open-diagnostic', label: 'Вернуться к диагностике' },
     blocksAdaptive: initialNeeded,
   };
@@ -166,37 +177,104 @@ function diagnosticProjection(input) {
     visible: true,
     state: 'recommended',
     title: 'Уточните маршрут',
-    copy: 'Короткая диагностика даст плану больше самостоятельных данных. Её можно отложить.',
-    action: { kind: 'open-diagnostic', label: 'Пройти диагностику' },
+    copy: initialNeeded
+      ? 'Короткая диагностика даст плану больше самостоятельных данных. Её можно отложить.'
+      : 'После перерыва можно обновить профиль. Ваш план доступен и без повторной диагностики.',
+    action: { kind: 'open-diagnostic', label: initialNeeded ? 'Пройти диагностику' : 'Уточнить маршрут' },
     blocksAdaptive: initialNeeded,
   };
 }
 
-function recommendationProjection(input, minutes, diagnostic) {
-  const session = input.session;
-  if (session && ['created', 'in_progress', 'planned', 'active', 'paused'].includes(session.status)) return {
-    title: 'Продолжить текущее занятие',
-    reason: 'Вы уже начали этот маршрут — прогресс и место в нём сохранены.',
-    estimatedMinutes: session.durationMinutes || null,
-    ctaLabel: 'Продолжить занятие',
-    outcome: 'После следующего блока прогресс сохранится, а план покажет следующий шаг.',
-    action: {
-      kind: 'continue-adaptive-session', sessionId: session.id,
-      adaptiveMinutes: session.durationMinutes || null,
-    },
+function savedWritingProjection(draft) {
+  if (![37, 38].includes(draft?.taskType) || typeof draft.taskId !== 'string' || !draft.taskId.trim()
+    || typeof draft.key !== 'string' || !new RegExp(`^d${draft.taskType}_(0|[1-9]\\d*)$`, 'u').test(draft.key)) return null;
+  const email = draft.taskType === 37;
+  return {
+    title: email ? 'Сохранённое письмо' : 'Сохранённый проект',
+    reason: `В задании ${draft.taskType} есть сохранённый текст. Можно вернуться к нему в редакторе.`,
+    estimatedMinutes: null,
+    ctaLabel: email ? 'Продолжить письмо' : 'Продолжить проект',
+    outcome: 'Откроется то же задание с сохранённым текстом.',
+    action: { kind: 'continue-writing-draft', draftKey: draft.key, taskType: draft.taskType,
+      taskId: draft.taskId, adaptiveMinutes: null },
   };
+}
+
+// Today delegates editing to the existing Writing screen. Navigation owns its own revision after
+// Today leaves, so the commit guard retains owner/task checks rather than a disposed Today view.
+export async function launchTodayWritingDraft(action, {
+  isCurrent, isOwnerCurrent, readDrafts, loadTarget, navigate,
+}) {
+  const currentDraft = () => readDrafts().some((draft) => draft.key === action?.draftKey
+    && draft.taskType === action.taskType && draft.taskId === action.taskId);
+  if (action?.kind !== 'continue-writing-draft' || !isCurrent() || !currentDraft()) return false;
+  const target = await loadTarget();
+  const allowed = () => {
+    if (!isOwnerCurrent() || !currentDraft()) return false;
+    const active = target.active();
+    return !active || (active.module === 'writing' && active.activityId === 'writing_' + action.taskType
+      && active.contentRef === action.taskId);
+  };
+  if (!isCurrent() || !allowed()) return false;
+  navigate('scr8', (canCommit) => {
+    if (canCommit() && allowed()) target.launchWritingTask(action.taskType, action.taskId);
+  }, { beforeCommit: allowed });
+  return true;
+}
+
+function workDestination(block) {
+  if (!block || block.kind === 'break' || !DESTINATION_LABELS[block.module]) return null;
+  return { module: block.module, activityId: block.activityId, contentRef: block.contentRef };
+}
+
+function activeBlock(input) {
+  const blockId = input.execution?.currentBlockId || input.session?.currentBlockId;
+  return input.session?.blocks?.find((block) => block.id === blockId);
+}
+
+function recommendationProjection(input, minutes, diagnostic) {
+  const exam = projectTodayExam(input.exam);
+  if (exam) return exam;
+  const session = input.session;
+  if (session && ['created', 'in_progress', 'planned', 'active', 'paused'].includes(session.status)) {
+    const block = activeBlock(input);
+    const destination = workDestination(block);
+    const place = destination && DESTINATION_LABELS[destination.module];
+    return {
+      title: block?.activityLabel || 'Продолжить текущее занятие',
+      reason: place
+        ? `${place}. Вы уже начали этот маршрут — прогресс и место в нём сохранены.`
+        : 'Вы уже начали этот маршрут — прогресс и место в нём сохранены.',
+      estimatedMinutes: session.durationMinutes || null,
+      ctaLabel: 'Продолжить занятие',
+      outcome: 'После следующего блока прогресс сохранится, а план покажет следующий шаг.',
+      action: {
+        kind: 'continue-adaptive-session', sessionId: session.id,
+        adaptiveMinutes: session.durationMinutes || null, destination,
+      },
+    };
+  }
 
   const provisional = diagnostic.blocksAdaptive === true;
   const adaptiveAvailable = input.overview?.access?.capabilities?.adaptivePlan !== false;
   const offline = input.source === 'offline';
-  if (!offline && provisional && !input.diagnosticDeferred && diagnostic.action) return {
-    title: diagnostic.state === 'active' ? 'Продолжим знакомство с вашим уровнем' : 'Начнём с короткой диагностики',
-    reason: 'Пока профиль предварительный: самостоятельные ответы помогут выбрать первый учебный шаг.',
+  const savedWriting = savedWritingProjection(input.writingDraft);
+  const refreshDue = input.overview?.retention?.rediagnostic?.due === true;
+  const offerRefresh = refreshDue && !savedWriting && minutes !== 10;
+  if (!offline && diagnostic.action && ((!input.diagnosticDeferred && (provisional || offerRefresh))
+    || (savedWriting && diagnostic.state === 'active'))) return {
+    title: diagnostic.state === 'active' ? 'Продолжим знакомство с вашим уровнем'
+      : provisional ? 'Начнём с короткой диагностики' : 'Уточним маршрут после перерыва',
+    reason: provisional
+      ? 'Пока профиль предварительный: самостоятельные ответы помогут выбрать первый учебный шаг.'
+      : 'Повторная диагностика учтёт изменения после перерыва. Её можно отложить и перейти к практике.',
     estimatedMinutes: input.diagnostic?.diagnostic?.estimatedMinutes || 15,
     ctaLabel: diagnostic.action.label,
     outcome: 'Получите предварительный профиль; это ориентир для подготовки, а не официальный балл ЕГЭ.',
     action: { kind: 'open-diagnostic', adaptiveMinutes: null },
   };
+  if (savedWriting && !input.diagnostic?.diagnostic) return savedWriting;
+  if (savedWriting && diagnostic.state === 'expired') return savedWriting;
   if (minutes === 10 || provisional || !adaptiveAvailable || offline) return {
     title: 'Быстрая практика слов',
     reason: offline
@@ -223,15 +301,20 @@ function recommendationProjection(input, minutes, diagnostic) {
     outcome: 'Результат сохранится и даст плану данные для следующей рекомендации.',
     action: { kind: 'quick-practice', adaptiveMinutes: null },
   };
-  const moduleLabel = MODULE_LABELS[allocation.id];
-  const reasonCode = allocation?.reasonCodes?.[0];
+  const firstBlock = input.preview?.durationMinutes === minutes
+    ? input.preview.blocks?.find((block) => workDestination(block)) : null;
+  const destination = workDestination(firstBlock);
+  const focus = MODULE_LABELS[allocation.id];
+  const reasonCode = firstBlock?.reasonCodes?.[0] || allocation.reasonCodes?.[0];
+  const detail = REASON_LABELS[reasonCode] || 'План выбрал следующий шаг по вашим самостоятельным результатам.';
   return {
-    title: `${moduleLabel} в фокусе`,
-    reason: REASON_LABELS[reasonCode] || 'План выбрал следующий шаг по вашим самостоятельным результатам.',
+    title: firstBlock?.activityLabel || 'Подбираем занятие',
+    reason: destination ? `${DESTINATION_LABELS[destination.module]}. ${detail}`
+      : `${focus} в фокусе недельного плана. ${detail}`,
     estimatedMinutes: minutes,
     ctaLabel: 'Начать занятие',
     outcome: 'После завершения результаты обновят план и его следующий фокус.',
-    action: { kind: 'adaptive-session', adaptiveMinutes: minutes },
+    action: { kind: 'adaptive-session', adaptiveMinutes: minutes, destination },
   };
 }
 
@@ -263,41 +346,40 @@ function sessionRoute(input) {
 }
 
 function plannedRoute(input, minutes, recommendation) {
-  const current = sessionRoute(input);
+  const current = recommendation.action.kind === 'continue-adaptive-session' ? sessionRoute(input) : null;
   if (current) return current;
-  if (recommendation.action.kind === 'open-diagnostic') return {
-    label: 'Первый шаг к личному маршруту',
-    steps: [
-      { position: 1, label: 'Короткая диагностика', detail: 'Самостоятельные ответы · сейчас', state: 'current' },
-      { position: 2, label: 'Предварительный профиль', detail: 'После завершения', state: 'next' },
-      { position: 3, label: 'Цель и учебный маршрут', detail: 'По вашим результатам', state: 'next' },
-    ],
+  const guidance = recommendation.action.kind === 'open-diagnostic'
+    ? 'Начнём с короткой диагностики. Самостоятельные ответы помогут уточнить маршрут.'
+    : recommendation.action.kind === 'quick-practice'
+      ? `Начните со слов. ${minutes} минут — ориентир, закончить можно в удобный момент.`
+      : recommendation.action.kind === 'open-exam'
+        ? 'Откройте пробник, чтобы проверить текущее состояние и продолжить работу.'
+        : recommendation.action.kind === 'continue-writing-draft'
+          ? 'Продолжите сохранённый текст в том же задании. Проверку можно запустить отдельно из редактора.'
+        : recommendation.action.destination
+          ? 'Откроется указанная работа из вашего плана.'
+          : 'Проверяем, какую работу включить первой.';
+  return { label: 'Первый шаг', guidance, steps: [] };
+}
+
+export function projectTodayExam(exam) {
+  const attempt = exam?.source === 'online' ? exam.currentAttempt : null;
+  const local = exam?.source === 'offline' ? exam.localContinuation : null;
+  if (attempt && !['written_in_progress', 'oral_ready', 'oral_in_progress'].includes(attempt.state)) return null;
+  if (!(typeof attempt?.id === 'string' && attempt.id.trim())
+    && !(typeof local?.attemptId === 'string' && local.attemptId.trim())) return null;
+  return {
+    title: local ? 'Сохранённый пробник' : attempt?.state === 'oral_ready' ? 'Осталась устная часть' : 'Вернёмся к пробному ЕГЭ',
+    reason: local
+      ? 'На устройстве есть сохранённая попытка. Без сети её серверный статус пока не подтверждён.'
+      : 'Есть незавершённая попытка. Проверьте её состояние, прежде чем выбирать следующее занятие.',
+    estimatedMinutes: null,
+    ctaLabel: local ? 'Открыть сохранённый пробник' : 'Открыть текущий пробник',
+    outcome: local ? 'Сохранённая копия не подтверждает, сколько времени осталось. Запущенный таймер продолжает идти и без сети.' : attempt?.state === 'oral_ready'
+      ? 'Письменная часть завершена. Время устной части начнётся после её отдельного запуска.'
+      : 'Запущенный экзаменационный таймер не останавливается при выходе из приложения.',
+    action: { kind: 'open-exam', adaptiveMinutes: null },
   };
-  if (recommendation.action.kind === 'quick-practice') return {
-    label: `Маршрут быстрой практики на ${recommendation.estimatedMinutes || minutes} минут`,
-    steps: [
-      { position: 1, label: 'Повторение слов', detail: `${recommendation.estimatedMinutes || minutes} мин · сейчас`, state: 'current' },
-      { position: 2, label: 'Сохранение результата', detail: 'Ритм и план получат новые данные', state: 'next' },
-    ],
-  };
-  const allocations = (input.overview?.plan?.allocation?.modules || [])
-    .filter((item) => MODULE_LABELS[item?.id] && Number(item?.percentage) > 0)
-    .slice()
-    .sort((left, right) => Number(right.percentage) - Number(left.percentage))
-    .slice(0, 2);
-  const steps = allocations.map((item, index) => ({
-    position: index + 1,
-    label: MODULE_LABELS[item.id],
-    detail: `${Number(item.percentage)}% недельного плана`,
-    state: index === 0 ? 'current' : 'next',
-  }));
-  steps.push({
-    position: steps.length + 1,
-    label: 'Итог занятия',
-    detail: 'Прогресс обновит следующий шаг',
-    state: 'next',
-  });
-  return { label: `Ориентир по недельному плану на ${minutes} минут`, steps };
 }
 
 export function projectToday(input = {}) {
@@ -306,7 +388,10 @@ export function projectToday(input = {}) {
   const missingPlan = input.source !== 'offline' && input.overview && !input.session && adaptiveAvailable
     && input.overview.profile?.needsDiagnostic !== true
     && (!input.overview.goal || !input.overview.plan);
-  if (status === 'ready' && missingPlan) status = 'empty';
+  const diagnostic = diagnosticProjection(input);
+  const pendingDiagnostic = diagnostic.action && !input.diagnosticDeferred;
+  if (status === 'ready' && missingPlan && !projectTodayExam(input.exam)
+    && !savedWritingProjection(input.writingDraft) && !pendingDiagnostic) status = 'empty';
   const minutes = selectedDuration(
     input.selectedMinutes,
     input.preferences?.preferredSessionMinutes,
@@ -320,7 +405,6 @@ export function projectToday(input = {}) {
     state: RECOVERY_STATES[status],
   };
 
-  const diagnostic = diagnosticProjection(input);
   const recommendation = recommendationProjection(input, minutes, diagnostic);
   const hasCurrentSession = recommendation.action.kind === 'continue-adaptive-session';
 
@@ -329,6 +413,7 @@ export function projectToday(input = {}) {
     greeting: `Здравствуйте${input.displayName ? `, ${input.displayName}` : ''}`,
     context: calendarContext(input.now, input.timeZone),
     duration: {
+      visible: !['open-exam', 'continue-writing-draft'].includes(recommendation.action.kind),
       choices: durationChoices(minutes),
       selected: minutes,
       preferenceMinutes: isQuickPractice ? null : minutes,

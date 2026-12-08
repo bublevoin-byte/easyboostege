@@ -1,6 +1,7 @@
 import { readAdaptiveOverviewCacheSnapshot } from '../adaptive-overview-cache.js';
+import { setIllustration } from '../aisy-illustrations.js';
 import '../modules/reading.js';
-import { S, currentOwnerBinding, readingModule } from '../app.js';
+import { S, apiMessage, currentOwnerBinding, readingModule, verifyLearningAccessForLaunch } from '../app.js';
 import { projectPractice } from '../modules/practice.js';
 import { cur, nav, registerRouteHook } from '../router.js';
 
@@ -14,6 +15,57 @@ const ICON_PATHS = Object.freeze({
 });
 let readingCatalog = null;
 let readingCatalogRequest = null;
+let diagnosticOpening = false;
+const SKILL_SUMMARIES = Object.freeze({
+  vocabulary: 'Карточки и повторение', grammar: 'Темы и формы слов', reading: 'Заголовки, пропуски, детали',
+  listening: 'Слушать и понимать', writing: 'Личное письмо и проект', speaking: 'Чтение, вопросы и монолог',
+});
+
+function practiceArt(className, scene, size = 'section') {
+  const host = document.createElement('div');
+  host.className = className;
+  host.setAttribute('aria-hidden', 'true');
+  setIllustration(host, scene, { size, eager: scene === 'choose' });
+  return host;
+}
+
+function mountPracticeComposition() {
+  const header = document.querySelector('#aisy-practice .practice__header');
+  if (!header || header.dataset.composition === 'page-edge') return;
+  header.dataset.composition = 'page-edge';
+  header.querySelector('.practice__eyebrow')?.remove();
+  header.appendChild(practiceArt('practice__overview-art', 'choose'));
+  const exam = document.querySelector('#aisy-practice .practice-exam');
+  if (exam) {
+    const copy = document.createElement('div');
+    copy.className = 'practice-exam__copy';
+    const eyebrow = exam.querySelector('.practice-exam__eyebrow');
+    const title = exam.querySelector('h2');
+    if (eyebrow && title) {
+      eyebrow.className = 'practice-exam__scope';
+      title.after(eyebrow);
+    }
+    copy.append(...exam.childNodes);
+    exam.append(copy, practiceArt('practice-exam__art', 'exam-ready'));
+  }
+  const skills = document.getElementById('practice-skills');
+  const sectionHeading = document.querySelector('#aisy-practice .practice__section-heading');
+  if (skills && sectionHeading) {
+    const catalog = document.createElement('section');
+    catalog.className = 'practice-catalog';
+    catalog.setAttribute('aria-label', 'Практика по разделам');
+    sectionHeading.before(catalog);
+    catalog.append(sectionHeading, skills);
+  }
+  const network = document.getElementById('practice-network-state');
+  if (network) {
+    const status = document.createElement('div');
+    status.className = 'practice-network';
+    network.before(status);
+    status.append(network, practiceArt('practice-network__art', 'recovery', 'small'));
+    status.hidden = navigator.onLine !== false;
+  }
+}
 
 function ensureReadingDraftCatalog() {
   if (!S?.readingPilotDraft || readingCatalog || readingCatalogRequest) return;
@@ -102,7 +154,7 @@ function skillRow(skill) {
   const heading = document.createElement('h2');
   heading.textContent = skill.label;
   const description = document.createElement('p');
-  description.textContent = skill.description;
+  description.textContent = SKILL_SUMMARIES[skill.id];
   const reason = document.createElement('p');
   reason.className = 'practice-row__reason';
   reason.textContent = skill.reason;
@@ -112,7 +164,13 @@ function skillRow(skill) {
   const availability = document.createElement('p');
   availability.className = 'practice-row__availability';
   availability.textContent = skill.availabilityLabel;
-  copy.append(heading, description, reason, outcome, availability);
+  copy.append(heading, description);
+  const details = document.createElement('details');
+  details.className = 'practice-row__details';
+  const summary = document.createElement('summary');summary.textContent = 'О тренировке';
+  const format = document.createElement('p');format.textContent = skill.description;
+  details.append(summary, format, reason, outcome, availability);
+  if (navigator.onLine === false) details.open = true;
 
   const controls = document.createElement('div');
   controls.className = 'practice-row__controls';
@@ -126,20 +184,19 @@ function skillRow(skill) {
   action.setAttribute('aria-label', `${skill.action.label}: ${skill.label}`);
   action.addEventListener('click', () => openSkill(skill.action.screenId));
   controls.append(state, action);
-  item.append(icon, copy, controls);
+  item.append(icon, copy, controls, details);
   return item;
 }
 
-function renderRecommendation(nextAction) {
+function renderRecommendation(nextAction, state) {
   const host = document.getElementById('practice-recommendation');
   if (!host || !nextAction) {
     if (host) host.hidden = true;
     return;
   }
   host.hidden = false;
-  const eyebrow = document.createElement('p');
-  eyebrow.className = 'practice-recommendation__eyebrow';
-  eyebrow.textContent = 'Следующий шаг';
+  const copy = document.createElement('div');
+  copy.className = 'practice-recommendation__copy';
   const title = document.createElement('h2');
   title.id = 'practice-recommendation-title';
   title.textContent = nextAction.title;
@@ -163,12 +220,16 @@ function renderRecommendation(nextAction) {
   action.disabled = nextAction.disabled;
   action.setAttribute('aria-disabled', String(nextAction.disabled));
   action.addEventListener('click', () => openSkill(nextAction.screenId));
-  host.replaceChildren(eyebrow, title, reason, outcome, availability, action);
+  copy.append(title, reason, outcome, availability, action);
+  const hasArt = ['continue', 'review', 'recommended'].includes(state);
+  host.dataset.hasArt = String(hasArt);
+  host.replaceChildren(copy, ...(hasArt ? [practiceArt('practice-recommendation__art', 'return-book', 'small')] : []));
 }
 
 function renderPractice() {
   const root = document.getElementById('practice-skills');
   if (!root) return;
+  mountPracticeComposition();
   ensureReadingDraftCatalog();
   const view = projectPractice({
     learnerState: S,
@@ -183,13 +244,61 @@ function renderPractice() {
   const intro = document.getElementById('practice-intro');
   if (title) title.textContent = view.title;
   if (intro) intro.textContent = view.description;
-  renderRecommendation(view.nextAction);
+  bindPracticeEntries();
+  const diagnostic = document.getElementById('practice-diagnostic');
+  if (diagnostic) diagnostic.hidden = window.__sub?.features?.adaptive_learning !== true;
+  const diagnosticButton = document.getElementById('practice-diagnostic-open');
+  if (diagnosticButton) diagnosticButton.disabled = diagnosticOpening || navigator.onLine === false;
+  const diagnosticNotice = document.getElementById('practice-diagnostic-notice');
+  if (diagnosticNotice && !diagnosticOpening) diagnosticNotice.textContent = navigator.onLine === false ? 'Диагностика доступна при подключении к сети.' : '';
+  renderRecommendation(view.nextAction, view.skills.find((skill) => skill.id === view.nextAction?.skillId)?.state);
   root.replaceChildren(...view.skills.map((skill) => skillRow(skill)));
   const network = document.getElementById('practice-network-state');
   if (network) {
     network.hidden = navigator.onLine !== false;
+    if (network.parentElement?.classList.contains('practice-network')) network.parentElement.hidden = network.hidden;
     network.textContent = navigator.onLine === false
       ? 'Сейчас нет сети. В каждой строке указано, что уже доступно офлайн.' : '';
+  }
+}
+
+async function openPracticeDiagnostic() {
+  if (diagnosticOpening || navigator.onLine === false || window.__sub?.features?.adaptive_learning !== true) return;
+  const owner = currentOwnerBinding();
+  if (!owner) return;
+  const stillOwned = () => {
+    const current = currentOwnerBinding();
+    return current?.username === owner.username && current?.generation === owner.generation
+      && window.__sub?.features?.adaptive_learning === true;
+  };
+  diagnosticOpening = true;renderPractice();
+  try {
+    if (!await verifyLearningAccessForLaunch() || !stillOwned() || cur() !== 'aisy-practice') return;
+    nav('aisy-plan', async (canCommit) => {
+      if (!canCommit() || !stillOwned()) return;
+      const progress = await import('./progress.js');
+      if (canCommit() && stillOwned()) await progress.openAdaptiveDiagnostic({ owner: owner.username, ownerGeneration: owner.generation }, canCommit);
+    }, { beforeCommit: stillOwned });
+  } catch (error) {
+    if (stillOwned() && cur() === 'aisy-practice') {
+      const notice = document.getElementById('practice-diagnostic-notice');
+      if (notice) notice.textContent = apiMessage(error, 'request');
+    }
+  } finally {
+    diagnosticOpening = false;
+    const button = document.getElementById('practice-diagnostic-open');
+    if (button) button.disabled = navigator.onLine === false;
+  }
+}
+
+function bindPracticeEntries() {
+  const mock = document.getElementById('practice-open-exam');
+  if (mock && !mock.dataset.bound) {
+    mock.dataset.bound = 'true';mock.addEventListener('click', () => openSkill('aisy-ege'));
+  }
+  const diagnostic = document.getElementById('practice-diagnostic-open');
+  if (diagnostic && !diagnostic.dataset.bound) {
+    diagnostic.dataset.bound = 'true';diagnostic.addEventListener('click', () => { void openPracticeDiagnostic(); });
   }
 }
 

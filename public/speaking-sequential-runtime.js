@@ -13,7 +13,6 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
   let phase = 'idle';
   let recordingPosition = null;
   const recordings = new Map();
-  const playedPositions = new Set();
   const localRecorder = createSpeakingLocalRecorder({
     ...options,
     onRecordingReady(recording) {
@@ -22,6 +21,10 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
       if (previous) localRecorder.revoke(previous);
       recordings.set(recordingPosition, recording);
       phase = 'review';
+    },
+    onRecordingInterrupted(error) {
+      phase = recordings.has(recordingPosition) ? 'review' : 'ready';
+      options.onRecordingInterrupted?.(error);
     },
   });
 
@@ -93,30 +96,34 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
 
   const checkMicrophone = () => localRecorder.checkMicrophone();
 
-  async function startPosition() {
+  async function startPosition(missingPosition = null) {
     if (!session) throw flowError('SPEAKING_ASSIGNMENT_REQUIRED', 'Load an assignment first');
-    if (session.status === 'completed') throw flowError(contract.completedCode, contract.completedMessage);
-    recordingPosition = session[contract.currentPublicKey];
+    const recovering = session.status === 'completed' && !session.adaptiveAssessmentAttemptId
+      && Number.isInteger(missingPosition) && missingPosition >= 1
+      && missingPosition <= contract.positionCount && !recordings.has(missingPosition);
+    if (session.status === 'completed' && !recovering) throw flowError(contract.completedCode, contract.completedMessage);
+    recordingPosition = recovering ? missingPosition : session[contract.currentPublicKey];
     await localRecorder.start(session.task.questionSeconds);
     phase = 'recording';
     return state();
   }
 
-  async function stopPosition() {
-    try {
-      return await localRecorder.stop();
-    } catch (error) {
-      const recovered = recordings.get(recordingPosition);
-      if (recovered && error?.code === 'RECORDING_NOT_ACTIVE') return { ...recovered };
-      throw error;
+  const stopPosition = () => localRecorder.stop();
+
+  function restoreRecordings(saved) {
+    for (const [position, snapshot] of saved) {
+      if (Number.isInteger(position) && position >= 1 && position <= contract.positionCount) {
+        recordings.set(position, localRecorder.restoreRecording(snapshot));
+      }
     }
+    if (phase !== 'completed' && recordings.has(session?.[contract.currentPublicKey])) phase = 'review';
+    return state();
   }
 
   async function playPosition(positionNumber) {
     const recording = recordings.get(positionNumber);
     if (!recording) throw flowError('LOCAL_RECORDING_UNAVAILABLE', 'Local recording is unavailable');
-    await localRecorder.play(recording);
-    playedPositions.add(positionNumber);
+    await localRecorder.play(recording, positionNumber);
     return true;
   }
 
@@ -127,7 +134,7 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
     if (!recording) throw flowError('LOCAL_RECORDING_UNAVAILABLE', 'Record the current position first');
     const nextSession = await api.post(contract.completionPath(session.id, positionNumber), {
       recordingDurationSeconds: recording.durationSeconds,
-      localPlayback: playedPositions.has(positionNumber),
+      localPlayback: recording.localPlayback,
       selfRating,
     });
     session = acceptSession(nextSession, session);
@@ -152,7 +159,6 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
     localRecorder.dispose();
     recordings.forEach((recording) => localRecorder.revoke(recording));
     recordings.clear();
-    playedPositions.clear();
     session = null;
     recordingPosition = null;
     phase = 'idle';
@@ -160,6 +166,7 @@ export function createSpeakingSequentialBrowserFlow(options = {}, contract) {
 
   return Object.freeze({
     state, loadAssignment, restoreSession, checkMicrophone,
-    startPosition, stopPosition, playPosition, completePosition, assessmentRecordings, dispose,
+    startPosition, stopPosition, playPosition, completePosition, assessmentRecordings, restoreRecordings,
+    interrupt: localRecorder.interrupt, dispose,
   });
 }

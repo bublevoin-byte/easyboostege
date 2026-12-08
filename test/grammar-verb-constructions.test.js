@@ -316,7 +316,7 @@ const LITERAL_PAIR_SURFACE_FIXTURE = Object.freeze([
   Object.freeze([
     Object.freeze({ id: 'core.g.6.correction.7', prompt: /would not told him/u }),
     Object.freeze({ id: 'core.g.6.correction.8', prompt: /would not answered her/u,
-      answers: Object.freeze(['If she had called, I would not have answered her.']) }),
+      answers: Object.freeze(['If she had called, I would not have answered her.', "If she had called, I wouldn't have answered her."]) }),
   ]),
   Object.freeze([
     Object.freeze({ id: 'core.g.6.transform.1', prompt: /It may snow/u }),

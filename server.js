@@ -8,9 +8,27 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { advanceFullSpeakingSessionStage, applyGrammarMasteryEvent, assignFullSpeakingSession, claimAiOperationSlot, claimSpeakingEvaluation, claimWritingEvaluation, claimUnseenBankTask, claimVoiceTutorRuleDiscovery, completeFullSpeakingSessionEvaluation, completeFullSpeakingSessionResponse, failVoiceTutorRuleDiscovery, getAdaptiveDiagnostic, getAdaptiveDiagnosticCompletionReplay, getBankTask, getBankTaskByExternalId, getFullSpeakingSession, listBankTaskContents, markWritingEvaluationAmbiguous, recordTaskDelivery, settleAiOperationSlot, submitFullSpeakingSessionResult, upsertBankTask, activateTrial, activateVoiceTutorProxySession, closeDatabase, confirmTelegramAuthCode, consumeTelegramAuthCode, consumeVoiceTutorProxyTicket, countAiRequestsSince, createPaymentRequest, createPaymentRequestForUser, createRuleCardForVoiceTutorSession, createSession, createSpeakingAttempt, createTelegramAuthCode, createVoiceTutorReport, createWritingAttempt, deleteUserData, exportUserData, finalizeVoiceTutorProxySession, finishSpeakingAttempt, finishVoiceTutorSession, finishWritingAttempt, getAdaptiveDiagnosticStartClaim, getAdaptiveLearningEvidenceSources, getAdaptiveLearningGoal, getAdaptiveLearningProfile, getCurrentAdaptiveLearningPlan, getAdaptiveLearningPlanRevision, getAdaptiveLearningSessionCreateReplay, createAdaptiveLearningSession, getCurrentAdaptiveLearningSession, getAdaptiveLearningSessionCommercialScope, getAdaptiveLearningSessionReplacementReplay, replaceAdaptiveLearningSessionBlock, getAdaptiveLearningSessionMutationReplay, startAdaptiveLearningSessionBlock, getAdaptiveLearningSessionExecution, getAdaptiveLearningSessionAdvanceContext, advanceAdaptiveLearningSession, getAdaptiveLearningSessionFinishContext, finishAdaptiveLearningSession, getAdaptiveLearningWeekUsage, getAdaptiveLearningCommercialUsage, getAdaptiveLearningCompletedSessionReports, getAdaptiveLearningMetrics, getAiUsageMetrics, getApprovedRuleCard, getGeneratedTask, getRuleCard, getSharedGeneratedTask, getModuleAttempt, getReadingCompletedAttempts, getPaymentRequestForUser, getPrivacyConsent, getProgress, getSpeakingAttempt, getUser, getVoiceTutorAccess, getVoiceTutorRecoveryMap, getVoiceTutorRecoveryMetrics, getVoiceTutorSession, getWordProgress, getWritingAttempt, getWritingProgressSummary, getWritingEvaluationClaim, healthCheck, isSessionActive, issueVoiceTutorProxyTicket, reissueVoiceTutorFallbackNonce, listPaymentRequests, listRuleCards, listVoiceTutorReports, recordModuleAttempt, recordModuleAttemptWithAdaptiveClaim, bindAdaptiveLearningServerAttempt, reserveVoiceTutorSession, resolvePaymentRequest, reviewRuleCard, reviewVoiceTutorReport, revokeEntitlement, revokeSession, saveAdaptiveLearningGoal, saveAdaptiveLearningProfile, saveAdaptiveLearningPlan, saveGeneratedTask, saveProgress, setPrivacyConsent, setUserRole, submitVoiceTutorRepeat, upsertErrorBank, upsertWordProgress, mergeProgress, getUserByTelegram, createTelegramUser, logAiRequest, getSub, advanceVoiceTutorSession, clarifyVoiceTutorSession, setVoiceTutorSessionDelivery, switchVoiceTutorSessionDelivery, startAdaptiveDiagnostic, getCurrentAdaptiveDiagnostic, answerAdaptiveDiagnostic, completeAdaptiveDiagnostic } from './db.js';
+import { advanceFullSpeakingSessionStage, applyGrammarMasteryEvent, assignFullSpeakingSession, claimAiOperationSlot, claimSpeakingEvaluation, claimWritingEvaluation, claimUnseenBankTask, claimVoiceTutorRuleDiscovery, completeFullSpeakingSessionEvaluation, completeFullSpeakingSessionResponse, failVoiceTutorRuleDiscovery, getAdaptiveDiagnostic, getAdaptiveDiagnosticCompletionReplay, getBankTask, getBankTaskByExternalId, getFullSpeakingSession, listBankTaskContents, markWritingEvaluationAmbiguous, recordTaskDelivery, settleAiOperationSlot, submitFullSpeakingSessionResult, upsertBankTask, activateTrial, activateVoiceTutorProxySession, closeDatabase, confirmTelegramAuthCode, consumeTelegramAuthCode, consumeVoiceTutorProxyTicket, countAiRequestsSince, createPaymentRequest, createPaymentRequestForUser, createRuleCardForVoiceTutorSession, createSession, createSpeakingAttempt, createTelegramAuthCode, createVoiceTutorReport, createWritingAttempt, deleteUserData, exportUserData, finalizeVoiceTutorProxySession, finishSpeakingAttempt, finishVoiceTutorSession, finishWritingAttempt, getAdaptiveDiagnosticStartClaim, getAdaptiveLearningEvidenceSources, getAdaptiveLearningGoal, getAdaptiveLearningProfile, getCurrentAdaptiveLearningPlan, getAdaptiveLearningPlanRevision, getAdaptiveLearningSessionCreateReplay, createAdaptiveLearningSession, getCurrentAdaptiveLearningSession, getAdaptiveLearningSessionCommercialScope, getAdaptiveLearningSessionReplacementReplay, replaceAdaptiveLearningSessionBlock, getAdaptiveLearningSessionMutationReplay, startAdaptiveLearningSessionBlock, getAdaptiveLearningSessionExecution, getAdaptiveLearningSessionAdvanceContext, advanceAdaptiveLearningSession, getAdaptiveLearningSessionFinishContext, finishAdaptiveLearningSession, getAdaptiveLearningWeekUsage, getAdaptiveLearningCommercialUsage, getAdaptiveLearningCompletedSessionReports, getAdaptiveLearningMetrics, getAiUsageMetrics, getApprovedRuleCard, getGeneratedTask, getRuleCard, getSharedGeneratedTask, getModuleAttempt, getReadingCompletedAttempts, getVocabularySessionAttempts, getLearningRewardFacts, getLearningRewardChecks, getPaymentRequestForUser, getPrivacyConsent, getProgress, getSpeakingAttempt, getUser, getVoiceTutorAccess, getVoiceTutorRecoveryMap, getVoiceTutorRecoveryMetrics, getVoiceTutorSession, getWordProgress, getWritingAttempt, getWritingCompletedAttempts, getWritingProgressSummary, getWritingEvaluationClaim, healthCheck, isSessionActive, issueVoiceTutorProxyTicket, reissueVoiceTutorFallbackNonce, listPaymentRequests, listRuleCards, listVoiceTutorReports, recordModuleAttempt, recordModuleAttemptWithAdaptiveClaim, bindAdaptiveLearningServerAttempt, reserveVoiceTutorSession, resolvePaymentRequest, reviewRuleCard, reviewVoiceTutorReport, revokeEntitlement, revokeSession, saveAdaptiveLearningGoal, saveAdaptiveLearningProfile, saveAdaptiveLearningPlan, saveGeneratedTask, saveProgress, setPrivacyConsent, setUserRole, submitVoiceTutorRepeat, upsertErrorBank, upsertWordProgress, mergeProgress, getUserByTelegram, createTelegramUser, logAiRequest, getSub, advanceVoiceTutorSession, clarifyVoiceTutorSession, setVoiceTutorSessionDelivery, switchVoiceTutorSessionDelivery, startAdaptiveDiagnostic, getCurrentAdaptiveDiagnostic, answerAdaptiveDiagnostic, completeAdaptiveDiagnostic } from './db.js';
 import { applyGrammarMasteryEvents } from './db.js';
+import { issueGrammarMission, getGrammarMission, getActiveGrammarMission,
+  getGrammarMissionObjective, completeGrammarMission, abandonGrammarMission,
+  getGrammarMissionReceipt, getGrammarMissionHistory, getGrammarMissionDetail,
+  getGrammarMissionExposure, bindGrammarMissionPlan, getGrammarMissionPlanStatus,
+  getGrammarMissionPlanForBlock,
+  listPendingGrammarMissionPlanIntents, settleGrammarMissionPlanIntent,
+  purgeExpiredGrammarMissionDetails, getGrammarMissionFacts } from './db.js';
+import { commitFullReadingSubmission } from './db.js';
+import {
+  getWritingLearningSession, getWritingLearningSourceSession,
+  getWritingLearningCreationReplay, getWritingLearningEvidence,
+  createWritingLearningSession, mutateWritingLearningSession,
+} from './db.js';
+import { createWritingLearningRoutes } from './routes/writing-learning.js';
 import { consumeOAuthTransaction, createOAuthTransaction, findOrCreateProviderUser, purgeOAuthTransactions } from './db.js';
+import {
+  createAndroidAuthFlow, claimAndroidBrowserLaunch, getAndroidAuthFlowByState, completeAndroidAuthFlow,
+  redeemAndroidAuthFlow, cancelAndroidAuthFlow, purgeAndroidAuthFlows, getAndroidSession,
+} from './db.js';
 import {
   getCurrentEgeMockAttempt, getEgeMockAttempt, getEgeMockResult, getEgeMockHistory,
   beginEgeMockAssessmentRun, settleEgeMockAssessmentRun,
@@ -28,6 +46,7 @@ import {
   getSpeakingAssessmentQuota, getSpeakingAssessmentReservation, reserveSpeakingAssessment, dispatchSpeakingAssessment,
   startSpeakingAssessment,
   finalizeSpeakingAssessment, releaseSpeakingAssessment, claimFullSpeakingSessionAssessment,
+  getSpeakingEvaluationClaim, getSpeakingLearningReportSnapshot, markSpeakingSessionAssisted,
 } from './db.js';
 import {
   claimSpeakingCalibrationSample, completeSpeakingAccentCalibration, createSpeakingCalibrationSample,
@@ -41,7 +60,7 @@ import { buildContentPrompt, CONTENT_PROMPT_VERSION, contentRequestSchema, parse
 import { buildSpeakingPrompt, buildSpeakingSamplePrompt, parseSpeakingReview, parseSpeakingSample, SPEAKING_PROMPT_VERSION, speakingRequestSchema, speakingSampleRequestSchema } from './ai/speaking.js';
 import { estimateCostMicrousd, runProviderFallback, TtlCache } from './ai/provider-control.js';
 import { pruneAudioCache, validateAudioUpload, withTimeout } from './audio/controls.js';
-import { protectCookieRequests } from './security/request-origin.js';
+import { isDirectLoopbackRequest, protectCookieRequests } from './security/request-origin.js';
 import { classifyBodyParserError, validateProgress } from './validation/api-input.js';
 import { moduleAttemptSchema } from './validation/module-attempt.js';
 import { wordProgressBatchSchema } from './validation/word-progress.js';
@@ -51,23 +70,42 @@ import { contentSecurityPolicy } from './security/csp.js';
 import { metricsSnapshot, recordDependencyEvent, recordHttpRequest } from './observability/metrics.js';
 import { collectSystemMetrics } from './observability/system-metrics.js';
 import { createApiVersionRewrite } from './middleware/api-version.js';
+import { createCanonicalHttpsRedirect } from './middleware/canonical-https.js';
 import { createAuthentication } from './middleware/authentication.js';
 import { createAccessControl, createAnonymousIpLimiter } from './middleware/subscription.js';
 import { createSubscriptionService } from './services/subscription.js';
 import { createTelegramService } from './services/telegram.js';
 import { createUserRoutes } from './routes/users.js';
 import { createVkAuthRoutes, createVkRateLimitHandler } from './routes/vk-auth.js';
+import { createAisyPasswordRoutes } from './routes/aisy-password-auth.js';
+import {
+  createAndroidAisySession, getAisyPasswordCredential, hasAisyPasswordCredential,
+  linkAisyPasswordCredential, registerAisyPasswordUser,
+} from './db.js';
 import { createProgressRoutes } from './routes/progress.js';
+import { createDictionaryRoutes } from './routes/dictionary.js';
 import { createReadingRoutes } from './routes/reading.js';
 import { createSpeakingRoutes } from './routes/speaking.js';
 import { createSpeakingAssessmentService } from './speaking/assessment-service.js';
 import { createSpeakingCalibrationRetentionService } from './speaking/calibration-retention-service.js';
 import { createAzurePronunciationProvider } from './speaking/pronunciation-provider.js';
+import { createXaiSpeakingProvider } from './speaking/xai-transcript-provider.js';
+import { createGrammarMissionRoutes } from './routes/grammar-missions.js';
+import { createGrammarMissionService } from './services/grammar-missions.js';
+import { createGrammarMissionPlanSync } from './services/grammar-mission-plan-sync.js';
+import { createGrammarMissionRetentionService } from './services/grammar-mission-retention.js';
+import { ADAPTIVE_ACTIVITY_REGISTRY } from './adaptive-learning/session.js';
+import { createLocalGrammarMissionTestCatalog } from './services/grammar-missions-test-catalog.js';
 import { createAdaptiveLearningRoutes } from './routes/adaptive-learning.js';
 import { createAiRoutes } from './routes/ai.js';
+import { getWritingDeferredPhase, initializeWritingDeferred } from './db.js';
+import { createWritingDeferredRuntime } from './services/writing-deferred-runtime.js';
+import { createXaiDeferredClient } from './ai/xai-deferred-client.mjs';
 import { createMediaRoutes } from './routes/media.js';
 import { createTaskRoutes, seedBuiltinTasks } from './routes/tasks.js';
 import { createVoiceTutorRoutes, rebuildSourceCapsule } from './routes/voice-tutor.js';
+import { createAsyaConversationRoutes } from './routes/asya-conversation.js';
+import { asyaStrictSessionActive } from './voice-tutor/conversation.js';
 import { createEgeMockRoutes } from './routes/ege-mocks.js';
 import {
   createEgeMockWritingAssessmentService,
@@ -147,6 +185,11 @@ app.use(['/api', '/internal', '/health'], (req, res, next) => {
   res.setHeader('Expires', '0');
   next();
 });
+app.use(createCanonicalHttpsRedirect({ isProduction: config.isProduction, appUrl: APP_URL }));
+if (config.aisyPasswordAuth.localAuthority) {
+  app.use((req, res, next) => isDirectLoopbackRequest(req, config.aisyPasswordAuth.localAuthority)
+    ? next() : res.status(404).end());
+}
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
   const incoming = String(req.headers['x-request-id'] || '');
@@ -154,6 +197,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Request-Id', req.requestId);
   const startedAt = Date.now();
   const requestPath = req.path;
+  const requestedBuild = String(req.get('x-aisy-client-build') || '');
+  const clientBuild = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-debug)?-auth04$/u.test(requestedBuild)
+    ? requestedBuild : '';
   res.once('finish', () => {
     const durationMs = Date.now() - startedAt;
     recordHttpRequest({ route: requestPath, status: res.statusCode, durationMs });
@@ -166,6 +212,7 @@ app.use((req, res, next) => {
       path: requestPath,
       status: res.statusCode,
       durationMs,
+      ...(clientBuild ? { clientBuild } : {}),
       authenticated: Boolean(req.user),
       userId: logUserId(req.user),
     }));
@@ -204,7 +251,7 @@ app.get('/', async (req, res, next) => {
       const existing = await getUserByTelegram(confirmed.telegram_id);
       const username = existing ? existing.username : await createTelegramUser(confirmed.telegram_id, confirmed.name);
       await promoteConfiguredAdmin(username, confirmed.telegram_id);
-      setAuthCookie(req, res, await issueToken(username));
+      setAuthCookie(req, res, await issueToken(username, { verifiedLogin: true }));
       return res.redirect('/');
     }
 
@@ -221,6 +268,9 @@ app.use(express.static(frontendDirectory, {
   },
 }));
 
+const androidAudience = config.vkId.androidReturnUrl
+  || (config.aisyPasswordAuth.enabled ? config.aisyPasswordAuth.androidAudience : '');
+const androidSessionTtlMs = Math.min(config.sessionDays * 86_400_000, 8 * 60 * 60 * 1000);
 const authentication = createAuthentication({
   secret: SECRET,
   sessionDays: config.sessionDays,
@@ -228,13 +278,25 @@ const authentication = createAuthentication({
   createSession,
   getUser,
   isSessionActive,
+  getAndroidSession,
+  androidAudience,
   secureCookies: config.vkId.secureCookies,
 });
 const { issueToken, setAuthCookie } = authentication;
 // The routers receive the database as one object so each module lists only what it uses.
 const dbApi = {
+  issueGrammarMission, getGrammarMission, getActiveGrammarMission, getGrammarMissionObjective,
+  completeGrammarMission, abandonGrammarMission, getGrammarMissionReceipt,
+  getGrammarMissionHistory, getGrammarMissionDetail, getGrammarMissionExposure,
+  bindGrammarMissionPlan, getGrammarMissionPlanStatus,
+  getGrammarMissionPlanForBlock,
+  listPendingGrammarMissionPlanIntents, settleGrammarMissionPlanIntent,
+  getGrammarMissionFacts,
+  getWritingDeferredPhase,
   getUser,
   findOrCreateProviderUser, createOAuthTransaction, consumeOAuthTransaction, purgeOAuthTransactions,
+  createAndroidAuthFlow, claimAndroidBrowserLaunch, getAndroidAuthFlowByState, completeAndroidAuthFlow,
+  redeemAndroidAuthFlow, cancelAndroidAuthFlow,
   createTelegramAuthCode, consumeTelegramAuthCode, getUserByTelegram, createTelegramUser, getSub,
   createPaymentRequestForUser, getPaymentRequestForUser, listPaymentRequests, resolvePaymentRequest, revokeEntitlement,
   getVoiceTutorAccess, reserveVoiceTutorSession, finishVoiceTutorSession, getVoiceTutorSession,
@@ -245,7 +307,7 @@ const dbApi = {
   createRuleCardForVoiceTutorSession, getRuleCard, listRuleCards, reviewRuleCard, getApprovedRuleCard,
   createVoiceTutorReport, listVoiceTutorReports, reviewVoiceTutorReport,
   revokeSession, exportUserData, deleteUserData, getPrivacyConsent, setPrivacyConsent,
-  getProgress, saveProgress, mergeProgress, applyGrammarMasteryEvent, applyGrammarMasteryEvents, recordModuleAttempt, recordModuleAttemptWithAdaptiveClaim, bindAdaptiveLearningServerAttempt, getModuleAttempt, getReadingCompletedAttempts, upsertWordProgress, getWordProgress, upsertErrorBank,
+  getProgress, saveProgress, mergeProgress, applyGrammarMasteryEvent, applyGrammarMasteryEvents, recordModuleAttempt, recordModuleAttemptWithAdaptiveClaim, bindAdaptiveLearningServerAttempt, getModuleAttempt, getReadingCompletedAttempts, getVocabularySessionAttempts, getLearningRewardFacts, getLearningRewardChecks, upsertWordProgress, getWordProgress, upsertErrorBank,
   saveAdaptiveLearningGoal, getAdaptiveLearningGoal, getAdaptiveLearningEvidenceSources,
   saveAdaptiveLearningProfile, getAdaptiveLearningProfile,
   saveAdaptiveLearningPlan, getCurrentAdaptiveLearningPlan,
@@ -263,7 +325,7 @@ const dbApi = {
   getAdaptiveDiagnosticCompletionReplay,
   answerAdaptiveDiagnostic,
   completeAdaptiveDiagnostic,
-  createWritingAttempt, claimWritingEvaluation, getWritingEvaluationClaim, markWritingEvaluationAmbiguous, finishWritingAttempt, getWritingAttempt, createSpeakingAttempt, claimSpeakingEvaluation, finishSpeakingAttempt, getSpeakingAttempt,
+  createWritingAttempt, claimWritingEvaluation, getWritingEvaluationClaim, markWritingEvaluationAmbiguous, finishWritingAttempt, getWritingAttempt, getWritingCompletedAttempts, createSpeakingAttempt, claimSpeakingEvaluation, finishSpeakingAttempt, getSpeakingAttempt,
   getSpeakingAccentProfile, setSpeakingAccentProfile, startSpeakingAccentCalibration,
   getPendingSpeakingAccentCalibration, completeSpeakingAccentCalibration,
   getSpeakingCalibrationConsent, setSpeakingCalibrationConsent, createSpeakingCalibrationSample,
@@ -275,6 +337,7 @@ const dbApi = {
   getSpeakingAssessmentQuota, getSpeakingAssessmentReservation, reserveSpeakingAssessment, dispatchSpeakingAssessment,
   startSpeakingAssessment,
   finalizeSpeakingAssessment, releaseSpeakingAssessment,
+  getSpeakingEvaluationClaim, getSpeakingLearningReportSnapshot, markSpeakingSessionAssisted,
   assignFullSpeakingSession, getFullSpeakingSession, advanceFullSpeakingSessionStage,
   completeFullSpeakingSessionResponse, claimFullSpeakingSessionAssessment, submitFullSpeakingSessionResult,
   completeFullSpeakingSessionEvaluation,
@@ -288,6 +351,9 @@ const dbApi = {
   failEgeMockWritingAssessment,
   getGeneratedTask, getSharedGeneratedTask, saveGeneratedTask, logAiRequest, claimAiOperationSlot, settleAiOperationSlot,
   getWritingProgressSummary,
+  getWritingLearningSession, getWritingLearningSourceSession,
+  getWritingLearningCreationReplay, getWritingLearningEvidence,
+  createWritingLearningSession, mutateWritingLearningSession,
   upsertBankTask, getBankTask, getBankTaskByExternalId, claimUnseenBankTask, recordTaskDelivery, listBankTaskContents,
 };
 async function promoteConfiguredAdmin(username, telegramId) {
@@ -361,6 +427,15 @@ const vkIdCallbackLimiter = rateLimit({
   handler: vkIdRateLimitHandler,
 });
 
+const androidVkLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.vkId.startsPer15Minutes * 3,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: { code: 'RATE_LIMITED', message: 'Слишком много попыток. Начните вход позже.' } },
+  handler: vkIdRateLimitHandler,
+});
+
 const vkIdProvider = config.vkId.mode === 'live'
   ? createLiveVkIdProvider({
     appId: config.vkId.appId,
@@ -376,13 +451,27 @@ const vkIdProvider = config.vkId.mode === 'live'
     })
     : null;
 
+const aisyPasswordAuth = { ...config.aisyPasswordAuth, androidAudience };
+
 app.use(createVkAuthRoutes({
   config: config.vkId,
+  aisyPasswordAuth,
   provider: vkIdProvider,
   flowCipher: createVkFlowCipher(SECRET),
   authentication,
   db: dbApi,
-  limiters: { start: vkIdStartLimiter, callback: vkIdCallbackLimiter },
+  limiters: { start: vkIdStartLimiter, callback: vkIdCallbackLimiter, android: androidVkLimiter },
+  androidSessionTtlMs,
+}));
+
+app.use(createAisyPasswordRoutes({
+  config: aisyPasswordAuth,
+  authentication,
+  db: {
+    createAndroidAisySession, getAisyPasswordCredential, hasAisyPasswordCredential,
+    linkAisyPasswordCredential, registerAisyPasswordUser,
+  },
+  androidSessionTtlMs,
 }));
 
 app.use(createUserRoutes({
@@ -397,19 +486,33 @@ app.use(createUserRoutes({
   promoteConfiguredAdmin,
   db: dbApi,
   voiceTutorLimits: config.voiceTutor,
-  featureFlags: { adaptiveLearning: config.adaptiveLearning.enabled },
+  featureFlags: { adaptiveLearning: config.adaptiveLearning.enabled, workshop: config.workshop.enabled },
 }));
 app.use(createProgressRoutes({
   authentication, db: dbApi, recommendationSecret: SECRET,
 }));
+app.use(createDictionaryRoutes());
 app.use(createReadingRoutes({
-  authentication, db: dbApi, voiceTutorLimits: config.voiceTutor,
+  authentication, db: { ...dbApi, commitFullReadingSubmission }, voiceTutorLimits: config.voiceTutor,
 }));
-app.use(createAdaptiveLearningRoutes({
+const grammarMissionService = createGrammarMissionService({ db: dbApi,
+  enabled: config.grammarMissions.enabled, allowlist: config.grammarMissions.allowlist,
+  approvedCatalogVersion: config.grammarMissions.approvedCatalogVersion,
+  contentMode: config.grammarMissions.contentMode,
+  ownerTestPackSha256: config.grammarMissions.ownerTestPackSha256,
+  catalog: createLocalGrammarMissionTestCatalog({ nodeEnv: config.nodeEnv,
+    bindHost: config.vkId.bindHost, enabled: config.grammarMissions.testCatalog }) || undefined });
+const adaptiveLearningRoutes = createAdaptiveLearningRoutes({
   authentication, db: dbApi, enabled: config.adaptiveLearning.enabled,
   executionTokenSecret: SECRET,
   voiceTutorLimits: config.voiceTutor,
-}));
+  activityRegistry: { ...ADAPTIVE_ACTIVITY_REGISTRY,
+    activities: ADAPTIVE_ACTIVITY_REGISTRY.activities.filter((activity) =>
+      grammarMissionService.issuanceAvailable() ? activity.launch.kind !== 'grammar_practice'
+        || activity.activityId !== 'grammar_forms_topic_3'
+        : activity.launch.kind !== 'grammar_mission') },
+});
+app.use(adaptiveLearningRoutes);
 const realtimePolicy = () => ({
   enabled: config.voiceTutor.enabled,
   costKillSwitch: config.voiceTutor.costKillSwitch,
@@ -437,6 +540,9 @@ const access = {
   createOperationLimiter, ttsLimiter, sttLimiter, hasAiBudget,
   requireAiBudget, requireActiveSubscription, requirePrivacyConsent,
 };
+app.use(createGrammarMissionRoutes({
+  authentication, access, service: grammarMissionService,
+}));
 const egeMockWritingProviderClient = createProviderClient();
 const egeMockWritingProviderEvaluator = createEgeMockWritingProviderEvaluator({
   providerClient: egeMockWritingProviderClient,
@@ -469,16 +575,24 @@ app.use(createEgeMockRoutes({
   logger: { error: (entry) => console.error(JSON.stringify(entry)) },
   now: egeMockRouteNow,
 }));
-const speakingPronunciationProvider = createAzurePronunciationProvider({
+const speakingProviderLogger = (entry) => {
+  if (entry.event === 'completed') recordDependencyEvent('speaking_pronunciation', 'success');
+  if (entry.event === 'failed') recordDependencyEvent('speaking_pronunciation', 'error');
+};
+const speakingPronunciationProvider = config.speakingAssessment.mode === 'xai_transcript'
+  ? createXaiSpeakingProvider({
+    enabled: config.ai.xaiEnabled, apiKey: config.ai.xaiKey,
+    timeoutMs: config.ai.sttTimeoutMs,
+    maxAudioBytes: config.speakingPronunciation.maxAudioBytes,
+    maxDurationSeconds: config.speakingPronunciation.maxAudioSeconds,
+    logger: speakingProviderLogger,
+  }) : createAzurePronunciationProvider({
   subscriptionKey: config.speakingPronunciation.enabled ? config.speakingPronunciation.azureKey : '',
   region: config.speakingPronunciation.enabled ? config.speakingPronunciation.azureRegion : '',
   timeoutMs: config.speakingPronunciation.timeoutMs,
   maxAudioBytes: config.speakingPronunciation.maxAudioBytes,
   maxDurationSeconds: config.speakingPronunciation.maxAudioSeconds,
-  logger: (entry) => {
-    if (entry.event === 'completed') recordDependencyEvent('speaking_pronunciation', 'success');
-    if (entry.event === 'failed') recordDependencyEvent('speaking_pronunciation', 'error');
-  },
+  logger: speakingProviderLogger,
 });
 const speakingPronunciationAssessment = createSpeakingAssessmentService({
   db: dbApi,
@@ -489,6 +603,8 @@ app.use(createSpeakingRoutes({
   access,
   db: dbApi,
   pronunciationAssessment: speakingPronunciationAssessment,
+  assessmentMode: config.speakingAssessment.mode,
+  textEstimatesEnabled: config.speakingAssessment.textEstimatesEnabled,
   pronunciationMaxAudioBytes: config.speakingPronunciation.maxAudioBytes,
   pronunciationMaxAudioSeconds: config.speakingPronunciation.maxAudioSeconds,
 }));
@@ -534,6 +650,7 @@ const trustedRuleDiscovery = Array.isArray(config.voiceTutor.trustedRuleAllowlis
   })
   : null;
 app.use(createVoiceTutorRoutes({
+  strictSessionActive: username => asyaStrictSessionActive(dbApi, username, new Date()),
   authentication,
   db: dbApi,
   limits: config.voiceTutor,
@@ -551,8 +668,35 @@ app.use(createVoiceTutorRoutes({
   realtimePolicy,
   sessionStartLimiter: voiceTutorSessionStartLimiter,
 }));
-const aiRoutes = createAiRoutes({ authentication, access, db: dbApi });
+app.use(createAsyaConversationRoutes({
+  authentication, db: dbApi, limits: config.voiceTutor, policy: realtimePolicy,
+  configured: voiceTutorProxyConfigured, privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+  sessionStartLimiter: voiceTutorSessionStartLimiter,
+  ticketTtlSeconds: config.voiceTutor.proxyTicketTtlSeconds,
+  stopSession: (...args) => voiceTutorRealtimeProxy.stopSession(...args),
+}));
+const writingDeferredStore = await initializeWritingDeferred({
+  consentPolicyVersion: PRIVACY_POLICY_VERSION,
+  requestsPerHour: Math.min(12, config.ai.maxRequestsPerHour, config.ai.maxWritingRequestsPerHour),
+  dailyLimit: config.ai.dailyRequestBudget, maxPending: config.ai.maxConcurrentRequests,
+});
+if (config.writingDeferred.enabled && (!config.ai.xaiEnabled || !config.ai.xaiKey
+  || !['grok-4.5', 'grok-4.7'].includes(config.ai.xaiModel) || config.ai.xaiUrl !== 'https://api.x.ai/v1/chat/completions')) {
+  throw new Error('WRITING_DEFERRED_PROFILE_UNSUPPORTED');
+}
+const writingDeferred = createWritingDeferredRuntime({ enabled: config.writingDeferred.enabled,
+  repository: writingDeferredStore, model: config.ai.xaiModel,
+  transport: writingDeferredStore && config.ai.xaiEnabled && config.ai.xaiKey ? createXaiDeferredClient({ apiKey: config.ai.xaiKey,
+    timeoutMs: Math.min(30_000, config.ai.maxTimeoutMs) }) : null,
+});
+// Restore accepted-job occupancy before admitting HTTP traffic; restarting cannot
+// turn saved ACKs into free process slots or new provider POSTs.
+await writingDeferred.restoreKnownPermits(config.ai.maxConcurrentRequests);
+const aiRoutes = createAiRoutes({ authentication, access, db: dbApi, writingDeferred });
 app.use(aiRoutes.router);
+app.use(createWritingLearningRoutes({
+  authentication, access, db: dbApi, enabled: config.writingLearning.enabled,
+}));
 app.use(createTaskRoutes({
   authentication,
   access,
@@ -606,9 +750,17 @@ const onServerListening = () => console.log(
   'Easy Boost server on ' + config.vkId.applicationOrigin
   + ' (frontend: ' + (frontendDirectory === buildDirectory ? 'dist/public' : 'public') + ')',
 );
-const server = config.vkId.bindHost
-  ? app.listen(PORT, config.vkId.bindHost, onServerListening)
+const localAuthHost = config.vkId.bindHost || config.aisyPasswordAuth.bindHost;
+const server = localAuthHost
+  ? app.listen(PORT, localAuthHost, onServerListening)
   : app.listen(PORT, onServerListening);
+const grammarPlanSync = createGrammarMissionPlanSync({
+  listPending: (limit) => dbApi.listPendingGrammarMissionPlanIntents(limit),
+  settle: (...args) => dbApi.settleGrammarMissionPlanIntent(...args),
+  reconcile: (username, intent) => adaptiveLearningRoutes.reconcileGrammarMissionPlan(username, intent),
+  logger: { error: (entry) => console.error(JSON.stringify(entry)) },
+});
+grammarPlanSync.start();
 const voiceTutorRealtimeProxy = createVoiceTutorRealtimeProxy({
   authentication,
   db: dbApi,
@@ -624,14 +776,23 @@ const voiceTutorRealtimeProxy = createVoiceTutorRealtimeProxy({
     ]);
     return Boolean(consent?.voice_processing)
       && consent.policy_version === PRIVACY_POLICY_VERSION
-      && Boolean(accessResult?.entitlements?.voice_tutor);
+      && Boolean(accessResult?.entitlements?.voice_tutor)
+      && !await asyaStrictSessionActive(dbApi, username, new Date());
   },
+  authorizeConversationText: async username => {
+    const consent = await getPrivacyConsent(username);
+    return consent?.text_processing === true && consent.policy_version === PRIVACY_POLICY_VERSION;
+  },
+  authorizeConversation: async username => !await asyaStrictSessionActive(dbApi, username, new Date()),
   resolveCapsule: (username, capsule) => rebuildSourceCapsule(dbApi, username, capsule, new Date()),
   providerHandshakeTimeoutMs: config.voiceTutor.providerHandshakeTimeoutMs,
   allowInsecureProvider: config.nodeEnv === 'test',
   trustedProxyHops: config.isProduction ? 1 : 0,
 });
 const detachVoiceTutorRealtimeProxy = voiceTutorRealtimeProxy.attach(server);
+writingDeferred.start({ onError: ({ code }) => {
+  console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', type: 'writing_deferred_worker', code }));
+} });
 startTelegram();
 
 const speakingCalibrationRetention = createSpeakingCalibrationRetentionService({
@@ -643,8 +804,20 @@ const speakingCalibrationRetention = createSpeakingCalibrationRetentionService({
 });
 speakingCalibrationRetention.start();
 
+const grammarMissionRetention = createGrammarMissionRetentionService({
+  purgeExpiredDetails: purgeExpiredGrammarMissionDetails,
+  logger: {
+    info: (entry) => console.log(JSON.stringify(entry)),
+    error: (entry) => console.error(JSON.stringify(entry)),
+  },
+});
+grammarMissionRetention.start();
+
 const vkIdTransactionRetention = createVkTransactionRetention({
-  purge: purgeOAuthTransactions,
+  purge: async (options) => {
+    const purged = await purgeOAuthTransactions(options);
+    return androidAudience ? purged + await purgeAndroidAuthFlows(options) : purged;
+  },
   onError: (entry) => console.error(JSON.stringify({
     timestamp: new Date().toISOString(), level: 'error', type: 'vk_id_transaction_purge_failed', ...entry,
   })),
@@ -668,14 +841,17 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   speakingCalibrationRetention.stop();
+  grammarMissionRetention.stop();
+  grammarPlanSync.stop();
   vkIdTransactionRetention.stop();
   console.log(signal + ': shutting down');
-  const forceExitTimer = setTimeout(() => process.exit(1), 10_000);
+  const forceExitTimer = setTimeout(() => process.exit(1), writingDeferred.worker ? 35_000 : 10_000);
   forceExitTimer.unref();
   detachVoiceTutorRealtimeProxy();
   const serverClosed = new Promise((resolve) => server.close(() => resolve()));
   await Promise.allSettled([
     voiceTutorRealtimeProxy.close({ timeoutMs: 2_500 }),
+    writingDeferred.stop(),
     serverClosed,
   ]);
   try { await closeDatabase(); } finally {

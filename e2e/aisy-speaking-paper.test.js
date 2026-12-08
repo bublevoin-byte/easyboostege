@@ -19,7 +19,7 @@ const layoutMatrix = [
   {width: 320, height: 720, label: '320×720 portrait'},
   {width: 390, height: 844, label: '390×844 portrait'},
   {width: 720, height: 320, label: '720×320 short landscape', shortLandscape: true},
-  {width: 1440, height: 900, label: '1440×900 centered phone'},
+  {width: 1440, height: 900, label: '1440×900 centered desktop'},
 ];
 
 async function speakingMetrics(page) {
@@ -85,19 +85,14 @@ async function speakingMetrics(page) {
       primary: {
         text: primary.textContent.trim(),
         height: primaryRect.height,
+        minHeight: primaryStyle.minHeight,
         radius: primaryStyle.borderRadius,
         paddingLeft: primaryStyle.paddingLeft,
         paddingRight: primaryStyle.paddingRight,
         background: primaryStyle.backgroundColor,
-        affordanceContent: affordanceStyle.content,
-        affordanceWidth: affordanceStyle.width,
-        affordanceHeight: affordanceStyle.height,
-        chevronContent: chevronStyle.content,
-        chevronWidth: chevronStyle.width,
-        chevronHeight: chevronStyle.height,
-        chevronBorderTopWidth: chevronStyle.borderTopWidth,
-        chevronBorderRightWidth: chevronStyle.borderRightWidth,
-        chevronTransform: chevronStyle.transform,
+        color: primaryStyle.color,
+        affordanceDisplay: affordanceStyle.display,
+        chevronDisplay: chevronStyle.display,
       },
       primaryCount: dock.querySelectorAll('.speaking-action--primary:not([hidden])').length,
       contentActionCount: content.querySelectorAll('.speaking-action').length,
@@ -140,12 +135,12 @@ function assertSpeakingLayout(metrics, viewport) {
     `${viewport.label}: document has horizontal overflow ${JSON.stringify(metrics)}`);
   assert.ok(metrics.document.height <= metrics.viewport.height,
     `${viewport.label}: document exceeds the viewport ${JSON.stringify(metrics)}`);
-  assert.ok(metrics.frame.width <= 390.5, `${viewport.label}: learner UI is not a portrait-phone canvas`);
-  assert.ok(metrics.frame.height <= metrics.viewport.height + 1, `${viewport.label}: phone canvas exceeds viewport height`);
+  assert.equal(Math.round(metrics.frame.width), Math.min(metrics.viewport.width, 1280), `${viewport.label}: learner frame uses the responsive width`);
+  assert.equal(Math.round(metrics.frame.height), metrics.viewport.height, `${viewport.label}: learner frame fills the viewport height`);
   assert.ok(Math.abs(metrics.frame.left - (metrics.viewport.width - metrics.frame.width) / 2) <= 1,
-    `${viewport.label}: phone canvas is not centered`);
+    `${viewport.label}: learner frame is not centered`);
   assert.ok(metrics.frame.right <= metrics.viewport.width + 1 && metrics.frame.bottom <= metrics.viewport.height + 1,
-    `${viewport.label}: phone canvas leaves the viewport`);
+    `${viewport.label}: learner frame leaves the viewport`);
   assert.ok(metrics.screen.scrollWidth <= metrics.screen.clientWidth + 1,
     `${viewport.label}: Speaking screen has horizontal overflow`);
   assert.ok(metrics.route.width > 0 && metrics.route.height > 0 && metrics.content.height > 0,
@@ -162,30 +157,16 @@ function assertSpeakingLayout(metrics, viewport) {
   assert.equal(metrics.fakeClockCount, 0, `${viewport.label}: fake device status chrome is rendered`);
   assert.equal(metrics.primaryCount, 1, `${viewport.label}: dock must expose one primary action`);
   assert.equal(metrics.contentActionCount, 0, `${viewport.label}: runtime actions escaped the deep dock`);
-  assert.equal(Math.round(metrics.primary.height), 58, `${viewport.label}: CTA height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)), 28, `${viewport.label}: CTA radius`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)), 26, `${viewport.label}: CTA left padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)), 10, `${viewport.label}: CTA right padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceWidth)), 38,
-    `${viewport.label}: CTA affordance width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceHeight)), 38,
-    `${viewport.label}: CTA affordance height`);
-  assert.equal(metrics.primary.background, 'rgb(185, 67, 58)',
-    `${viewport.label}: CTA must use approved dark coral`);
-  assert.equal(metrics.primary.affordanceContent, '\"\"',
-    `${viewport.label}: CTA affordance circle must remain decorative`);
-  assert.equal(metrics.primary.chevronContent, '\"\"',
-    `${viewport.label}: CTA chevron must remain decorative`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.chevronWidth)), 10,
-    `${viewport.label}: CTA chevron width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.chevronHeight)), 10,
-    `${viewport.label}: CTA chevron height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.chevronBorderTopWidth)), 2,
-    `${viewport.label}: CTA chevron top stroke`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.chevronBorderRightWidth)), 2,
-    `${viewport.label}: CTA chevron right stroke`);
-  assert.match(metrics.primary.chevronTransform, /^matrix\(0\.7071\d*, 0\.7071\d*, -0\.7071\d*, 0\.7071\d*, 0, 0\)$/u,
-    `${viewport.label}: CTA chevron rotation`);
+  assert.equal(Number.parseFloat(metrics.primary.minHeight), 58, `${viewport.label}: CTA minimum height`);
+  assert.ok(metrics.primary.height >= 58, `${viewport.label}: CTA height`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)), 15, `${viewport.label}: CTA radius`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)), 20, `${viewport.label}: CTA left padding`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)), 20, `${viewport.label}: CTA right padding`);
+  assert.equal(metrics.primary.background, metrics.colorScheme === 'dark' ? 'rgb(255, 173, 151)' : 'rgb(255, 137, 111)',
+    `${viewport.label}: CTA must use approved coral`);
+  assert.equal(metrics.primary.color, 'rgb(52, 39, 35)', `${viewport.label}: CTA text color`);
+  assert.equal(metrics.primary.affordanceDisplay, 'none', `${viewport.label}: CTA has no affordance circle`);
+  assert.equal(metrics.primary.chevronDisplay, 'none', `${viewport.label}: CTA has no arrow`);
   assert.deepEqual(metrics.visibleControls.filter((control) => control.width < 44 || control.height < 44), [],
     `${viewport.label}: touch target below 44px`);
   assert.equal(metrics.reducedMotion, true, `${viewport.label}: reduced-motion emulation was lost`);
@@ -383,7 +364,7 @@ try {
   }
 
   assert.deepEqual(pageErrors, []);
-  console.log('Aisy Speaking Paper A Chromium E2E passed: phone canvas, dock CTA, microphone recovery, dark and reduced-motion layouts.');
+  console.log('Aisy Speaking Paper A Chromium E2E passed: responsive canvas, dock CTA, microphone recovery, dark and reduced-motion layouts.');
 } finally {
   if (context) await context.close();
   if (browser) await browser.close();

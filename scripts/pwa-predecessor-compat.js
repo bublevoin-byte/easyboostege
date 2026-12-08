@@ -11,7 +11,7 @@ import {
 } from './posix-release-maintenance-scope.js';
 import { runBoundedReleaseCommand } from './release-command-supervisor.js';
 
-export const PREDECESSOR_COMMIT = 'd36724181ee04230c1a9709a9213bcd269092282';
+export const PREDECESSOR_COMMIT = '909eee6bc24ebf6315cdaf18398430a39fc62ae0';
 export const COMPATIBILITY_SCHEMA = 'aisy-pwa-predecessor-compat-v1';
 const SOURCE_COMMAND_TIMEOUT_MS = 2 * 60_000;
 const FRONTEND_BUILD_TIMEOUT_MS = 10 * 60_000;
@@ -43,7 +43,18 @@ function compatibilityDigest(files) {
   return digest.digest('hex');
 }
 
-function legacyCacheName(workerSource) {
+export function predecessorCacheName(workerSource, assetManifest = {}) {
+  if (workerSource.includes("const CACHE_NAME='easyboost-static-'+RELEASE_VERSION;")) {
+    const releaseVersion = workerSource.match(/const RELEASE_VERSION='(sha256-[a-f0-9]{64})';/u)?.[1];
+    if (!releaseVersion || assetManifest.releaseVersion !== releaseVersion) {
+      throw new Error('Predecessor worker and manifest release version mismatch');
+    }
+    return `easyboost-static-${releaseVersion}`;
+  }
+  const legacyDeclaration = "const CACHE_NAME='easyboost-static-'+APP_SHELL.join('|').split('').reduce(function(hash,character){return Math.imul(hash^character.charCodeAt(0),16777619)>>>0},2166136261).toString(36);";
+  if (assetManifest.releaseVersion !== undefined || !workerSource.includes(legacyDeclaration)) {
+    throw new Error('Unsupported predecessor cache identity');
+  }
   const declaration = workerSource.match(/const APP_SHELL=(\[[^\]]*\]);/u)?.[1];
   if (!declaration) throw new Error('Predecessor worker has no APP_SHELL declaration');
   const shell = JSON.parse(declaration.replaceAll("'", '"'));
@@ -73,7 +84,7 @@ async function exactFixtureCompatibility(fixtureDirectory, commit) {
   return Object.freeze({
     schemaVersion: COMPATIBILITY_SCHEMA,
     baseCommit: commit,
-    cacheName: legacyCacheName(workerSource),
+    cacheName: predecessorCacheName(workerSource, assetManifest),
     contentSha256: compatibilityDigest(files),
     files: Object.freeze(files.map((file) => Object.freeze(file))),
   });
@@ -97,7 +108,7 @@ export async function verifyPredecessorCompatibility({ directory, expectedCommit
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
   if (manifest.schemaVersion !== COMPATIBILITY_SCHEMA) throw new Error('Invalid predecessor compatibility schema');
   if (manifest.baseCommit !== expectedCommit) throw new Error('Predecessor compatibility commit mismatch');
-  if (!/^easyboost-static-[a-z0-9]+$/u.test(manifest.cacheName || '')) {
+  if (!/^easyboost-static-(?:[a-z0-9]+|sha256-[a-f0-9]{64})$/u.test(manifest.cacheName || '')) {
     throw new Error('Invalid predecessor compatibility cache name');
   }
   if (!Array.isArray(manifest.files) || !manifest.files.length) {
@@ -207,6 +218,7 @@ export async function buildExactPredecessorFixture({
     const trustedGitDirectory = path.resolve(projectDirectory).replaceAll('\\', '/');
     await runCommand('git', [
       '-c', `safe.directory=${trustedGitDirectory}`,
+      '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
       'archive', '--format=tar', `--output=${archive}`, commit,
     ], {
       commandLabel: 'PWA predecessor git archive', cwd: projectDirectory,
@@ -271,7 +283,7 @@ export async function writePredecessorCompatibilityArtifact({
   const manifest = {
     schemaVersion: COMPATIBILITY_SCHEMA,
     baseCommit: commit,
-    cacheName: legacyCacheName(workerSource),
+    cacheName: predecessorCacheName(workerSource, fixtureManifest),
     contentSha256: compatibilityDigest(files),
     files,
   };

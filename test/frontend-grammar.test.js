@@ -77,7 +77,7 @@ test('grammar module combines built-in and generated banks and builds level queu
 test('grammar answers update only the session and never mutate server-owned mastery locally', () => {
   const grammar = createGrammarModule();
   const record = { st: 1, ok: 0, err: 0, sr: 3 };
-  const item = { k: 'f', t: 2, q: {} };
+  const item = { k: 'f', t: 2, q: { id: 'review-item' } };
   const session = { queue: [item], mode: 'learn', ok: 0, done: 0, errT: {} };
 
   const before = JSON.parse(JSON.stringify(record));
@@ -92,6 +92,10 @@ test('grammar answers update only the session and never mutate server-owned mast
   assert.deepEqual(reviewRecord, { st: 2, ok: 1, err: 0, sr: 4 });
   assert.equal(review.errT[2], 1);
   assert.equal(review.queue.length, 2);
+  grammar.applyAnswer(reviewRecord, review, review.queue[1], false, 3_000);
+  assert.equal(review.queue.length, 2, 'a second miss does not add a third copy');
+  assert.equal(review.done, 2);
+  assert.equal(review.errT[2], 1);
 });
 
 test('grammar completion taxonomy covers every topic, review family and exam 19–24 exactly', () => {

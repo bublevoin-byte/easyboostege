@@ -137,8 +137,8 @@ try{
         frameWidth:frame.width,frameHeight:frame.height,screenTop:screen.top,screenHeight:screen.height,
         routeTop:route.top,routeBottom:route.bottom,routeHeight:route.height,
         areaHeight:areaRect.height,areaBottom:areaRect.bottom,dockTop:dock.top,dockBottom:dock.bottom,
-        screenBottom:screen.bottom,ctaHeight:cta.height,affordanceWidth:affordance.width,
-        affordanceHeight:affordance.height,controls,
+        screenBottom:screen.bottom,ctaHeight:cta.height,affordanceDisplay:affordance.display,
+        ctaFontSize:Number.parseFloat(getComputedStyle(primary).fontSize),controls,
         computed:{frameHeight:frameStyle.height,frameBlockSize:frameStyle.blockSize,
           routeDisplay:routeStyle.display,routeRows:routeStyle.gridTemplateRows,
           dockDisplay:dockStyle.display,dockHeight:dockStyle.height,dockBlockSize:dockStyle.blockSize,
@@ -146,14 +146,15 @@ try{
       };
     });
     assert.ok(layout.documentWidth<=layout.viewportWidth,`Words must not overflow at ${viewport.width}×${viewport.height}`);
-    assert.ok(layout.frameWidth<=390.5,'Words remains a centered phone canvas without a side rail');
+    assert.ok(Math.abs(layout.frameWidth-Math.min(layout.viewportWidth,1280))<=1,
+      'Words uses the viewport up to 1280px without a side rail');
     assert.ok(layout.areaHeight>0,'the scrollable answer area must not collapse');
     assert.ok(layout.areaBottom<=layout.dockTop+1,'the action dock must not cover the answer area');
     assert.ok(layout.dockBottom<=layout.screenBottom+1,
       `the dock must stay inside the deep screen: ${JSON.stringify(layout)}`);
     assert.equal(Math.round(layout.ctaHeight),58);
-    assert.equal(Math.round(Number.parseFloat(layout.affordanceWidth)),38);
-    assert.equal(Math.round(Number.parseFloat(layout.affordanceHeight)),38);
+    assert.equal(layout.affordanceDisplay,'none','the approved primary has no arrow pseudo-element');
+    assert.equal(layout.ctaFontSize,16,'Words primary keeps the readable 16px body size');
     assert.equal(layout.controls.every(control=>control.width>=44&&control.height>=44),true,
       'every visible Words control keeps a 44×44 touch target');
   }
@@ -308,7 +309,8 @@ try{
     };
   });
   assert.ok(desktopLayout.documentWidth<=desktopLayout.viewport);
-  assert.ok(desktopLayout.frameWidth<=720);
+  assert.ok(Math.abs(desktopLayout.frameWidth-Math.min(desktopLayout.viewport,1280))<=1,
+    'Practice uses the same centered 1280px maximum canvas as the other learner hubs');
   assert.equal(desktopLayout.controls.every(control=>control.width>=44&&control.height>=44),true);
   await desktop.context.close();
 

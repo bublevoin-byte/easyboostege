@@ -27,7 +27,7 @@ test('Writing uses one Paper A route, semantic editor and no legacy local chrome
   assert.match(markup, /<link rel="stylesheet" href="\/writing\.css">/u);
   assert.match(writing, /<main class="learning-route writing-route"/u);
   assert.match(writing, /<label[^>]+for="w_editor"[^>]*>Письменный ответ<\/label>/u);
-  assert.match(writing, /<textarea[^>]+id="w_editor"[^>]+aria-describedby="w_count w_draft_status w_editor_error"/u);
+  assert.match(writing, /<textarea[^>]+id="w_editor"[^>]+aria-describedby="w_count w_draft_status w_editor_error w_editor_comparison"/u);
   assert.doesNotMatch(writing, /<textarea[^>]+(?:aria-label|role="textbox")/u,
     'the native textarea receives its accessible name from the visible label');
   assert.match(writing, /id="writing_action_dock" class="learning-action-dock[^"]*"/u);
@@ -39,7 +39,7 @@ test('Writing uses one Paper A route, semantic editor and no legacy local chrome
   assert.match(review, /id="rv_content"/u);
   assert.match(review, /id="rv_status"[^>]+role="status"[^>]+aria-live="polite"/u);
   assert.match(waiting, /aria-busy="true"/u);
-  assert.match(waiting, /id="writing_waiting_summary"[^>]*>Готовим безопасную отправку ответа/u);
+  assert.match(waiting, /id="writing_waiting_summary"[^>]*>Готовим отправку ответа/u);
   assert.match(waiting, /id="writing_waiting_title"[^>]*>Готовим проверку/u);
   assert.doesNotMatch(`${writing}${review}${waiting}`, /9:41|navclay|linear-gradient|Сохранить в прогресс|~15 секунд/u);
   assert.doesNotMatch(`${writing}${review}${waiting}`, /style="/u);

@@ -3,8 +3,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import net from 'node:net';
+import { fileURLToPath } from 'node:url';
 
 import express from 'express';
+import jwt from 'jsonwebtoken';
 
 import { createAiRoutes } from '../routes/ai.js';
 import { SPEAKING_TASK1_CATALOG } from '../public/content/speaking/task1-v1.js';
@@ -15,8 +21,34 @@ import { createFileRepository } from '../storage/file-repository.js';
 import { buildSpeakingLearningAttempt } from '../speaking/learning-loop.js';
 import { getEgeMockForm } from '../ege-mock/catalog.js';
 import { AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT } from '../shared/automatic-assessment-contract.js';
+import { speakingEstimateFactsFixture } from './helpers/speaking-estimate-fixture.js';
 
 const TEST_PRIVACY_POLICY_VERSION = '2026-08-26-vk-id-v1';
+const ESTIMATE_VERSION = 'speaking-text-estimate-v1';
+const ESTIMATE_CLIENT = 'text-estimate-v1';
+const ESTIMATE_MONOLOGUE = [
+  'I have selected two pictures for our project.',
+  'The first picture shows students studying in a library.',
+  'The second picture shows a learner studying at home.',
+  'Both pictures show people who want to learn.',
+  'The library provides books and a quiet atmosphere.',
+  'Studying at home makes it easy to take a break.',
+  'One difference is the number of people in each place.',
+  'Another difference is the furniture around the students.',
+  'A library is helpful when you need a special book.',
+  'However, travelling there can take a long time.',
+  'At home you can study whenever you have free time.',
+  'I prefer studying at home because it is comfortable.',
+  'That is why these pictures illustrate our project well.',
+].join(' ');
+
+function estimateFactsForPrompt(user) {
+  const prompt = JSON.parse(user);
+  return speakingEstimateFactsFixture({
+    taskType: prompt.taskType, transcript: prompt.untrustedStudentTranscript,
+    assignment: prompt.trustedServerAssignment, itemTranscripts: prompt.itemTranscripts,
+  });
+}
 
 function semanticTask2({ confidence = 0.95 } = {}) {
   return {
@@ -87,6 +119,7 @@ async function finalizeAssessment(repository, owner, {
   key, id, contextId, transcript, acceptable = true, processedDurationSeconds = 10,
   confidence = 96, locale = 'en-GB', mode = 'unscripted',
   metrics = {},
+  transcriptOnly = false,
   words = [{
     text: 'trusted', errorType: 'none', accuracyScore: 93,
     offsetSeconds: 1, durationSeconds: 0.4,
@@ -114,7 +147,12 @@ async function finalizeAssessment(repository, owner, {
     billableSeconds: processedDurationSeconds,
     now: new Date('2026-08-06T10:01:10.000Z'),
     result: {
-      assessment: {
+      assessment: transcriptOnly ? {
+        status: 'success', isFinal: true, available: true, transcript,
+        evidenceType: 'transcript_only', provider: 'xai-stt',
+        processedDurationSeconds, locale, mode,
+        capabilities: { pronunciation: false, fluency: false, prosody: false },
+      } : {
         status: 'success', isFinal: true, available: true, transcript, confidence,
         processedDurationSeconds, locale, mode, pauseAnalysisAvailable: locale === 'en-US',
         overallScore: Object.hasOwn(metrics, 'overallScore') ? metrics.overallScore : 90,
@@ -282,15 +320,16 @@ async function withEvaluationServer(run, options = {}) {
       ? session.assignments.find((item) => Number(item.task_type) === taskType)?.task_id
       : session.task_id;
     const task = catalog.tasks.find((item) => item.id === taskRef);
-    const transcripts = taskType === 2
+    const transcripts = options.itemTranscripts || (taskType === 2
       ? ['How much does it cost?', 'Where is it?', 'When is it open?', 'What equipment is available?']
-      : Array.from({ length: 5 }, (_, index) => `This is interview answer ${index + 1}. It has two phrases.`);
+      : Array.from({ length: 5 }, (_, index) => `This is interview answer ${index + 1}. It has two phrases.`));
     const itemCount = taskType === 2 ? 4 : 5;
     for (let index = 1; index <= itemCount; index += 1) {
       const key = `81000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
       const id = `82000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
       await finalizeAssessment(repository, owner, {
         key, id, transcript: transcripts[index - 1],
+        transcriptOnly: options.transcriptOnly === true,
         contextId: `task${taskType}:${session.id}:${task.id}@${task.revision}:item${index}`,
         acceptable: options.acousticAcceptable !== false,
         confidence: Object.hasOwn(options.assessmentConfidences || [], index - 1)
@@ -310,8 +349,9 @@ async function withEvaluationServer(run, options = {}) {
     const key = '83000000-0000-4000-8000-000000000001';
     await finalizeAssessment(repository, owner, {
       key,
+      transcriptOnly: options.transcriptOnly === true,
       id: '84000000-0000-4000-8000-000000000001',
-      transcript: 'People is learning in both pictures. The monologue continues with enough phrases.',
+      transcript: options.transcript || 'People is learning in both pictures. The monologue continues with enough phrases.',
       contextId: `task4:${session.id}:${task.id}@${task.revision}`,
       processedDurationSeconds: 30,
       words: [{
@@ -338,7 +378,8 @@ async function withEvaluationServer(run, options = {}) {
     askWithFallback: async () => { throw new Error('unused'); },
     async askProvider(provider, system, user, operation, requestOptions) {
       providerCalls.push({ provider: provider.name, system, user, operation, options: requestOptions });
-      const configuredReply = providerReplies?.length ? providerReplies.shift() : options.providerReply;
+      const reply = providerReplies?.length ? providerReplies.shift() : options.providerReply;
+      const configuredReply = typeof reply === 'function' ? reply({ system, user, operation }) : reply;
       if (configuredReply instanceof Error) throw configuredReply;
       return {
         text: configuredReply ?? JSON.stringify(semantic),
@@ -358,6 +399,17 @@ async function withEvaluationServer(run, options = {}) {
     },
   };
   const routeRepository = Object.create(repository);
+  if (options.repositoryFailure) {
+    const method = options.repositoryFailure;
+    let failed = false;
+    routeRepository[method] = async (...args) => {
+      if (!failed) {
+        failed = true;
+        throw Object.assign(new Error('Synthetic repository interruption'), { code: 'STORAGE_UNAVAILABLE' });
+      }
+      return repository[method](...args);
+    };
+  }
   if (options.beforeSpeakingClaim) {
     routeRepository.claimSpeakingEvaluation = async (...args) => {
       await options.beforeSpeakingClaim({ repository, owner, args });
@@ -374,7 +426,8 @@ async function withEvaluationServer(run, options = {}) {
   }
   const app = express();
   app.use(express.json());
-  app.use(createAiRoutes({
+  const createEvaluationRouter = (speakingTextEstimatesEnabled) => createAiRoutes({
+    speakingTextEstimatesEnabled,
     authentication: {
       auth(req, res, next) {
         const username = req.get('x-test-user');
@@ -407,29 +460,36 @@ async function withEvaluationServer(run, options = {}) {
     },
     db: routeRepository,
     providerClient,
-  }).router);
+  }).router;
+  const evaluationRouters = [createEvaluationRouter(false), createEvaluationRouter(true)];
+  let textEstimatesEnabled = options.textEstimatesEnabled === true;
+  app.use((req, res, next) => evaluationRouters[Number(textEstimatesEnabled)](req, res, next));
   app.use((error, _req, res, _next) => res.status(
     ['SUBSCRIPTION_REQUIRED', 'PRIVACY_CONSENT_REQUIRED'].includes(error?.code) ? 403 : 500,
   ).json({ error: { code: error?.code || 'INTERNAL_ERROR' } }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const request = async (username, body) => {
+  const request = async (username, body, { feedbackContract = 'transcript-v1' } = {}) => {
     const response = await fetch(`${baseUrl}/api/v1/ai/evaluate-speaking`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-test-user': username, connection: 'close' },
+      headers: { 'content-type': 'application/json', 'x-test-user': username, connection: 'close',
+        ...(feedbackContract == null ? {} : { 'X-EasyBoost-Speaking-Feedback': feedbackContract }) },
       body: JSON.stringify(body),
+      ...(options.repositoryFailure ? { signal: AbortSignal.timeout(2_000) } : {}),
     });
     return { status: response.status, body: await response.json() };
   };
   try {
     await run({
-      owner, other, session, request, providerCalls, repository, assessmentKeys,
+      owner, other, session, request, providerCalls, repository, assessmentKeys, baseUrl,
+      dataFile: path.join(directory, 'data.json'),
       setBudgetBlocked(value) { budgetBlocked = Boolean(value); },
       setRateBlocked(value) { rateBlocked = Boolean(value); },
       setProvidersConfigured(value) { providersConfigured = Boolean(value); },
       setAccessSubscriptionActive(value) { accessSubscriptionActive = Boolean(value); },
       setAccessVoiceConsent(value) { accessVoiceConsent = Boolean(value); },
+      setTextEstimatesEnabled(value) { textEstimatesEnabled = Boolean(value); },
     });
   } finally {
     server.closeAllConnections();
@@ -1185,4 +1245,652 @@ test('AI operation inventory documents owner-bound pronunciation evidence, not t
   const speakingRow = inventory.split('\n').find((line) => line.includes('/api/v1/ai/evaluate-speaking')) || '';
   assert.match(speakingRow, /owner-bound session\/pronunciation assessment keys/u);
   assert.doesNotMatch(speakingRow, /content ref/iu);
+});
+
+for (const taskType of [2, 3, 4]) {
+  test(`xAI task ${taskType} returns grounded text feedback without Azure scores and replays without another provider call`, async () => {
+    const feedback = { verdict: 'Ответ разобран по тексту.', good: ['Тема ответа соблюдена.'], fix: [] };
+    await withEvaluationServer(async ({ owner, other, session, request, repository, assessmentKeys, providerCalls, setBudgetBlocked, setRateBlocked }) => {
+      const body = { taskType, sessionId: session.id,
+        ...(taskType === 4 ? { pronunciationAssessmentKey: assessmentKeys[0] }
+          : { pronunciationAssessmentKeys: assessmentKeys }) };
+      for (const feedbackContract of [null, 'transcript-v0']) {
+        const legacy = await request(owner, body, { feedbackContract });
+        assert.equal(legacy.status, 428);
+        assert.equal(legacy.body.error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+        assert.equal(providerCalls.length, 0, 'contract negotiation happens before a paid grade');
+        assert.deepEqual(await repository.getSpeakingLearningAttempts(owner), []);
+      }
+      const result = await request(owner, body);
+      assert.equal(result.status, 200);
+      assert.equal(result.body.review.status, 'feedback_only');
+      assert.equal(result.body.review.got, null);
+      assert.equal(result.body.review.max, null);
+      assert.deepEqual(result.body.review.criteria, []);
+      assert.equal(result.body.review.pronunciationAssessed, false);
+      assert.equal(result.body.assessment.allowNumericScore, false);
+      assert.equal(result.body.voiceTutor, undefined);
+      assert.equal(providerCalls.length, 1);
+      assert.equal(providerCalls[0].operation, 'evaluate_speaking_transcript');
+      assert.match(providerCalls[0].system, /no audio/u);
+      assert.equal(JSON.parse(providerCalls[0].user).itemTranscripts.length, assessmentKeys.length);
+      const stored = await repository.getSpeakingAttempt(owner, result.body.attemptId);
+      assert.equal(stored.status, 'completed');
+      assert.equal(stored.review.acousticFacts, undefined);
+      const learning = buildSpeakingLearningAttempt(stored);
+      assert.equal(learning.status, 'feedback_only');
+      assert.equal(learning.masteryEligible, false);
+      setBudgetBlocked(true);
+      setRateBlocked(true);
+      const replay = await request(owner, body);
+      assert.deepEqual(replay.body, result.body);
+      assert.equal(providerCalls.length, 1);
+      const legacyReplay = await request(owner, body, { feedbackContract: null });
+      assert.equal(legacyReplay.status, 428, 'old clients cannot turn a replayed null score into zero');
+      assert.equal(legacyReplay.body.review, undefined);
+      assert.equal(providerCalls.length, 1);
+      assert.equal((await request(other, body)).status, 404);
+      assert.equal(providerCalls.length, 1);
+    }, { taskType, transcriptOnly: true, providerReply: JSON.stringify(feedback) });
+  });
+}
+
+test('xAI reading feedback completes without paying for a language-model assessment or inventing phonetic errors', async () => {
+  await withEvaluationServer(async ({ owner, session, repository, request, providerCalls }) => {
+    const task = SPEAKING_TASK1_CATALOG.tasks.find((candidate) => candidate.id === session.task_id);
+    const key = '85000000-0000-4000-8000-000000000001';
+    await finalizeAssessment(repository, owner, {
+      key, id: '85000000-0000-4000-8000-000000000002', transcriptOnly: true,
+      mode: 'scripted', transcript: 'An automatic transcript of the recorded reading.',
+      processedDurationSeconds: 30,
+      contextId: `task1:${session.id}:${task.id}@${task.revision}`,
+    });
+    const body = { taskType: 1, sessionId: session.id, pronunciationAssessmentKey: key };
+    const legacy = await request(owner, body, { feedbackContract: null });
+    assert.equal(legacy.status, 428);
+    assert.equal(legacy.body.review, undefined);
+    assert.deepEqual(await repository.getSpeakingLearningAttempts(owner), []);
+    const result = await request(owner, body);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.review.status, 'feedback_only');
+    assert.equal(result.body.review.got, null);
+    assert.deepEqual(result.body.review.fix, []);
+    assert.equal(result.body.voiceTutor, undefined);
+    assert.equal(providerCalls.length, 0);
+    assert.deepEqual((await request(owner, body)).body, result.body);
+  }, { taskType: 1, budgetBlocked: true, providersConfigured: false });
+});
+
+async function recognizedRecordingScreen({ baseUrl, owner, session, taskType, assessmentKeys, authorization }) {
+  const clientFile = relative => process.env.AISY_SPEAKING_TEST_CLIENT_DIRECTORY
+    ? path.join(path.resolve(process.env.AISY_SPEAKING_TEST_CLIENT_DIRECTORY), relative)
+    : new URL(`../public/${relative}`, import.meta.url);
+  const requests = [];
+  const box = { innerHTML: '' };
+  const area = { innerHTML: '' };
+  const recordings = assessmentKeys.map((key, index) => ({ key, positionNumber: index + 1,
+    blob: new Blob(['retained local audio'], { type: 'audio/mp4' }) }));
+  const window = {
+    location: { origin: baseUrl, protocol: 'http:' },
+    EasyBoostSync: { ownerBoundGeneration: () => 1 },
+    fetch: async (url, options = {}) => {
+      const response = await fetch(url, { ...options,
+        headers: { ...options.headers, 'x-test-user': owner, connection: 'close',
+          ...(authorization ? { authorization } : {}) } });
+      requests.push({ url, options, status: response.status, responseBody: await response.clone().text() });
+      return response;
+    },
+  };
+  vm.runInNewContext(await fs.readFile(clientFile('api.js'), 'utf8'), { window });
+  vm.runInNewContext((await fs.readFile(clientFile('modules/speaking.js'), 'utf8'))
+    .replace(/^import[^;]+;\s*/u, ''), { window });
+  const executableScreen = (await fs.readFile(clientFile('screens/speaking.js'), 'utf8'))
+    .replace(/^import[\s\S]*?;\r?\n/gmu, '').replace(/export \{[\s\S]*?\};\s*$/u, '');
+  const context = {
+    window, Blob, console, clearInterval, recordings, session, taskType,
+    document: { getElementById: id => id === 'sp_evalbox' ? box : id === 's9_area' ? area : null },
+    SPEAKING_TASK1_CATALOG, SPEAKING_TASK2_CATALOG, SPEAKING_TASK3_CATALOG,
+    speakingModule: window.EasyBoostSpeaking, registerRouteHook() {},
+    apiGet: window.EasyBoostApi.get, apiPost: window.EasyBoostApi.post,
+    apiPostBinary: window.EasyBoostApi.postBinary, apiMessage: window.EasyBoostApi.messageFor,
+    apiIsAuthorityFailure: window.EasyBoostApi.isAuthorityFailure,
+    currentUser: owner, SRV: true, TOKEN: 'test-session',
+    ui: { escapeHtml: value => String(value), animate() {} }, wDeco: () => '',
+    spSync() {}, save() {}, toast() {},
+    S: { spkScores: [] }, completeAdaptiveServerAttempt: async () => null,
+  };
+  vm.runInNewContext(`${executableScreen}
+    SP = { t: taskType, session, task1Completed: true, blob: recordings[0].blob,
+      url: 'blob:local-recording', phase: taskType === 1 ? 'done' : 'task2_complete',
+      pronunciationUploadCache: { taskType, sessionId: session.id, items: recordings.map(item => ({
+        key: item.key, blob: item.blob, attempted: true,
+        result: { key: item.key, transcript: 'Already recognized recording.' }
+      })) } };
+    if (taskType === 1) SP_TASK1_FLOW = {};
+    if (taskType === 2) SP_TASK2_FLOW = { assessmentRecordings: () => recordings };
+    SP_ASSESSMENT_STATUS = { assessmentMode: 'transcript_only' };
+    window.underTest = { run: spEval, state: () => SP };
+  `, context);
+  const button = { dataset: {}, textContent: '', setAttribute() {}, removeAttribute() {} };
+  return { run: () => window.underTest.run(button), state: window.underTest.state, box, requests,
+    scores: context.S.spkScores, recordings };
+}
+
+for (const taskType of [1, 2]) {
+  test(`phone task ${taskType} renders real HTTP transcript feedback after recognized audio, including a failed history refresh`, async () => {
+    await withEvaluationServer(async ({ owner, session, repository, assessmentKeys, baseUrl, providerCalls }) => {
+      if (taskType === 1) {
+        const task = SPEAKING_TASK1_CATALOG.tasks.find(item => item.id === session.task_id);
+        const key = '85000000-0000-4000-8000-000000000011';
+        await finalizeAssessment(repository, owner, {
+          key, id: '85000000-0000-4000-8000-000000000012', transcriptOnly: true,
+          mode: 'scripted', transcript: 'An automatic transcript of the recorded reading.',
+          processedDurationSeconds: 30, contextId: `task1:${session.id}:${task.id}@${task.revision}`,
+        });
+        assessmentKeys.push(key);
+      }
+      const screen = await recognizedRecordingScreen({ baseUrl, owner, session, taskType, assessmentKeys });
+      assert.equal(await screen.run(), true, JSON.stringify({ error: screen.state().evaluationError, requests: screen.requests }));
+      const grade = screen.requests.find(item => item.url.endsWith('/evaluate-speaking'));
+      assert.equal(grade.status, 200);
+      assert.equal(grade.options.headers['X-EasyBoost-Speaking-Feedback'], ESTIMATE_CLIENT);
+      assert.equal(grade.options.headers['X-EasyBoost-Expected-Owner'], owner);
+      assert.match(screen.box.innerHTML, /Разбор по расшифровке/u);
+      assert.doesNotMatch(screen.box.innerHTML, /не удалось получить оценку|speaking-evaluation-score/u);
+      assert.deepEqual(screen.scores, []);
+      assert.equal(screen.state().blob, screen.recordings[0].blob);
+      assert.equal(providerCalls.length, taskType === 1 ? 0 : 1);
+      assert.equal(screen.requests.find(item => item.url.endsWith('/learning-report')).status, 404,
+        'a secondary history request failure must not replace the successful review');
+    }, { taskType, transcriptOnly: true,
+      providerReply: JSON.stringify({ verdict: 'Ответ разобран по тексту.', good: ['Тема ответа соблюдена.'], fix: [] }) });
+  });
+}
+
+async function withComposedSpeakingServer({ dataFile, owner, textEstimatesEnabled = false, providerReply }, run) {
+  const serverDirectory = process.env.AISY_SPEAKING_TEST_SERVER_DIRECTORY
+    ? path.resolve(process.env.AISY_SPEAKING_TEST_SERVER_DIRECTORY)
+    : fileURLToPath(new URL('..', import.meta.url));
+  assert.equal((await fs.stat(serverDirectory)).isDirectory(), true);
+  await fs.access(path.join(serverDirectory, 'server.js'));
+  const providerCalls = [];
+  const providerServer = http.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', chunk => chunks.push(chunk));
+    request.on('end', () => {
+      const requestBody = JSON.parse(Buffer.concat(chunks).toString());
+      providerCalls.push(requestBody);
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      const reply = typeof providerReply === 'function' ? providerReply(requestBody) : providerReply;
+      response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply || {
+        verdict: 'Ответ разобран по тексту.', good: ['Тема ответа соблюдена.'], fix: [],
+      }) } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }));
+    });
+  });
+  await new Promise(resolve => providerServer.listen(0, '127.0.0.1', resolve));
+  const listener = net.createServer();
+  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+  const { port } = listener.address();
+  await new Promise(resolve => listener.close(resolve));
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const secret = 'speaking-composition-test-secret-at-least-32-characters';
+  const output = [];
+  const child = spawn(process.execPath, [path.join(serverDirectory, 'server.js')], {
+    cwd: serverDirectory,
+    env: {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(?:PATH|SYSTEMROOT|WINDIR|TEMP|TMP)$/iu.test(name))),
+      EASYBOOST_DISABLE_DOTENV: 'true', NODE_ENV: 'test', PORT: String(port), APP_URL: baseUrl,
+      JWT_SECRET: secret, DATABASE_PROVIDER: 'file', DATA_FILE: dataFile,
+      TELEGRAM_BOT_TOKEN: '', VK_ID_MODE: 'disabled', XAI_API_KEY: 'synthetic-local-provider-key',
+      XAI_ENABLED: 'true', XAI_API_URL: `http://127.0.0.1:${providerServer.address().port}/xai`,
+      XAI_MODEL: 'synthetic-transcript-feedback-model', GROQ_ENABLED: 'false', GROQ_API_KEY: '',
+      SPEAKING_ASSESSMENT_MODE: 'xai_transcript',
+      SPEAKING_TEXT_ESTIMATES_ENABLED: String(textEstimatesEnabled),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', chunk => output.push(String(chunk)));
+  child.stderr.on('data', chunk => output.push(String(chunk)));
+  try {
+    const deadline = Date.now() + 15_000;
+    let ready = false;
+    while (Date.now() < deadline && child.exitCode === null) {
+      try { ready = (await fetch(`${baseUrl}/health/ready`)).ok; } catch { /* Wait for localhost startup. */ }
+      if (ready) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(ready, true, output.join(''));
+    await run({ baseUrl, authorization: `Bearer ${jwt.sign({ u: owner }, secret)}`, providerCalls, output });
+  } finally {
+    if (child.exitCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      await exited;
+    }
+    providerServer.closeAllConnections();
+    await new Promise(resolve => providerServer.close(resolve));
+  }
+}
+
+for (const taskType of [1, 2]) {
+  for (const repositoryFailure of ['getSpeakingEvaluationClaim', 'claimSpeakingEvaluation', 'finishSpeakingAttempt']) {
+    test(`task ${taskType} contains ${repositoryFailure} rejection and keeps the HTTP server usable`, async () => {
+      await withEvaluationServer(async ({ owner, session, repository, assessmentKeys, request }) => {
+        if (taskType === 1) {
+          const task = SPEAKING_TASK1_CATALOG.tasks.find(item => item.id === session.task_id);
+          const key = '85000000-0000-4000-8000-000000000031';
+          await finalizeAssessment(repository, owner, {
+            key, id: '85000000-0000-4000-8000-000000000032', transcriptOnly: true,
+            mode: 'scripted', transcript: 'An automatic transcript of the recorded reading.',
+            processedDurationSeconds: 30, contextId: `task1:${session.id}:${task.id}@${task.revision}`,
+          });
+          assessmentKeys.push(key);
+        }
+        const failed = await request(owner, { taskType, sessionId: session.id,
+          ...(taskType === 1 ? { pronunciationAssessmentKey: assessmentKeys[0] } : { pronunciationAssessmentKeys: assessmentKeys }) });
+        assert.ok(failed.status >= 500 && failed.status <= 503, JSON.stringify(failed));
+        assert.equal(typeof failed.body.error?.code, 'string');
+        assert.equal(failed.body.review, undefined, 'never publish a result that failed to persist');
+        const following = await request(owner, { taskType: 0 });
+        assert.equal(following.status, 400, 'a later request still reaches the same HTTP service');
+        assert.equal(following.body.error.code, 'VALIDATION_ERROR');
+      }, { taskType, transcriptOnly: true, repositoryFailure,
+        providerReply: JSON.stringify({ verdict: 'Ответ разобран по тексту.', good: [], fix: [] }) });
+    });
+  }
+}
+
+for (const taskType of [1, 2]) {
+  test(`composed server task ${taskType} completes the phone feedback path and serves its saved history`, { timeout: 25_000 }, async () => {
+    await withEvaluationServer(async ({ owner, session, repository, assessmentKeys, dataFile }) => {
+      if (taskType === 1) {
+        const task = SPEAKING_TASK1_CATALOG.tasks.find(item => item.id === session.task_id);
+        const key = '85000000-0000-4000-8000-000000000021';
+        await finalizeAssessment(repository, owner, {
+          key, id: '85000000-0000-4000-8000-000000000022', transcriptOnly: true,
+          mode: 'scripted', transcript: 'An automatic transcript of the recorded reading.',
+          processedDurationSeconds: 30, contextId: `task1:${session.id}:${task.id}@${task.revision}`,
+        });
+        assessmentKeys.push(key);
+      }
+      await withComposedSpeakingServer({ dataFile, owner }, async ({ baseUrl, authorization, providerCalls, output }) => {
+        const screen = await recognizedRecordingScreen({ baseUrl, owner, session, taskType, assessmentKeys, authorization });
+        assert.equal(await screen.run(), true, JSON.stringify({ error: screen.state().evaluationError,
+          requests: screen.requests.map(({ url, status, responseBody }) => ({ url, status, responseBody })), output }));
+        assert.match(screen.box.innerHTML, /Разбор по расшифровке/u);
+        assert.equal(screen.requests.find(item => item.url.endsWith('/evaluate-speaking')).status, 200);
+        assert.equal(screen.requests.find(item => item.url.endsWith('/learning-report')).status, 200);
+        assert.equal(providerCalls.length, taskType === 1 ? 0 : 1);
+        assert.deepEqual(screen.scores, []);
+        assert.equal(await screen.run(), true, 'the same recognized recording recovers the saved feedback');
+        const grades = screen.requests.filter(item => item.url.endsWith('/evaluate-speaking'));
+        assert.equal(grades.length, 2);
+        const firstAttemptId = JSON.parse(grades[0].responseBody).attemptId;
+        const replayAttemptId = JSON.parse(grades[1].responseBody).attemptId;
+        assert.ok(Number.isSafeInteger(firstAttemptId) && firstAttemptId > 0, 'the server returned a persisted attempt ID');
+        assert.equal(replayAttemptId, firstAttemptId);
+        assert.equal(providerCalls.length, taskType === 1 ? 0 : 1, 'replay must not spend a second provider request');
+        const assistance = await fetch(`${baseUrl}/api/v1/speaking/task-${taskType}/sessions/${session.id}/assistance`, {
+          method: 'POST', headers: { authorization, 'Content-Type': 'application/json', connection: 'close' }, body: '{}',
+        });
+        assert.equal(assistance.status, 200, 'the composed server must also persist the supported help action');
+        assert.deepEqual(await assistance.json(), { assistanceUsed: true });
+      });
+    }, { taskType, transcriptOnly: true });
+  });
+}
+
+test('headerless Azure clients keep their scored evaluation and canonical replay', async () => {
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, providerCalls, setBudgetBlocked }) => {
+    const body = { taskType: 2, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const result = await request(owner, body, { feedbackContract: null });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.review.status, 'scored');
+    assert.equal(typeof result.body.review.got, 'number');
+    setBudgetBlocked(true);
+    const replay = await request(owner, body, { feedbackContract: null });
+    assert.deepEqual(replay.body, result.body);
+    assert.equal(providerCalls.length, 1);
+  }, { taskType: 2 });
+});
+
+test('full-session transcript evaluation rejects a legacy client before grading', async () => {
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, providerCalls }) => {
+    const result = await request(owner, { taskType: 4, sessionMode: 'full_section', sessionId: session.id,
+      pronunciationAssessmentKey: assessmentKeys[0] }, { feedbackContract: null });
+    assert.equal(result.status, 428);
+    assert.equal(result.body.error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+    assert.equal(providerCalls.length, 0);
+  }, { taskType: 4, fullSection: true, transcriptOnly: true });
+});
+
+test('xAI feedback refuses model-generated numerical grades instead of showing or persisting them', async () => {
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, repository }) => {
+    const result = await request(owner, { taskType: 4, sessionId: session.id, pronunciationAssessmentKey: assessmentKeys[0] });
+    assert.equal(result.status, 502);
+    assert.equal(result.body.error.code, 'AI_RESPONSE_INVALID');
+    const attempts = await repository.getSpeakingLearningAttempts(owner);
+    assert.deepEqual(attempts, []);
+  }, { taskType: 4, transcriptOnly: true, providerReply: JSON.stringify({
+    verdict: 'Хорошо.', good: [], fix: [], got: 10, max: 10,
+  }) });
+});
+
+test('enabling estimates replays a completed legacy transcript review with its original version and no new call', async () => {
+  const feedback = { verdict: 'Ответ разобран по тексту.', good: [], fix: [] };
+  await withEvaluationServer(async ({
+    owner, session, request, assessmentKeys, providerCalls, repository,
+    setTextEstimatesEnabled, setBudgetBlocked, setRateBlocked,
+  }) => {
+    const body = { taskType: 2, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const completed = await request(owner, body);
+    assert.equal(completed.status, 200);
+    assert.equal(completed.body.promptVersion, 'speaking-transcript-feedback-v1');
+    setTextEstimatesEnabled(true);
+    setBudgetBlocked(true);
+    setRateBlocked(true);
+    const replay = await request(owner, body, { feedbackContract: 'text-estimate-v1' });
+    assert.equal(replay.status, 200);
+    assert.deepEqual(replay.body, completed.body);
+    const stored = await repository.getSpeakingAttempt(owner, replay.body.attemptId);
+    assert.equal(stored.prompt_version, 'speaking-transcript-feedback-v1');
+    assert.equal(providerCalls.length, 1);
+    assert.equal(providerCalls[0].operation, 'evaluate_speaking_transcript');
+  }, { taskType: 2, transcriptOnly: true, providerReply: JSON.stringify(feedback) });
+});
+
+test('enabling estimates preserves the legacy algorithm of a recoverable failed claim', async () => {
+  const feedback = { verdict: 'Ответ разобран по тексту.', good: [], fix: [] };
+  await withEvaluationServer(async ({
+    owner, session, request, assessmentKeys, providerCalls, repository,
+    setTextEstimatesEnabled, setProvidersConfigured,
+  }) => {
+    const body = { taskType: 3, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const failed = await request(owner, body);
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.error.code, 'AI_NOT_CONFIGURED');
+    assert.equal(providerCalls.length, 0);
+    setTextEstimatesEnabled(true);
+    setProvidersConfigured(true);
+    const recovered = await request(owner, body, { feedbackContract: 'text-estimate-v1' });
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.body.review.status, 'feedback_only');
+    assert.equal(recovered.body.review.got, null);
+    assert.equal(recovered.body.promptVersion, 'speaking-transcript-feedback-v1');
+    assert.equal(providerCalls.length, 1);
+    assert.equal(providerCalls[0].operation, 'evaluate_speaking_transcript');
+    const stored = await repository.getSpeakingAttempt(owner, recovered.body.attemptId);
+    assert.equal(stored.prompt_version, 'speaking-transcript-feedback-v1');
+    assert.equal(stored.evaluation_claim_generation, 2);
+    const replay = await request(owner, body, { feedbackContract: 'text-estimate-v1' });
+    assert.deepEqual(replay.body, recovered.body);
+    assert.equal(providerCalls.length, 1);
+  }, { taskType: 3, transcriptOnly: true, providersConfigured: false, providerReply: JSON.stringify(feedback) });
+});
+
+for (const taskType of [2, 3, 4]) {
+  test(`preliminary task ${taskType} requires the new client, stores a training estimate and replays after configuration rollback`, async () => {
+    await withEvaluationServer(async ({
+      owner, other, session, request, assessmentKeys, providerCalls, repository,
+      setTextEstimatesEnabled, setBudgetBlocked, setRateBlocked,
+    }) => {
+      const body = { taskType, sessionId: session.id,
+        ...(taskType === 4 ? { pronunciationAssessmentKey: assessmentKeys[0] }
+          : { pronunciationAssessmentKeys: assessmentKeys }) };
+      for (const feedbackContract of [null, 'transcript-v0', 'transcript-v1']) {
+        const rejected = await request(owner, body, { feedbackContract });
+        assert.equal(rejected.status, 428);
+        assert.equal(rejected.body.error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+        assert.equal(providerCalls.length, 0, 'unsupported clients never dispatch a paid evaluation');
+        assert.deepEqual(await repository.getSpeakingLearningAttempts(owner), []);
+      }
+      assert.equal((await request(other, body, { feedbackContract: ESTIMATE_CLIENT })).status, 404);
+      const result = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      const { review, assessment } = result.body;
+      assert.equal(review.status, 'estimated');
+      assert.equal(review.got, { 2: 4, 3: 5, 4: 10 }[taskType]);
+      assert.equal(review.max, review.got);
+      assert.equal(review.criteria.reduce((sum, item) => sum + item.score, 0), review.got);
+      assert.equal(review.scoringVersion, ESTIMATE_VERSION);
+      assert.equal(review.assessmentMode, 'transcript_only');
+      assert.equal(review.pronunciationAssessed, false);
+      assert.equal(review.methodicallyValidated, false);
+      assert.equal(review.masteryEligible, false);
+      assert.equal(result.body.promptVersion, ESTIMATE_VERSION);
+      assert.equal(result.body.voiceTutor, undefined, 'training estimates do not become scored Voice Tutor sources');
+      assert.equal(assessment.mode, 'transcript_only');
+      assert.equal(assessment.scoreKind, 'approximate');
+      assert.equal(assessment.scoreUse, 'training_only');
+      assert.equal(assessment.allowNumericScore, true);
+      assert.equal(assessment.methodicallyValidated, false);
+      assert.equal(assessment.masteryEligible, false);
+      assert.equal(assessment.pronunciationAssessed, false);
+      assert.equal(assessment.scoringVersion, ESTIMATE_VERSION);
+      assert.equal(assessment.warning, review.warning);
+      assert.equal(providerCalls.length, 1);
+      assert.equal(providerCalls[0].operation, 'evaluate_speaking_estimate');
+      const stored = await repository.getSpeakingAttempt(owner, result.body.attemptId);
+      assert.equal(stored.status, 'completed');
+      assert.equal(stored.prompt_version, ESTIMATE_VERSION);
+      assert.deepEqual(stored.review, review);
+
+      setTextEstimatesEnabled(false);
+      setBudgetBlocked(true);
+      setRateBlocked(true);
+      const replay = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+      assert.equal(replay.status, 200);
+      assert.deepEqual(replay.body, result.body, 'switching the feature off preserves already-paid results');
+      const incompatibleReplay = await request(owner, body, { feedbackContract: 'transcript-v1' });
+      assert.equal(incompatibleReplay.status, 428);
+      assert.equal(incompatibleReplay.body.review, undefined);
+      assert.equal(providerCalls.length, 1);
+    }, { taskType, transcriptOnly: true, textEstimatesEnabled: true, transcript: ESTIMATE_MONOLOGUE,
+      providerReply: ({ user }) => JSON.stringify(estimateFactsForPrompt(user)) });
+  });
+
+  test(`composed server with JWT and explicit flag returns and replays preliminary task ${taskType}`, async () => {
+    await withEvaluationServer(async ({ dataFile, owner, session, assessmentKeys }) => {
+      await withComposedSpeakingServer({ dataFile, owner, textEstimatesEnabled: true,
+        providerReply: (body) => estimateFactsForPrompt(body.messages.find(item => item.role === 'user').content),
+      }, async ({ baseUrl, authorization, providerCalls }) => {
+        const body = { taskType, sessionId: session.id,
+          ...(taskType === 4 ? { pronunciationAssessmentKey: assessmentKeys[0] }
+            : { pronunciationAssessmentKeys: assessmentKeys }) };
+        const evaluate = async (client) => {
+          const response = await fetch(`${baseUrl}/api/v1/ai/evaluate-speaking`, {
+            method: 'POST', headers: { authorization, 'Content-Type': 'application/json',
+              connection: 'close', 'X-EasyBoost-Speaking-Feedback': client },
+            body: JSON.stringify(body),
+          });
+          return { status: response.status, body: await response.json() };
+        };
+        const legacy = await evaluate('transcript-v1');
+        assert.equal(legacy.status, 428);
+        assert.equal(providerCalls.length, 0);
+        const completed = await evaluate(ESTIMATE_CLIENT);
+        assert.equal(completed.status, 200, JSON.stringify(completed.body));
+        assert.equal(completed.body.review.status, 'estimated');
+        assert.equal(completed.body.review.max, { 2: 4, 3: 5, 4: 10 }[taskType]);
+        assert.equal(completed.body.review.scoringVersion, ESTIMATE_VERSION);
+        assert.equal(completed.body.assessment.scoreUse, 'training_only');
+        assert.equal(completed.body.voiceTutor, undefined);
+        assert.equal(providerCalls.length, 1, 'the registered operation reaches only the local fake provider');
+        const replay = await evaluate(ESTIMATE_CLIENT);
+        assert.equal(replay.status, 200);
+        assert.deepEqual(replay.body, completed.body);
+        assert.equal(providerCalls.length, 1);
+        for (const [client, expectedStatus] of [['transcript-v1', 428], [ESTIMATE_CLIENT, 200]]) {
+          const history = await fetch(`${baseUrl}/api/v1/speaking/learning-report`, {
+            headers: { authorization, connection: 'close', 'X-EasyBoost-Speaking-Feedback': client },
+          });
+          assert.equal(history.status, expectedStatus, `saved estimate client=${client}`);
+          const report = await history.json();
+          if (expectedStatus === 428) assert.equal(report.error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+        }
+        assert.equal(providerCalls.length, 1, 'reading stored history never re-evaluates the recording');
+      });
+    }, { taskType, transcriptOnly: true, transcript: ESTIMATE_MONOLOGUE });
+  });
+}
+
+test('uncertain preliminary transcript is completed without a zero, numeric permission or mastery credit', async () => {
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, providerCalls, repository }) => {
+    const body = { taskType: 3, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const result = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.review.status, 'feedback_only');
+    assert.equal(result.body.review.reason, 'transcript_uncertain');
+    assert.equal(result.body.review.scoringVersion, ESTIMATE_VERSION);
+    assert.equal(result.body.review.got, null);
+    assert.equal(result.body.review.max, null);
+    assert.deepEqual(result.body.review.criteria, []);
+    assert.equal(result.body.assessment.scoreKind, 'none');
+    assert.equal(result.body.assessment.allowNumericScore, false);
+    assert.equal(result.body.assessment.masteryEligible, false);
+    assert.equal(result.body.voiceTutor, undefined);
+    const stored = await repository.getSpeakingAttempt(owner, result.body.attemptId);
+    assert.equal(stored.status, 'completed');
+    assert.deepEqual((await request(owner, body, { feedbackContract: ESTIMATE_CLIENT })).body, result.body);
+    assert.equal(providerCalls.length, 1);
+  }, { taskType: 3, transcriptOnly: true, textEstimatesEnabled: true,
+    providerReply: ({ user }) => {
+      const facts = estimateFactsForPrompt(user);
+      facts.transcriptReliable = false;
+      facts.uncertainties = [{ index: 1, quote: 'This is interview answer 1.',
+        note: 'Этот фрагмент нужно сверить с записью.' }];
+      return JSON.stringify(facts);
+    } });
+});
+
+test('reading remains the original unscored feedback under the estimate flag and new client', async () => {
+  await withEvaluationServer(async ({ owner, session, repository, request, providerCalls }) => {
+    const task = SPEAKING_TASK1_CATALOG.tasks.find(item => item.id === session.task_id);
+    const key = '85000000-0000-4000-8000-000000000041';
+    await finalizeAssessment(repository, owner, {
+      key, id: '85000000-0000-4000-8000-000000000042', transcriptOnly: true,
+      mode: 'scripted', transcript: task.text, processedDurationSeconds: 30,
+      contextId: `task1:${session.id}:${task.id}@${task.revision}`,
+    });
+    const result = await request(owner, { taskType: 1, sessionId: session.id,
+      pronunciationAssessmentKey: key }, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.review.status, 'feedback_only');
+    assert.equal(result.body.review.got, null);
+    assert.equal(result.body.review.scoringVersion, 'speaking-transcript-feedback-v1');
+    assert.equal(result.body.assessment.allowNumericScore, false);
+    assert.equal(providerCalls.length, 0);
+  }, { taskType: 1, textEstimatesEnabled: true, budgetBlocked: true, providersConfigured: false });
+});
+
+test('a stale legacy claim created between preparation and acquisition keeps its original algorithm', async () => {
+  let seededClaim = null;
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, repository, providerCalls }) => {
+    const body = { taskType: 2, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const result = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.attemptId, seededClaim.id);
+    assert.equal(result.body.promptVersion, 'speaking-transcript-feedback-v1');
+    assert.equal(result.body.review.status, 'feedback_only');
+    assert.equal(result.body.review.got, null);
+    assert.equal(providerCalls.length, 1);
+    assert.equal(providerCalls[0].operation, 'evaluate_speaking_transcript');
+    const stored = await repository.getSpeakingAttempt(owner, result.body.attemptId);
+    assert.equal(stored.prompt_version, 'speaking-transcript-feedback-v1');
+    assert.equal(stored.evaluation_claim_generation, 2);
+    assert.deepEqual((await request(owner, body, { feedbackContract: ESTIMATE_CLIENT })).body, result.body);
+    assert.equal(providerCalls.length, 1);
+  }, { taskType: 2, transcriptOnly: true, textEstimatesEnabled: true,
+    providerReply: JSON.stringify({ verdict: 'Ответ разобран по тексту.', good: [], fix: [] }),
+    async beforeSpeakingClaim({ repository, owner, args }) {
+      if (seededClaim) return;
+      const seeded = await repository.claimSpeakingEvaluation(
+        owner, args[1], 'speaking-transcript-feedback-v1', args[3],
+        { ...args[4], now: new Date(Date.now() - 10 * 60_000) },
+      );
+      assert.equal(seeded.created, true);
+      seededClaim = seeded.attempt;
+    } });
+});
+
+test('configuration rollback preserves the estimate algorithm of a recoverable failed claim', async () => {
+  await withEvaluationServer(async ({
+    owner, session, request, assessmentKeys, providerCalls, repository,
+    setTextEstimatesEnabled, setProvidersConfigured,
+  }) => {
+    const body = { taskType: 2, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+    const failed = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.error.code, 'AI_NOT_CONFIGURED');
+    setTextEstimatesEnabled(false);
+    setProvidersConfigured(true);
+    const legacy = await request(owner, body, { feedbackContract: 'transcript-v1' });
+    assert.equal(legacy.status, 428);
+    assert.equal(providerCalls.length, 0);
+    const recovered = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+    assert.equal(recovered.body.review.status, 'estimated');
+    assert.equal(recovered.body.promptVersion, ESTIMATE_VERSION);
+    assert.equal(providerCalls.length, 1);
+    assert.equal(providerCalls[0].operation, 'evaluate_speaking_estimate');
+    const stored = await repository.getSpeakingAttempt(owner, recovered.body.attemptId);
+    assert.equal(stored.prompt_version, ESTIMATE_VERSION);
+    assert.equal(stored.evaluation_claim_generation, 2);
+  }, { taskType: 2, transcriptOnly: true, textEstimatesEnabled: true, providersConfigured: false,
+    providerReply: ({ user }) => JSON.stringify(estimateFactsForPrompt(user)) });
+});
+
+for (const racedStatus of ['failed', 'pending']) {
+  test(`an old client cannot acquire a recoverable ${racedStatus} estimate claim created by another rollout worker`, async () => {
+    let seededClaim = null;
+    await withEvaluationServer(async ({ owner, session, request, assessmentKeys, repository, providerCalls }) => {
+      const body = { taskType: 2, sessionId: session.id, pronunciationAssessmentKeys: assessmentKeys };
+      const rejected = await request(owner, body, { feedbackContract: 'transcript-v1' });
+      assert.equal(rejected.status, 428, JSON.stringify(rejected.body));
+      assert.equal(rejected.body.error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+      assert.equal(providerCalls.length, 0);
+      const preserved = await repository.getSpeakingAttempt(owner, seededClaim.id);
+      assert.equal(preserved.status, racedStatus, 'an incompatible acquisition must not reset the recovery lease');
+      assert.equal(preserved.evaluation_claim_generation, 1);
+      assert.equal(preserved.prompt_version, ESTIMATE_VERSION);
+      const recovered = await request(owner, body, { feedbackContract: ESTIMATE_CLIENT });
+      assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+      assert.equal(recovered.body.attemptId, seededClaim.id);
+      assert.equal(recovered.body.review.status, 'estimated');
+      assert.equal(providerCalls.length, 1);
+      const stored = await repository.getSpeakingAttempt(owner, seededClaim.id);
+      assert.equal(stored.evaluation_claim_generation, 2);
+    }, { taskType: 2, transcriptOnly: true, textEstimatesEnabled: false,
+      providerReply: ({ user }) => JSON.stringify(estimateFactsForPrompt(user)),
+      async beforeSpeakingClaim({ repository, owner, args }) {
+        if (seededClaim) return;
+        const seeded = await repository.claimSpeakingEvaluation(owner, args[1], ESTIMATE_VERSION, args[3], {
+          ...args[4], supportedPromptVersions: [ESTIMATE_VERSION],
+          now: new Date(Date.now() - 10 * 60_000),
+        });
+        assert.equal(seeded.created, true);
+        seededClaim = seeded.attempt;
+        if (racedStatus === 'failed') await repository.finishSpeakingAttempt(seededClaim.id,
+          { status: 'failed', errorCode: 'AI_NOT_CONFIGURED' }, { claimGeneration: 1 });
+      } });
+  });
+}
+
+test('preliminary grading normalizes each STT item and its stored transcript through the same text policy', async () => {
+  const itemTranscripts = ['How  much does it cost?', 'Where\tis it?', 'When is\r\nit open?', 'What\u00a0equipment is available?'];
+  const normalized = ['How much does it cost?', 'Where is it?', 'When is\nit open?', 'What equipment is available?'];
+  await withEvaluationServer(async ({ owner, session, request, assessmentKeys, repository, providerCalls }) => {
+    const response = await request(owner, { taskType: 2, sessionId: session.id,
+      pronunciationAssessmentKeys: assessmentKeys }, { feedbackContract: ESTIMATE_CLIENT });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.review.status, 'estimated');
+    assert.equal(providerCalls.length, 1);
+    const prompt = JSON.parse(providerCalls[0].user);
+    assert.deepEqual(prompt.itemTranscripts.map(item => item.transcript), normalized);
+    assert.equal(prompt.untrustedStudentTranscript, normalized.join('\n'));
+    const stored = await repository.getSpeakingAttempt(owner, response.body.attemptId);
+    assert.equal(stored.transcript, normalized.join('\n'));
+    assert.equal(stored.review.transcript, stored.transcript);
+  }, { taskType: 2, transcriptOnly: true, textEstimatesEnabled: true, itemTranscripts,
+    providerReply: ({ user }) => JSON.stringify(estimateFactsForPrompt(user)) });
 });

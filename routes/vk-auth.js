@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import express from 'express';
 
 import { createPkcePair, hashVkState } from '../services/vk-id.js';
+import { isDirectLoopbackRequest } from '../security/request-origin.js';
+import { ANDROID_OPAQUE, androidChallenge, androidDigest, isCookieFreeNativeRequest } from '../security/android-session.js';
 
 const FLOW_COOKIE = 'eb_vk_flow';
 const REPLAY_COOKIE = 'eb_vk_replay';
@@ -13,10 +15,6 @@ const NAVIGATION_ERROR_CODES = new Set([
   'cancelled', 'expired', 'replayed', 'provider', 'unconfigured', 'invalid', 'failed',
   'rate_limited', 'start_failed',
 ]);
-const FORWARDED_HEADERS = [
-  'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-port', 'x-forwarded-proto',
-];
-
 function secureSuffix(req, config) {
   return config.secureCookies || req.secure === true || req.protocol === 'https' ? '; Secure' : '';
 }
@@ -56,16 +54,8 @@ function isJsonStartHandshake(req) {
 
 function isDirectLocalRequest(req, config) {
   if (config.mode !== 'local') return true;
-  if (FORWARDED_HEADERS.some((name) => String(req.get(name) || '').trim())) return false;
-  let expectedAuthority;
-  try { expectedAuthority = String(config.localAuthority || new URL(config.redirectUri).host).toLowerCase(); }
+  try { return isDirectLoopbackRequest(req, config.localAuthority || new URL(config.redirectUri).host); }
   catch { return false; }
-  try {
-    const actual = new URL(`http://${String(req.get('host') || '').trim()}`);
-    return !actual.username && !actual.password && actual.host.toLowerCase() === expectedAuthority;
-  } catch {
-    return false;
-  }
 }
 
 function startFailure(req, res, { authError, status, code, message }) {
@@ -90,15 +80,21 @@ export function createVkAuthRoutes({
   provider,
   flowCipher,
   authentication,
+  aisyPasswordAuth,
   db,
   limiters = {},
   now = () => new Date(),
   randomBytes = crypto.randomBytes,
+  androidSessionTtlMs = 8 * 60 * 60 * 1000,
 }) {
   const router = express.Router();
   const startLimiter = limiters.start || ((req, res, next) => next());
   const callbackLimiter = limiters.callback || ((req, res, next) => next());
+  const androidLimiter = limiters.android || ((req, res, next) => next());
   const { appendCookie, issueToken, readCookie, setAuthCookie } = authentication;
+  const returnUrl = config.androidReturnUrl;
+  const androidEnabled = Boolean(returnUrl && config.enabled === true && provider);
+  const opaque = () => randomBytes(32).toString('base64url');
 
   router.use((req, res, next) => {
     if (isDirectLocalRequest(req, config)) return next();
@@ -132,7 +128,122 @@ export function createVkAuthRoutes({
 
   router.get('/api/v1/auth/providers', (req, res) => {
     setPrivateRedirectHeaders(res);
-    res.json({ vk: { enabled: config.enabled === true } });
+    res.json({
+      vk: { enabled: config.enabled === true },
+      ...(aisyPasswordAuth?.enabled ? { aisy: {
+        enabled: true, androidEnabled: Boolean(aisyPasswordAuth.androidAudience),
+      } } : {}),
+      ...(returnUrl ? { android: { enabled: androidEnabled } } : {}),
+    });
+  });
+
+  function androidError(res, status, code) {
+    return res.status(status).json({ error: { code, message: 'Начните вход в приложении заново.' } });
+  }
+
+  function androidReturn(res, flowId, handoff) {
+    const appLink = new URL(returnUrl);
+    appLink.hash = new URLSearchParams({ flow: flowId, ...handoff }).toString();
+    const href = appLink.href.replaceAll('&', '&amp;');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    return res.type('html').send('<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>Возврат в Aisy</title></head><body><main><h1>Возврат в Aisy</h1>'
+      + '<p>Нажмите кнопку, чтобы продолжить в приложении. Если оно не открылось, вернитесь в Aisy и начните вход заново.</p>'
+      + '<p><a data-android-return href="' + href + '">Вернуться в Aisy</a></p></main></body></html>');
+  }
+
+  function requireNative(req, res, next) {
+    setPrivateRedirectHeaders(res);
+    if (!androidEnabled) return androidError(res, 503, 'ANDROID_AUTH_UNAVAILABLE');
+    if (!isCookieFreeNativeRequest(req) || req.headers.authorization !== undefined) {
+      return androidError(res, 403, 'ANDROID_NATIVE_REQUIRED');
+    }
+    return next();
+  }
+
+  function validAndroidBody(req, keys) {
+    const { body } = req;
+    return body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === keys.length
+      && keys.every(key => typeof body[key] === 'string' && ANDROID_OPAQUE.test(body[key]));
+  }
+
+  router.post('/api/v1/auth/android/flows', requireNative, androidLimiter, async (req, res) => {
+    if (!validAndroidBody(req, ['challenge'])) return androidError(res, 400, 'ANDROID_INPUT_INVALID');
+    const flowId = opaque();
+    const launch = opaque();
+    const instant = Number(now());
+    const expiresAt = instant + Math.min(config.flowTtlSeconds, 300) * 1000;
+    const startUrl = new URL('/api/v1/auth/android/start', config.redirectUri);
+    startUrl.searchParams.set('launch', launch);
+    try {
+      await db.createAndroidAuthFlow({
+        flowId, launchHash: androidDigest(launch), challenge: req.body.challenge, returnUrl, expiresAt, now: instant,
+      });
+      return res.status(201).json({ flowId, startUrl: startUrl.href, expiresAt });
+    } catch {
+      return androidError(res, 503, 'ANDROID_AUTH_UNAVAILABLE');
+    }
+  });
+
+  router.get('/api/v1/auth/android/start', (req, res, next) => {
+    setPrivateRedirectHeaders(res);
+    next();
+  }, androidLimiter, async (req, res) => {
+    if (!androidEnabled) return errorRedirect(res, 'unconfigured');
+    const launch = boundedQuery(req, 'launch', 43);
+    if (!ANDROID_OPAQUE.test(launch) || Object.keys(req.query).length !== 1) return errorRedirect(res, 'invalid');
+    try {
+      const instant = new Date(now());
+      const { state, codeVerifier, codeChallenge } = createPkcePair(randomBytes);
+      const stateHash = hashVkState(state);
+      const flow = await db.claimAndroidBrowserLaunch({
+        launchHash: androidDigest(launch), stateHash, returnUrl, now: instant.getTime(),
+      });
+      if (!flow) return errorRedirect(res, 'invalid');
+      await db.createOAuthTransaction({
+        provider: 'vk_android', stateHash, verifierSealed: flowCipher.seal(codeVerifier),
+        redirectUri: config.redirectUri, expiresAt: new Date(flow.expiresAt), now: instant,
+      });
+      clearReplayCookie(req, res);
+      setFlowCookie(req, res, state);
+      return res.redirect(302, provider.authorizationUrl({ state, codeChallenge }));
+    } catch {
+      return errorRedirect(res, 'start_failed');
+    }
+  });
+
+  router.post('/api/v1/auth/android/redeem', requireNative, androidLimiter, async (req, res) => {
+    if (!validAndroidBody(req, ['flowId', 'ticket', 'verifier'])) return androidError(res, 400, 'ANDROID_INPUT_INVALID');
+    const { flowId, ticket, verifier } = req.body;
+    const credential = 'ad1_' + opaque();
+    const instant = Number(now());
+    const expiresAt = instant + androidSessionTtlMs;
+    try {
+      const result = await db.redeemAndroidAuthFlow({
+        flowId, challenge: androidChallenge(verifier), returnUrl, ticketHash: androidDigest(ticket),
+        now: instant, sessionId: crypto.randomUUID(), credentialHash: androidDigest(credential), expiresAt,
+      });
+      if (result === 'expired') return androidError(res, 410, 'ANDROID_FLOW_EXPIRED');
+      if (result !== 'created') return androidError(res, 409, 'ANDROID_FLOW_INVALID');
+      return res.status(201).json({ credential, expiresAt });
+    } catch {
+      return androidError(res, 503, 'ANDROID_AUTH_UNAVAILABLE');
+    }
+  });
+
+  router.post('/api/v1/auth/android/cancel', requireNative, androidLimiter, async (req, res) => {
+    if (!validAndroidBody(req, ['flowId', 'verifier'])) return androidError(res, 400, 'ANDROID_INPUT_INVALID');
+    const { flowId, verifier } = req.body;
+    try {
+      const cancelled = await db.cancelAndroidAuthFlow({
+        flowId, challenge: androidChallenge(verifier), returnUrl, now: Number(now()),
+      });
+      if (!cancelled) return androidError(res, 409, 'ANDROID_FLOW_INVALID');
+      return res.json({ cancelled: true });
+    } catch {
+      return androidError(res, 503, 'ANDROID_AUTH_UNAVAILABLE');
+    }
   });
 
   router.get('/api/v1/auth/vk/start', (req, res, next) => {
@@ -190,46 +301,75 @@ export function createVkAuthRoutes({
     setReplayCookie(req, res, state);
 
     let consumed;
-    try { consumed = await db.consumeOAuthTransaction(hashVkState(state), { now: new Date(now()) }); }
+    let androidFlow;
+    try {
+      const stateHash = hashVkState(state);
+      const bound = androidEnabled && await db.getAndroidAuthFlowByState(stateHash);
+      if (bound && bound.returnUrl === returnUrl) androidFlow = bound;
+      consumed = await db.consumeOAuthTransaction(stateHash, { now: new Date(now()) });
+    }
     catch { return errorRedirect(res, 'failed'); }
     if (consumed.status !== 'ready') {
       const result = ['expired', 'missing'].includes(consumed.status)
         ? 'expired' : consumed.status === 'replayed' ? 'replayed' : 'invalid';
+      if (androidFlow && result === 'expired') return androidReturn(res, androidFlow.flowId, { status: 'expired' });
       return errorRedirect(res, result);
     }
-    if (consumed.transaction.provider !== 'vk' || consumed.transaction.redirectUri !== config.redirectUri) {
+    const isAndroid = consumed.transaction.provider === 'vk_android';
+    if (consumed.transaction.redirectUri !== config.redirectUri
+        || (isAndroid ? !androidFlow : consumed.transaction.provider !== 'vk' || androidFlow)) {
       return errorRedirect(res, 'invalid');
+    }
+    function fail(code) {
+      return isAndroid
+        ? androidReturn(res, androidFlow.flowId, { status: code === 'cancelled' ? 'cancelled' : 'failed' })
+        : errorRedirect(res, code);
+    }
+    if (isAndroid && androidFlow.cancelledAt) return fail('cancelled');
+    if (isAndroid && androidFlow.expiresAt <= Number(now())) {
+      return androidReturn(res, androidFlow.flowId, { status: 'expired' });
     }
 
     const providerError = boundedQuery(req, 'error', 64);
     if (providerError) {
-      return errorRedirect(res, ['access_denied', 'user_denied', 'cancel'].includes(providerError)
-        ? 'cancelled' : 'provider');
+      return fail(['access_denied', 'user_denied', 'cancel'].includes(providerError) ? 'cancelled' : 'provider');
     }
     const code = boundedQuery(req, 'code', 2_048);
     const deviceId = boundedQuery(req, 'device_id', 256);
     const responseType = boundedQuery(req, 'type', 32);
-    if (!code || !deviceId || responseType !== 'code_v2') return errorRedirect(res, 'invalid');
+    if (!code || !deviceId || responseType !== 'code_v2') return fail('invalid');
 
     let verifier;
     try { verifier = flowCipher.open(consumed.transaction.verifierSealed); }
-    catch { return errorRedirect(res, 'invalid'); }
+    catch { return fail('invalid'); }
 
     let identity;
     try {
       identity = await provider.authenticate({ code, state, deviceId, codeVerifier: verifier });
     } catch {
-      return errorRedirect(res, 'provider');
+      return fail('provider');
     }
-    if (!identity || identity.provider !== 'vk') return errorRedirect(res, 'provider');
+    if (!identity || identity.provider !== 'vk') return fail('provider');
 
     try {
       const user = await db.findOrCreateProviderUser({ ...identity, now: new Date(now()) });
-      const token = await issueToken(user.username);
+      if (isAndroid) {
+        const instant = Number(now());
+        if (androidFlow.expiresAt <= instant) return androidReturn(res, androidFlow.flowId, { status: 'expired' });
+        const ticket = opaque();
+        const ticketExpiresAt = Math.min(androidFlow.expiresAt, instant + (config.mode === 'local' ? 30_000 : 60_000));
+        const ready = await db.completeAndroidAuthFlow({
+          flowId: androidFlow.flowId, returnUrl, username: user.username, ticketHash: androidDigest(ticket),
+          ticketExpiresAt, now: instant,
+        });
+        if (!ready) return fail('failed');
+        return androidReturn(res, androidFlow.flowId, { ticket });
+      }
+      const token = await issueToken(user.username, { verifiedLogin: true });
       setAuthCookie(req, res, token);
       return res.redirect(303, '/');
     } catch {
-      return errorRedirect(res, 'failed');
+      return fail('failed');
     }
   });
 

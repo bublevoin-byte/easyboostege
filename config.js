@@ -20,12 +20,40 @@ function readInteger(name, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } 
   return value;
 }
 
-function readBoolean(name, fallback = true) {
-  const raw = process.env[name];
+function readBoolean(name, fallback = true, source = process.env) {
+  const raw = source[name];
   if (raw == null || raw === '') return fallback;
   if (raw === 'true' || raw === '1') return true;
   if (raw === 'false' || raw === '0') return false;
   throw new Error(`${name} must be true, false, 1 or 0`);
+}
+
+const PILOT_GRAMMAR_MISSION_ALLOWLIST = '3:g3.finished_past_vs_present';
+
+export function readGrammarMissionRolloutConfig(source = process.env) {
+  const enabled = readBoolean('GRAMMAR_MISSIONS_ENABLED', false, source);
+  const rawAllowlist = source.GRAMMAR_MISSIONS_ALLOWLIST;
+  if (rawAllowlist != null && rawAllowlist !== ''
+    && rawAllowlist !== PILOT_GRAMMAR_MISSION_ALLOWLIST) {
+    throw new Error(`GRAMMAR_MISSIONS_ALLOWLIST must be empty or ${PILOT_GRAMMAR_MISSION_ALLOWLIST}`);
+  }
+  const approvedCatalogVersion = source.GRAMMAR_MISSIONS_APPROVED_CATALOG_VERSION ?? '';
+  if (approvedCatalogVersion && !/^[a-z0-9][a-z0-9._-]{0,79}$/u.test(approvedCatalogVersion)) {
+    throw new Error('GRAMMAR_MISSIONS_APPROVED_CATALOG_VERSION must be a catalog version');
+  }
+  const contentMode = source.GRAMMAR_MISSIONS_CONTENT_MODE ?? 'reviewed';
+  if (!['reviewed', 'owner_test'].includes(contentMode)) {
+    throw new Error('GRAMMAR_MISSIONS_CONTENT_MODE must be reviewed or owner_test');
+  }
+  const ownerTestPackSha256 = source.GRAMMAR_MISSIONS_OWNER_TEST_PACK_SHA256 ?? '';
+  if (ownerTestPackSha256 && !/^[0-9a-f]{64}$/u.test(ownerTestPackSha256)) {
+    throw new Error('GRAMMAR_MISSIONS_OWNER_TEST_PACK_SHA256 must be a SHA-256 digest');
+  }
+  return Object.freeze({ enabled,
+    allowlist: Object.freeze(rawAllowlist === '' ? [] : [Object.freeze({
+      topicId: 3, objectiveId: 'g3.finished_past_vs_present',
+    })]),
+    approvedCatalogVersion, contentMode, ownerTestPackSha256 });
 }
 
 function readJson(name, fallback) {
@@ -33,6 +61,14 @@ function readJson(name, fallback) {
   if (raw == null || raw === '') return fallback;
   if (raw.length > 50_000) throw new Error(`${name} is too large`);
   try { return JSON.parse(raw); } catch { throw new Error(`${name} must be valid JSON`); }
+}
+
+function readSpeakingAssessmentMode() {
+  const mode = String(process.env.SPEAKING_ASSESSMENT_MODE || 'azure_pronunciation').trim();
+  if (!['azure_pronunciation', 'xai_transcript'].includes(mode)) {
+    throw new Error('SPEAKING_ASSESSMENT_MODE must be azure_pronunciation or xai_transcript');
+  }
+  return mode;
 }
 
 function readIntegerFrom(source, name, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) {
@@ -176,6 +212,17 @@ export function readVkIdConfig(source = process.env, {
   if (!/^[A-Za-z0-9._:-]{1,128}$/u.test(localSubject)) throw new Error('VK_ID_LOCAL_SUBJECT is invalid');
   if (!localDisplayName || localDisplayName.length > 160) throw new Error('VK_ID_LOCAL_DISPLAY_NAME is invalid');
 
+  const requestedAndroidReturn = String(source.VK_ANDROID_RETURN_URL || '').trim();
+  const stageReturn = 'https://app-staging.aisy.space/return/android-v1';
+  const productionReturn = 'https://app.aisy.space/return/android-v1';
+  if (requestedAndroidReturn) {
+    const valid = mode === 'local' ? requestedAndroidReturn === stageReturn
+      : mode === 'live'
+        && ((applicationUrl.origin === 'https://staging.aisy.space' && requestedAndroidReturn === stageReturn)
+          || (applicationUrl.origin === 'https://aisy.space' && requestedAndroidReturn === productionReturn));
+    if (!valid) throw new Error('VK_ANDROID_RETURN_URL must be the exact Android App Link for the configured VK environment');
+  }
+
   return Object.freeze({
     mode,
     enabled: mode !== 'disabled',
@@ -192,10 +239,35 @@ export function readVkIdConfig(source = process.env, {
     providerTimeoutMs: readIntegerFrom(source, 'VK_ID_PROVIDER_TIMEOUT_MS', 10_000, { min: 1_000, max: 30_000 }),
     localSubject,
     localDisplayName,
+    androidReturnUrl: requestedAndroidReturn,
   });
 }
 
 const vkId = readVkIdConfig();
+
+export function readAisyPasswordAuthConfig(source = process.env, applicationUrl = appUrl) {
+  const enabled = readBoolean('AISY_PASSWORD_AUTH_ENABLED', false, source);
+  const url = new URL(applicationUrl);
+  const environment = source.NODE_ENV || 'development';
+  const loopbackTest = ['test', 'development'].includes(environment) && isLoopbackHostname(url.hostname);
+  const localHttp = enabled && loopbackTest && url.protocol === 'http:';
+  if (enabled && (url.username || url.password || (url.protocol !== 'https:' && !localHttp))) {
+    throw new Error('AISY_PASSWORD_AUTH_ENABLED requires HTTPS APP_URL or a development/test loopback origin');
+  }
+  if (localHttp && Number(url.port || 80) !== readIntegerFrom(source, 'PORT', 3000, { min: 1, max: 65_535 })) {
+    throw new Error('HTTP Aisy password auth requires APP_URL whose port exactly matches PORT');
+  }
+  const androidAudience = url.origin === 'https://aisy.space'
+    ? 'https://app.aisy.space/return/android-v1'
+    : url.origin === 'https://staging.aisy.space' || loopbackTest
+      ? 'https://app-staging.aisy.space/return/android-v1'
+      : '';
+  return Object.freeze({
+    enabled, applicationOrigin: url.origin, androidAudience,
+    bindHost: localHttp ? (url.hostname === '[::1]' ? '::1' : '127.0.0.1') : '',
+    localAuthority: localHttp ? url.host : '',
+  });
+}
 
 export const config = Object.freeze({
   nodeEnv,
@@ -225,6 +297,24 @@ export const config = Object.freeze({
   }),
   adaptiveLearning: Object.freeze({
     enabled: readBoolean('ADAPTIVE_LEARNING_ENABLED', false),
+  }),
+  workshop: Object.freeze({
+    enabled: readBoolean('WORKSHOP_ENABLED', false),
+  }),
+  writingDeferred: Object.freeze({
+    enabled: readBoolean('WRITING_DEFERRED_ENABLED', false),
+  }),
+  writingLearning: Object.freeze({
+    enabled: readBoolean('WRITING_LEARNING_ENABLED', false),
+  }),
+  speakingAssessment: Object.freeze({
+    mode: readSpeakingAssessmentMode(),
+    textEstimatesEnabled: readBoolean('SPEAKING_TEXT_ESTIMATES_ENABLED', false),
+  }),
+  grammarMissions: Object.freeze({
+    ...readGrammarMissionRolloutConfig(),
+    testCatalog: nodeEnv === 'test' && vkId.mode === 'local'
+      && process.env.GRAMMAR_MISSIONS_TEST_CATALOG === 'pilot-approved',
   }),
   speakingPronunciation: Object.freeze({
     enabled: readBoolean('SPEAKING_PRONUNCIATION_ENABLED', false),
@@ -264,6 +354,7 @@ export const config = Object.freeze({
     authChecksPer15Minutes: readInteger('TELEGRAM_AUTH_CHECKS_PER_15_MINUTES', 300, { min: 10, max: 2000 }),
   }),
   vkId,
+  aisyPasswordAuth: readAisyPasswordAuthConfig(),
   ai: Object.freeze({
     xaiKey: process.env.XAI_API_KEY || '',
     xaiEnabled: readBoolean('XAI_ENABLED'),

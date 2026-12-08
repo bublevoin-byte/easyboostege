@@ -446,6 +446,8 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
     const now = finiteTimestamp(options.now) ?? Date.now();
     const current = migrateMasteryRecord(record, { now });
     const due = current.eligibleAt != null && current.eligibleAt <= now && current.stage !== 'stable';
+    const participated = current.stage === 'not_started'
+      && current.masteryHistory.some((entry) => entry?.type === 'session_completed');
     const labels = {
       not_started: 'Не начата',
       learning: 'Изучается',
@@ -462,10 +464,12 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
       ? (current.stage === 'learned' ? 'Пора подтвердить' : 'Пора повторить')
       : current.stage === 'stable' ? 'Устойчиво'
         : current.eligibleAt != null ? 'Проверка запланирована'
-          : current.stage === 'learning' ? 'Завершите четыре уровня' : 'Начните практику';
+          : participated ? 'Для освоения нужен самостоятельный подход'
+            : current.stage === 'learning' ? 'Завершите четыре уровня' : 'Начните практику';
     return {
       stage: current.stage,
-      label: labels[current.stage],
+      label: participated ? 'Подход выполнен' : labels[current.stage],
+      participated,
       due,
       eligibleAt: current.eligibleAt,
       progress,
@@ -486,6 +490,35 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
       .trim()
       .replace(/[.?!]+$/u, '')
       .trim();
+  }
+
+  function choiceOptionIds(question) {
+    if (!Array.isArray(question?.o)) return [];
+    if (Array.isArray(question.optionIds) && question.optionIds.length === question.o.length) {
+      return question.optionIds;
+    }
+    return question.o.map((_, index) => `${question.id}@${question.revision}:option:${index + 1}`);
+  }
+
+  function choiceOptionOrder(question, seedOrRandom) {
+    return shuffled(choiceOptionIds(question), practiceRandom(seedOrRandom));
+  }
+
+  function withinTextTypoDistance(left, right, limit = 2) {
+    if (!left || !right || Math.abs(left.length - right.length) > limit) return false;
+    let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let row = 1; row <= left.length; row += 1) {
+      const current = [row];
+      for (let column = 1; column <= right.length; column += 1) {
+        current[column] = Math.min(
+          previous[column] + 1,
+          current[column - 1] + 1,
+          previous[column - 1] + Number(left[row - 1] !== right[column - 1]),
+        );
+      }
+      previous = current;
+    }
+    return previous[right.length] <= limit;
   }
 
   function seededRandom(seed) {
@@ -677,10 +710,14 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
     let correct = false;
     let normalized = null;
     if (type === 'choice') {
-      const index = typeof answer === 'number' ? answer : Number(answer?.choiceIndex);
-      correct = Number.isInteger(index) && index === question?.a;
-      normalized = Number.isInteger(index) ? String(index) : '';
-      const diagnostic = !correct && Number.isInteger(index) ? question?.diagnostics?.[index] : null;
+      const optionIds = choiceOptionIds(question);
+      const optionId = typeof answer === 'string' ? answer : answer?.optionId;
+      const index = typeof optionId === 'string' ? optionIds.indexOf(optionId)
+        : typeof answer === 'number' ? answer : Number(answer?.choiceIndex);
+      const validIndex = Number.isInteger(index) && index >= 0 && index < optionIds.length;
+      correct = validIndex && index === question?.a;
+      normalized = validIndex ? (typeof optionId === 'string' ? optionId : String(index)) : '';
+      const diagnostic = !correct && validIndex ? question?.diagnostics?.[index] : null;
       return {
         correct,
         normalized,
@@ -692,6 +729,27 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
       normalized = normalizeAnswer(answer);
       correct = Array.isArray(question?.ans)
         && question.ans.some((accepted) => normalizeAnswer(accepted) === normalized);
+    }
+    if (question?.diagnosticModel === 'text-triage-v2') {
+      if (correct) return {
+        correct, normalized, canonicalizedAnswer: normalized,
+        diagnosticStatus: null, explanationSource: 'accepted_key',
+        diagnosticId: null, errorCode: null, confusionPair: null,
+      };
+      const known = (Array.isArray(question.knownErrors) ? question.knownErrors : [])
+        .find((pattern) => normalizeAnswer(pattern?.answer) === normalized);
+      if (known) return {
+        correct, normalized, canonicalizedAnswer: normalized,
+        diagnosticStatus: 'known_error', explanationSource: 'authored_diagnostic',
+        diagnosticId: null, errorCode: known.errorCode, confusionPair: known.confusionPair || null,
+      };
+      const possibleTypo = normalized.length >= 4 && Array.isArray(question.ans) && question.ans.some((accepted) =>
+        withinTextTypoDistance(normalized, normalizeAnswer(accepted)));
+      return {
+        correct, normalized, canonicalizedAnswer: normalized,
+        diagnosticStatus: possibleTypo ? 'possible_typo' : 'unclassified',
+        explanationSource: 'generic', diagnosticId: null, errorCode: null, confusionPair: null,
+      };
     }
     return {
       correct,
@@ -817,7 +875,8 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
         session.ok += 1;
       } else {
         session.errT[item.t] = 1;
-        session.queue.push(item);
+        const copies = session.queue.filter((candidate) => candidate?.q?.id === item?.q?.id).length;
+        if (copies < 2) session.queue.push(item);
       }
       return record;
     }
@@ -857,6 +916,11 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
     return splitLearningActivityDuration(slices, durationMs);
   }
 
+  async function loadMissionRuntime() {
+    const missions = await import('../grammar-missions.js');
+    return missions.GrammarMissionRuntime;
+  }
+
   const grammarModule = Object.freeze({
     REVIEW_INTERVAL_DAYS,
     MASTERY_INTERVAL_DAYS,
@@ -865,6 +929,8 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
     MIN_CORRECT_PER_TYPE,
     MIN_ACCURACY_PER_TYPE,
     normalizeAnswer,
+    choiceOptionIds,
+    choiceOptionOrder,
     countClosed,
     countStable,
     dueTopics,
@@ -894,6 +960,7 @@ export const EasyBoostGrammar = (function initializeGrammarModule(global) {
     queueSource,
     activityId: grammarActivityId,
     reviewEvidenceSlices,
+    loadMissionRuntime,
   });
   global.EasyBoostGrammar = grammarModule;
   return grammarModule;

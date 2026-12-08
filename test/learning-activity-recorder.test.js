@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {attachEnglishTextHelp,englishTextHelpMarkup} from '../public/english-text-help.js';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 import { grammarActivityId, splitLearningActivityDuration } from '../public/learning-activity-contract.js';
+import { readingSavedWorkMetadata } from '../public/reading-catalog-contract.js';
 import {
   GENERATED_GRAMMAR_REVISION,
   GRAMMAR_ACTIVE_PRACTICE_TYPES,
@@ -20,6 +22,7 @@ import {
   parseGeneratedGrammarItemReference,
 } from '../public/grammar-domain-contract.js';
 import { GRAMMAR_CATALOG, GRAMMAR_CATALOG_V1, GRAMMAR_CATALOG_V2, getGrammarCatalogRuntime, validateGeneratedGrammarSupplement } from '../public/grammar-catalog.js';
+import { grammarInputExampleParts, grammarInputPresentation } from '../public/grammar-response-format.js';
 import { EasyBoostGrammar, migrateMasteryRecord, reduceMastery } from '../public/modules/grammar.js';
 import { grammarMasteryEventSchema, hasExactActiveTransferPairCoverage } from '../validation/grammar-mastery.js';
 
@@ -33,7 +36,7 @@ const source = rawSource
   .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/adaptive-session-runtime\.js';\r?\n/mu, '')
   .replace(/^import .*;\r?\n/gmu, '')
   .replace(/^export /gmu, '')
-  .concat('\nwindow.__learningActivityRecorderTest={recordCompletedLearningActivity};');
+  .concat('\nwindow.__learningActivityRecorderTest={captureListeningDelivery,prepareLearningActivityRecording,recordCompletedLearningActivity,recordLearningActivityEvidence,stageReadingSection,flushStagedReadingSection,ackStagedReadingSection};');
 
 const ATTEMPT_ID = '10000000-0000-4000-8000-000000000031';
 const GENERATED_REQUEST_HASH = 'a'.repeat(64);
@@ -77,6 +80,9 @@ function recorderHarness(active = null, options = {}) {
   const adaptive = [];
   const ordinary = [];
   const ordinaryGuards = [];
+  const stagedReading = [];
+  const flushedReading = [];
+  const acknowledgedReading = [];
   let owner = Object.prototype.hasOwnProperty.call(options, 'owner') ? options.owner : { username: 'owner-a', generation: 1 };
   const window = {
     EasyBoostSync: {
@@ -84,21 +90,33 @@ function recorderHarness(active = null, options = {}) {
       async saveModuleAttempt(attempt, guard) {
         ordinary.push(attempt);
         ordinaryGuards.push(guard);
-        return false;
+        return options.saveModuleAttempt ? options.saveModuleAttempt(attempt, guard) : false;
       },
+      async queueReadingFullSubmission(attempts, guard) {
+        stagedReading.push({ attempts, guard });
+        return { queued: true };
+      },
+      async flushReadingFullSubmission(id, guard) {
+        flushedReading.push({ id, guard });
+        return { status: 'confirmed', receipt: { work: { attemptId: id } } };
+      },
+      async ackReadingFullSubmission(id, guard) { acknowledgedReading.push({ id, guard }); return true; },
     },
   };
   vm.runInNewContext(source, {
     window,
     GRAMMAR_CATALOG, GRAMMAR_CATALOG_V1, GRAMMAR_CATALOG_V2, getGrammarCatalogRuntime, validateGeneratedGrammarSupplement,
     GRAMMAR_PRACTICE_MODES, isGrammarErrorCode, parseGrammarConfusionPair,
+    readingSavedWorkMetadata,
     loadAdaptiveSessionRuntime: async () => {
       if (options.runtimeBarrier) await options.runtimeBarrier;
       return ({
       adaptiveRuntimeSnapshot: () => ({ active }),
       completeAdaptiveModuleActivity: async (completion) => {
         adaptive.push(completion);
-        return { execution: { revision: 2 } };
+        return options.completeAdaptiveModuleActivity
+          ? options.completeAdaptiveModuleActivity(completion)
+          : { execution: { revision: 2 } };
       },
       });
     },
@@ -108,14 +126,20 @@ function recorderHarness(active = null, options = {}) {
     recorder: window.__learningActivityRecorderTest,
     adaptive,
     ordinary,
+    stagedReading,
+    flushedReading,
+    acknowledgedReading,
     ordinaryGuards,
     resetOwner(nextOwner) { owner = nextOwner ? { ...nextOwner } : null; },
+    setActive(nextActive) { active = nextActive; },
   };
 }
 
 function grammarScreenHarness(options = {}) {
   let now = 1_000;
   let active = null;
+  let crashOnSave = null;
+  let durableAtCrash = null;
   let uuid = 40;
   let random = 1;
   const randomValues = Array.isArray(options.randomValues) ? [...options.randomValues] : null;
@@ -142,7 +166,7 @@ function grammarScreenHarness(options = {}) {
         getAttribute(name) { return this.attributes[name] ?? null; }, removeAttribute(name) { delete this.attributes[name]; },
         querySelector() { return element(`${id}:child`); }, querySelectorAll() { return []; }, appendChild() {},
         replaceChildren() { this.innerHTML = ''; this.children = []; }, focus() { this.focused = true; },
-        scrollIntoView() {},
+        scrollIntoView() {}, addEventListener() {},
       });
     }
     return elements.get(id);
@@ -176,9 +200,9 @@ function grammarScreenHarness(options = {}) {
     addEventListener() {},
     EasyBoostSync: {
       currentOwnerBinding() { return owner ? { ...owner } : null; },
-      async saveModuleAttempt(attempt) {
+      async saveModuleAttempt(attempt, guard) {
         ordinary.push(JSON.parse(JSON.stringify(attempt)));
-        return true;
+        return options.saveModuleAttempt ? options.saveModuleAttempt(attempt, guard) : true;
       },
       async saveGrammarMasteryEvent(topicId, event) {
         masteryEvents.push(JSON.parse(JSON.stringify({ topicId, event })));
@@ -203,12 +227,15 @@ function grammarScreenHarness(options = {}) {
   };
   const context = vm.createContext({
     window,
+    grammarInputExampleParts,grammarInputPresentation,
+    attachEnglishTextHelp,englishTextHelpMarkup,trWord:()=>Promise.resolve(),
     GRAMMAR_CATALOG, GRAMMAR_CATALOG_V1, GRAMMAR_CATALOG_V2, getGrammarCatalogRuntime, validateGeneratedGrammarSupplement,
     grammarActivityId, splitLearningActivityDuration,
     GENERATED_GRAMMAR_REVISION, GRAMMAR_ACTIVE_PRACTICE_TYPES, GRAMMAR_ERROR_CODES,
     GRAMMAR_PRACTICE_MODES, GRAMMAR_PREACTIVATION_LEGACY_TOPIC_IDS, GRAMMAR_RECOMMENDATION_VERSION,
     GRAMMAR_TARGETED_MIN_ERROR_ITEMS, GRAMMAR_TARGETED_MIN_EXACT_ITEMS,
     isBuiltinGrammarDiagnosticId, isGrammarConfusionPair, isGrammarErrorCode, parseGrammarConfusionPair,
+    readingSavedWorkMetadata,
     parseGeneratedGrammarItemId, parseGeneratedGrammarItemReference,
     loadAdaptiveSessionRuntime: async () => ({
       adaptiveRuntimeSnapshot: () => ({ active }),
@@ -241,10 +268,24 @@ function grammarScreenHarness(options = {}) {
       voiceGuards.push(isCurrent);
       return options.registerVoiceTutorError ? options.registerVoiceTutorError(details, authority, isCurrent) : details;
     }, voiceTutorButton: options.voiceTutorButton || (() => ''),
-    save() {}, setTxt() {}, tab() {},
+    save() {
+      const runner = S.grammarRunner;
+      if (crashOnSave && runner?.phase === crashOnSave.phase
+        && (crashOnSave.index == null || runner.i === crashOnSave.index)) {
+        crashOnSave.hits -= 1;
+        if (crashOnSave.hits > 0) return;
+        durableAtCrash = JSON.parse(JSON.stringify(S));
+        crashOnSave = null;
+        throw new Error('SIMULATED_GRAMMAR_SAVE_CRASH');
+      }
+    }, setTxt() {}, tab() {},
     ui: { animate() {}, markAnswer() {}, escapeHtml(value) { return String(value); } }, wDeco: () => '',
     decorateCoreGrammar() {},
+    refreshGrammarMissionEntry: async () => {},
+    leaveGrammarMission() {},
     document: {
+      body: { dataset: { learningAccess: 'active' } },
+      addEventListener() {},
       getElementById: (id) => (window.__skipGrammarArea && id === 'g_area' ? null : element(id)),
       createElement: () => element(`created:${elements.size}`), querySelector: (selector) => element(`selector:${selector}`), querySelectorAll: () => [],
     },
@@ -262,7 +303,9 @@ function grammarScreenHarness(options = {}) {
   vm.runInContext(grammarModuleSource, context);
   context.grammarModule = window.EasyBoostGrammar;
   vm.runInContext(source, context);
-  context.recordCompletedLearningActivity = window.__learningActivityRecorderTest.recordCompletedLearningActivity;
+  const recorder = window.__learningActivityRecorderTest;
+  context.prepareLearningActivityRecording = recorder.prepareLearningActivityRecording;
+  context.recordCompletedLearningActivity = recorder.recordCompletedLearningActivity;
   const executableScreen = grammarScreenSource
     .replace(/^import(?:[\s\S]*?)from '[^']+';\r?\n/gmu, '')
     .replace(/^import '[^']+';\r?\n/gmu, '')
@@ -275,6 +318,7 @@ function grammarScreenHarness(options = {}) {
         generateTopic:function(topic){return gGen(topic)},generateExam:function(){return gExamGen()},generateScreen:function(){return genGrammar()},
         restore:initGrammar,
         finish:gFinish,finishReview:gFinishRev,sessionMode:function(){return GS&&GS.mode},sessionTopic:function(){return GS&&GS.t},
+        newEvidence:gEvidence,reportEvidence:gReportEvidence,
         sessionSnapshot:function(){var item=GS&&GS.queue[GS.i];return GS?{sessionId:GS.sessionId,topic:GS.t,index:GS.i,
           practiceMode:GS.practiceMode,scope:GS.scope,focus:GS.recommendation&&GS.recommendation.pointer||null,itemId:item&&item.q.id,phase:GS.phase,done:GS.done,ok:GS.ok,
           queue:GS.queue.map(function(entry){return{id:entry.q.id,topicId:entry.t||GS.t}})}:null},
@@ -318,18 +362,122 @@ function grammarScreenHarness(options = {}) {
     area: element('g_area'),
     elementMarkup(id) { return element(id).innerHTML; },
     stateSnapshot() { return JSON.parse(JSON.stringify(S)); },
+    armSaveCrash(phase, index = null, hits = 1) { crashOnSave = { phase, index, hits }; },
+    durableAtCrash() { return durableAtCrash ? JSON.parse(JSON.stringify(durableAtCrash)) : null; },
     runTimers() { while (timers.length) timers.shift()(); },
     advance(milliseconds) { now += milliseconds; },
     setActive(value) { active = value; },
     setOnline(value) { context.navigator.onLine = Boolean(value); },
-    resetOwner(nextOwner) {
+    resetOwner(nextOwner, replacementState = null) {
       const previous = owner ? { owner: owner.username, ownerGeneration: owner.generation } : null;
       owner = nextOwner ? { ...nextOwner } : null;
       authorityResetHooks.forEach((hook) => hook(previous));
+      // Real verified startup supplies the newly adopted owner's state after authority reset.
+      if (replacementState) {
+        for (const key of Object.keys(S)) delete S[key];
+        Object.assign(S, JSON.parse(JSON.stringify(replacementState)));
+      }
     },
     navigate(id) { routeHooks.forEach((hook) => hook(id)); },
   };
 }
+
+test('an interrupted saved Next opens exactly the next unanswered Grammar question', () => {
+  const first = grammarScreenHarness();
+  first.screen.gStart(1);
+  const issued = first.screen.sessionSnapshot().queue.map((row) => row.id);
+  first.screen.answerCurrent(true, false);
+  first.armSaveCrash('advance', 1);
+  assert.throws(() => first.screen.next(), /SIMULATED_GRAMMAR_SAVE_CRASH/u);
+  const durable = first.durableAtCrash();
+  assert.deepEqual({ i: durable.grammarRunner.i, done: durable.grammarRunner.done,
+    phase: durable.grammarRunner.phase }, { i: 1, done: 1, phase: 'advance' });
+
+  const resumed = grammarScreenHarness({ state: durable });
+  resumed.screen.restore();
+  assert.equal(resumed.screen.sessionSnapshot()?.index, 1);
+  assert.equal(resumed.screen.sessionSnapshot()?.done, 1);
+  assert.equal(resumed.screen.currentItem()?.id, issued[1]);
+  const again = grammarScreenHarness({ state: resumed.stateSnapshot() });
+  again.screen.restore();
+  assert.equal(again.screen.sessionSnapshot()?.index, 1);
+  assert.equal(again.screen.sessionSnapshot()?.done, 1);
+  assert.equal(again.screen.currentItem()?.id, issued[1]);
+
+  for (const [schema, catalogVersion, catalogRevision] of [
+    ['grammar-runner-v5', 'grammar-core-v5', 5],
+    ['grammar-runner-v4', 'grammar-core-v4', 4],
+  ]) {
+    const historical = JSON.parse(JSON.stringify(durable));
+    historical.grammarRunner.schema = schema;
+    historical.grammarRunner.catalogVersion = catalogVersion;
+    historical.grammarRunner.catalogRevision = catalogRevision;
+    delete historical.grammarRunner.selectedOptionId;
+    for (const row of historical.grammarRunner.queue) delete row.optionIdsInOrder;
+    const oldRunner = grammarScreenHarness({ state: historical });
+    oldRunner.screen.restore();
+    assert.equal(oldRunner.screen.sessionSnapshot()?.index, 1, schema);
+    assert.equal(oldRunner.screen.sessionSnapshot()?.done, 1, schema);
+    assert.equal(oldRunner.screen.currentItem()?.id, issued[1], schema);
+  }
+
+  const tampered = JSON.parse(JSON.stringify(durable));
+  tampered.grammarRunner.i = 2;
+  tampered.grammarMastery = {};
+  tampered.gram = {};
+  const rejected = grammarScreenHarness({ state: tampered });
+  rejected.screen.restore();
+  assert.equal(rejected.screen.sessionSnapshot(), null,
+    'a saved index inconsistent with one committed outcome is rejected');
+});
+
+test('each saved Next boundary resumes the same unanswered Grammar question', () => {
+  for (const boundary of [
+    { phase: 'advance', hits: 1 },
+    { phase: 'advance', hits: 2 },
+    { phase: 'question', hits: 1 },
+  ]) {
+    const first = grammarScreenHarness();
+    first.screen.gStart(1);
+    const nextId = first.screen.sessionSnapshot().queue[1].id;
+    first.screen.answerCurrent(true, false);
+    first.armSaveCrash(boundary.phase, 1, boundary.hits);
+    assert.throws(() => first.screen.next(), /SIMULATED_GRAMMAR_SAVE_CRASH/u,
+      `${boundary.phase} save ${boundary.hits}`);
+    const durable = first.durableAtCrash();
+    assert.equal(durable.grammarRunner.i, 1);
+    assert.equal(durable.grammarRunner.done, 1);
+    assert.equal(durable.grammarRunner.itemOutcomes.length, 1);
+    const resumed = grammarScreenHarness({ state: durable });
+    resumed.screen.restore();
+    assert.equal(resumed.screen.currentItem()?.id, nextId,
+      `${boundary.phase} save ${boundary.hits}`);
+    assert.equal(resumed.screen.sessionSnapshot()?.done, 1);
+  }
+});
+
+test('the final saved Next completes without skipping or dropping the last Grammar answer', async () => {
+  for (const hits of [1, 2]) {
+    const first = grammarScreenHarness();
+    first.screen.gStart(1);
+    const total = first.screen.sessionSnapshot().queue.length;
+    for (let index = 0; index < total - 1; index += 1) first.screen.answerCurrent(true);
+    first.screen.answerCurrent(true, false);
+    first.armSaveCrash('advance', total, hits);
+    assert.throws(() => first.screen.next(), /SIMULATED_GRAMMAR_SAVE_CRASH/u);
+    const durable = first.durableAtCrash();
+    assert.equal(durable.grammarRunner.i, total);
+    assert.equal(durable.grammarRunner.done, total);
+    assert.equal(durable.grammarRunner.itemOutcomes.length, total);
+
+    const resumed = grammarScreenHarness({ state: durable });
+    resumed.screen.restore();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(resumed.masteryEvents.length, 1,
+      `terminal advance save ${hits} issues one exact completion`);
+    assert.equal(resumed.masteryEvents[0].event.session.items.length, total);
+  }
+});
 
 test('mixed browser practice hides topic hints and restores its exact device-local queue offline', () => {
   const first = grammarScreenHarness();
@@ -347,7 +495,7 @@ test('mixed browser practice hides topic hints and restores its exact device-loc
     'a rule button would disclose the hidden topic before the answer');
 
   const local = first.stateSnapshot();
-  assert.equal(local.grammarRunner.schema, 'grammar-runner-v5');
+  assert.equal(local.grammarRunner.schema, 'grammar-runner-v6');
   assert.equal(local.grammarRunner.scope, 'mixed');
   assert.ok(local.grammarRunner.queue.every((entry) => Number.isInteger(entry.topicId)));
 
@@ -630,12 +778,13 @@ test('a failed targeted item keeps its exact authorized transfer queue across re
     catalogRevision: GRAMMAR_CATALOG.revision, topicId: 3,
     errorCode: diagnostic.errorCode, confusionPair: diagnostic.confusionPair || null,
     masteryRevision: 0, eligibleAt: null, earlyPractice: false,
-    stateFingerprint: 'e'.repeat(64), ref: 'f'.repeat(64),
+    stateFingerprint: 'e'.repeat(64), ref: 'd'.repeat(64),
   };
   const recommendation = { pointer, reasonCodes: ['recent_weakness'], observedErrorCount: 1, observedAt: 900 };
   const selected = EasyBoostGrammar.buildTargetedPracticeQueue(
     GRAMMAR_CATALOG.bank, pointer, { seed: pointer.ref },
   );
+  assert.equal(selected[0].k, 'choice', 'the failure uses a reviewed choice diagnostic');
   const first = grammarScreenHarness({
     apiGet: async () => ({ recommendation }),
     apiPost: async () => ({
@@ -672,6 +821,7 @@ function preActivationLegacyState({ topicId = 14, queueIds = null, gramAi = {} }
     `core.g.${topicId}.c2.1`, `core.g.${topicId}.c2.2`, `core.g.${topicId}.c2.3`,
   ];
   Object.assign(state.grammarRunner, {
+    schema: 'grammar-runner-v5',
     catalogVersion: GRAMMAR_CATALOG_V1.version,
     catalogRevision: GRAMMAR_CATALOG_V1.revision,
     topicId,
@@ -730,11 +880,16 @@ test('automatic disclosure keeps the run assisted while preserving the independe
   const failed = harness.masteryBatches.at(-1).find((entry) => entry.event.passed === false);
   assert.equal(failed.event.assisted, true);
   assert.equal(Object.hasOwn(failed.event, 'reason'), false);
-  assert.equal(failed.event.independentError.itemId, failedReviewItem.id);
-  assert.ok(GRAMMAR_ERROR_CODES.includes(failed.event.independentError.reason));
+  if (failedReviewItem.kind === 'choice') {
+    assert.equal(failed.event.independentError.itemId, failedReviewItem.id);
+    assert.ok(GRAMMAR_ERROR_CODES.includes(failed.event.independentError.reason));
+  } else {
+    assert.equal(Object.hasOwn(failed.event, 'independentError'), false,
+      'an arbitrary wrong text does not create an exact review weakness');
+  }
 });
 
-test('a failed current review of a migrated active item emits runtime-valid exact evidence', async () => {
+test('a failed current review of a migrated active input keeps an unknown cause unclassified', async () => {
   const harness = grammarScreenHarness({
     state: {
       gram: { 10: { st: 2, ok: 0, err: 0, sr: 4, due: 1 } },
@@ -753,11 +908,8 @@ test('a failed current review of a migrated active item emits runtime-valid exac
   await new Promise((resolve) => setImmediate(resolve));
 
   const { topicId, event } = harness.masteryBatches[0][0];
-  const item = GRAMMAR_CATALOG.bank[10].f[0];
-  assert.deepEqual(JSON.parse(JSON.stringify(event.independentError)), {
-    itemId: item.id, diagnosticId: null,
-    reason: item.errorSkill, confusionPair: item.confusionPair || null,
-  }, 'the current review publishes the item current exact weakness tuple');
+  assert.equal(Object.hasOwn(event, 'independentError'), false,
+    'the arbitrary wrong text does not publish an invented exact weakness');
   const parsed = grammarMasteryEventSchema.safeParse({ topicId, event });
   assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
 });
@@ -883,6 +1035,8 @@ test('a real pre-Ticket06 v2 queue restores and records its immutable historical
   const state = preActivationLegacyState({ topicId: 19, queueIds: ['core.g.19.c.2'] });
   state.grammarRunner.catalogVersion = GRAMMAR_CATALOG_V2.version;
   state.grammarRunner.catalogRevision = GRAMMAR_CATALOG_V2.revision;
+  state.grammarRunner.schema = 'grammar-runner-v5';
+  for (const row of state.grammarRunner.queue) delete row.optionIdsInOrder;
   assert.deepEqual({
     version: state.grammarRunner.catalogVersion,
     revision: state.grammarRunner.catalogRevision,
@@ -915,6 +1069,8 @@ test('an active v2 failure keeps its transfer, reload, Voice pointer and complet
   const state = seed.stateSnapshot();
   state.grammarRunner.catalogVersion = GRAMMAR_CATALOG_V2.version;
   state.grammarRunner.catalogRevision = GRAMMAR_CATALOG_V2.revision;
+  state.grammarRunner.schema = 'grammar-runner-v5';
+  for (const row of state.grammarRunner.queue) delete row.optionIdsInOrder;
 
   const first = grammarScreenHarness({ state });
   first.screen.restore();
@@ -1342,6 +1498,37 @@ test('an assisted failed review never claims that the topic regressed', async ()
   assert.match(harness.area.innerHTML, /Изучено/u);
 });
 
+test('a due review resumes its bounded teaching queue and keeps misses assisted', async () => {
+  const saveGrammarMasteryEvents = async (entries) => ({ results: entries.map((entry) => ({
+    eventId: entry.event.id, applied: true, conflict: false, replay: false,
+    record: { masteryVersion: 2, masteryRevision: 1, stage: 'learned', reviewStep: 0,
+      eligibleAt: 1, lastRegressionReason: null },
+  })) });
+  const first = grammarScreenHarness({ saveGrammarMasteryEvents });
+  first.screen.gReview();
+  const originalCount = first.screen.sessionSnapshot().queue.length;
+  first.screen.answerCurrent(false);
+  const partial = first.stateSnapshot();
+  assert.equal(partial.grammarRunner.queue.length, originalCount + 1);
+  const savedIds = partial.grammarRunner.queue.map((row) => row.id);
+
+  const resumed = grammarScreenHarness({ state: partial, saveGrammarMasteryEvents });
+  resumed.screen.restore();
+  assert.deepEqual(JSON.parse(JSON.stringify(resumed.screen.sessionSnapshot().queue.map((row) => row.id))), savedIds);
+  let remainingAnswers = 0;
+  while (resumed.screen.currentItem() && remainingAnswers < originalCount * 2 + 1) {
+    resumed.screen.answerCurrent(false);
+    remainingAnswers += 1;
+  }
+  assert.equal(resumed.screen.currentItem(), null, 'the review reaches a finite result');
+  assert.equal(resumed.screen.sessionSnapshot().queue.length, originalCount * 2);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(resumed.masteryBatches.length, 1);
+  assert.ok(resumed.masteryBatches[0].every((entry) => !entry.event.passed && entry.event.assisted),
+    'a shown answer never becomes independent mastery evidence');
+  assert.match(resumed.area.innerHTML, /Следующее повторение доступно сейчас/u);
+});
+
 test('assisted topic errors omit the independent regression reason', async () => {
   const harness = grammarScreenHarness();
   harness.screen.gStart(3);
@@ -1402,8 +1589,10 @@ test('an offline queued Grammar error stays provisional instead of reusing the o
 });
 
 test('an offline queued Grammar review shows only a provisional status badge', async () => {
+  let pending = [];
   const harness = grammarScreenHarness({
-    saveGrammarMasteryEvents: async () => false,
+    saveGrammarMasteryEvents: async (entries) => { pending = entries; return false; },
+    pendingGrammarMasteryEvents: () => pending,
   });
   harness.screen.gReview();
   while (harness.screen.currentItem()) harness.screen.answerCurrent(true);
@@ -1412,6 +1601,9 @@ test('an offline queued Grammar review shows only a provisional status badge', a
   assert.match(harness.area.innerHTML, /Результат ждёт синхронизации/u);
   assert.match(harness.area.innerHTML, /Ожидает синхронизации/u);
   assert.doesNotMatch(harness.area.innerHTML, /Изучено|Устойчиво|Снова в работе/u);
+  assert.equal(harness.masteryBatches.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(pending)), harness.masteryBatches[0],
+    'provisional copy requires the exact review UUIDs and outcomes to remain queued');
 });
 
 test('a conflicted Grammar review remains explicitly unsaved instead of claiming completion', async () => {
@@ -1427,6 +1619,20 @@ test('a conflicted Grammar review remains explicitly unsaved instead of claiming
   assert.match(harness.area.innerHTML, /Результат не сохранён/u);
   assert.match(harness.area.innerHTML, /прогресс изменился/iu);
   assert.doesNotMatch(harness.area.innerHTML, /Повторение завершено/u);
+});
+
+test('a false Grammar review response without its exact durable queue never claims local persistence', async () => {
+  const harness = grammarScreenHarness({
+    saveGrammarMasteryEvents: async () => false,
+    pendingGrammarMasteryEvents: () => [],
+  });
+  harness.screen.gReview();
+  while (harness.screen.currentItem()) harness.screen.answerCurrent(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(harness.area.innerHTML, /Результат не сохранён/u);
+  assert.doesNotMatch(harness.area.innerHTML, /Результат ждёт синхронизации|Сохранено на устройстве/u);
+  assert.equal(harness.stateSnapshot().grammarRunner.phase, 'completion_pending',
+    'the exact runner remains recoverable while no persisted delivery evidence exists');
 });
 
 test('a delayed review response cannot render over or clear a replacement Grammar session', async () => {
@@ -1446,13 +1652,21 @@ test('a delayed review response cannot render over or clear a replacement Gramma
   harness.screen.gReview();
   while (harness.screen.currentItem()) harness.screen.answerCurrent(true);
   await requested;
+  // Same-owner replacement is now deliberately blocked while completion is pending.
+  // A different adopted incarnation may start its own session, which the old reply must not alter.
+  harness.resetOwner({ username: 'replacement-owner', generation: 2 }, {
+    gram: {}, grammarMastery: {}, gramAi: {},
+  });
   harness.screen.gStart(3);
   const replacementMarkup = harness.area.innerHTML;
+  const replacementMastery = harness.stateSnapshot().grammarMastery;
   release();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(harness.screen.sessionTopic(), 3);
   assert.equal(harness.area.innerHTML, replacementMarkup);
   assert.doesNotMatch(harness.area.innerHTML, /Повторение завершено/u);
+  assert.deepEqual(harness.stateSnapshot().grammarMastery, replacementMastery,
+    'a late review acknowledgement cannot write the previous owner mastery into the new session');
 });
 
 test('ordinary completion creates one bounded owner-synced attempt with the supplied stable UUID', async () => {
@@ -1489,6 +1703,131 @@ test('ordinary completion creates one bounded owner-synced attempt with the supp
     metadata: { mode: 'topic_practice', source: 'builtin', helpUsed: false, hintsUsed: 0 },
   });
   assert.equal(harness.ordinary[1].id, ATTEMPT_ID, 'retry must preserve the exact UUID');
+});
+
+test('ordinary evidence is reported only after a durable owner-bound queue or delivery', async () => {
+  for (const [saved, durable, confirmed] of [
+    [{ status: 'queue_full', code: 'MODULE_ATTEMPT_QUEUE_FULL' }, false, false],
+    [{ status: 'storage_unavailable', code: 'MODULE_ATTEMPT_QUEUE_WRITE_FAILED' }, false, false],
+    [{ status: 'owner_conflict', code: 'OWNER_CHANGED' }, false, false],
+    [{ status: 'queued_retry', code: 'GRAMMAR_MASTERY_QUEUE_LOCK_UNAVAILABLE' }, false, false],
+    [{ status: 'queued_retry', code: 'NETWORK_ERROR' }, true, false],
+    [{ status: 'delivered', code: null }, true, true],
+  ]) {
+    const harness = recorderHarness(null, { saveModuleAttempt: async () => saved });
+    const evidence = { id: ATTEMPT_ID, module: 'grammar', activityId: 'grammar_forms_topic_6',
+      mode: 'topic_practice', source: 'builtin', startedAt: 1_000, reported: false,
+      ownerBinding: { username: 'owner-a', generation: 1 } };
+    const result = await harness.recorder.recordLearningActivityEvidence(evidence, {
+      score: 1, maxScore: 1, durationMs: 1_000,
+    });
+    assert.equal(result.recorded, durable, saved.status);
+    assert.equal(result.confirmed, confirmed, saved.status);
+    assert.equal(evidence.reported, durable, saved.status);
+  }
+});
+
+test('a rejected attempt write stays retryable and retains the original owner and ID', async () => {
+  let calls = 0;
+  const harness = recorderHarness(null, { saveModuleAttempt: async () => {
+    calls += 1;
+    if (calls === 1) throw new Error('storage unavailable');
+    return { status: 'delivered', code: null };
+  } });
+  const evidence = { id: ATTEMPT_ID, module: 'grammar', activityId: 'grammar_forms_topic_6',
+    mode: 'topic_practice', source: 'builtin', startedAt: 1_000, reported: false,
+    ownerBinding: { username: 'owner-a', generation: 1 } };
+  const first = await harness.recorder.recordLearningActivityEvidence(evidence, { score: 1, maxScore: 1 });
+  assert.equal(first.recorded, false);
+  assert.equal(evidence.reported, false);
+  harness.resetOwner({ username: 'owner-b', generation: 2 });
+  const blocked = await harness.recorder.recordLearningActivityEvidence(evidence, { score: 1, maxScore: 1 });
+  assert.equal(blocked.reason, 'owner_changed');
+  assert.equal(calls, 1, 'the old attempt must not be written under the new owner');
+  harness.resetOwner({ username: 'owner-a', generation: 1 });
+  const retried = await harness.recorder.recordLearningActivityEvidence(evidence, { score: 1, maxScore: 1 });
+  assert.equal(retried.recorded, true);
+  assert.equal(evidence.reported, true);
+  assert.equal(calls, 2);
+  assert.deepEqual(harness.ordinary.map((row) => row.id), [ATTEMPT_ID, ATTEMPT_ID]);
+  assert.deepEqual(harness.ordinaryGuards.map((guard) => guard.owner), ['owner-a', 'owner-a']);
+});
+
+test('Grammar screen keeps a full-queue history attempt retryable across an owner change', async () => {
+  let saved = { status: 'queue_full', code: 'MODULE_ATTEMPT_QUEUE_FULL' };
+  const harness = grammarScreenHarness({ saveModuleAttempt: async () => saved });
+  const evidence = harness.screen.newEvidence('grammar_forms_topic_1');
+  evidence.score = 1;
+  evidence.maxScore = 1;
+  const metadata = { mode: 'topic_practice', source: 'builtin', helpUsed: false, hintsUsed: 0,
+    grammarTopicId: 1 };
+  const refused = await harness.screen.reportEvidence(evidence, metadata);
+  assert.equal(refused.recorded, false);
+  assert.equal(evidence.reported, false);
+  harness.resetOwner({ username: 'other-owner', generation: 2 });
+  const blocked = await harness.screen.reportEvidence(evidence, metadata);
+  assert.equal(blocked.reason, 'owner_changed');
+  assert.equal(harness.ordinary.length, 1);
+  harness.resetOwner({ username: 'grammar-owner', generation: 1 });
+  saved = { status: 'delivered', code: null };
+  const retried = await harness.screen.reportEvidence(evidence, metadata);
+  assert.equal(retried.recorded, true);
+  assert.equal(evidence.reported, true);
+  assert.deepEqual(harness.ordinary.map((row) => row.id), [evidence.id, evidence.id]);
+});
+
+test('Grammar result retries missing history without resending its confirmed mastery receipt', async () => {
+  let historyFull = true;
+  const harness = grammarScreenHarness({
+    saveModuleAttempt: async () => historyFull
+      ? { status: 'queue_full', code: 'MODULE_ATTEMPT_QUEUE_FULL' }
+      : { status: 'delivered', code: null },
+    saveGrammarMasteryEvent: async (topicId, event) => ({
+      eventId: event.id, applied: true,
+      record: reduceMastery(null, event, { clockAuthority: 'server', now: 1_000, topicId }),
+    }),
+  });
+  harness.screen.gStart(1);
+  while (harness.screen.currentItem()) harness.screen.answerCurrent(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.masteryEvents.length, 1);
+  assert.equal(harness.ordinary.length, 1);
+  assert.ok(harness.stateSnapshot().grammarRunner,
+    'the exact runner stays available while its history attempt is not durable');
+  assert.match(harness.screen.markup(), /Подход завершён/u,
+    'confirmed mastery stays visible despite the separate history failure');
+  assert.doesNotMatch(harness.screen.markup(), /Результат не сохранён/u);
+  assert.match(harness.screen.markup(), /История подхода не сохранена/u);
+  assert.match(harness.elementMarkup('g_action_dock'), /Повторить запись истории/u);
+
+  const pendingId = harness.stateSnapshot().grammarRunner.sessionId;
+  harness.screen.gExamStart('builtin:exam:grammar:19-24:v1');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.stateSnapshot().grammarRunner.sessionId, pendingId,
+    'starting another Grammar mode must resume the pending history instead of replacing it');
+  assert.equal(harness.masteryEvents.length, 1);
+  const attemptsBeforeRetry = harness.ordinary.length;
+
+  const reloaded = grammarScreenHarness({
+    state: harness.stateSnapshot(),
+    saveModuleAttempt: async () => ({ status: 'delivered', code: null }),
+    saveGrammarMasteryEvent: async () => { throw new Error('confirmed receipt was resent'); },
+  });
+  reloaded.screen.restore();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reloaded.masteryEvents.length, 0);
+  assert.equal(reloaded.ordinary.length, 1);
+  assert.equal(reloaded.stateSnapshot().grammarRunner, null,
+    'reload retries only the missing history and retires the terminal snapshot');
+
+  historyFull = false;
+  await harness.screen.finish();
+  assert.equal(harness.masteryEvents.length, 1,
+    'retrying history must not submit the already confirmed mastery receipt');
+  assert.equal(harness.ordinary.length, attemptsBeforeRetry + 1);
+  assert.ok(harness.ordinary.every((attempt) => attempt.id === harness.ordinary[0].id));
+  assert.equal(harness.stateSnapshot().grammarRunner, null);
+  assert.doesNotMatch(harness.screen.markup(), /История подхода не сохранена/u);
 });
 
 test('a lazy runtime load cannot queue owner A evidence after the learner switches to owner B', async () => {
@@ -1581,6 +1920,7 @@ test('canonical Reading metadata survives ordinary sync and exact adaptive conte
     readingSetRevision: 1, readingKind: 'task11', readingCefr: 'B1',
     readingContentRef: 'builtin:reading:task11:b1:v1',
     readingAttemptId: 'reading-training-01', readingSlice: 'detail',
+    readingCatalogRevision: 1, readingAnswers: '012345',
   };
   const ordinary = recorderHarness();
   await ordinary.recorder.recordCompletedLearningActivity({
@@ -1610,6 +1950,83 @@ test('canonical Reading metadata survives ordinary sync and exact adaptive conte
   assert.deepEqual(JSON.parse(JSON.stringify(exact.adaptive[0].metadata)), metadata);
 });
 
+test('full Reading stages both incomplete result slices without an ordinary or adaptive send', async () => {
+  const harness = recorderHarness({ module: 'reading', activityId: 'reading_headings' });
+  const ownerBinding = { username: 'owner-a', generation: 1 };
+  const readingAttemptId = 'reading-full-00000000-0000-4000-8000-000000000075';
+  const common = { source: 'catalog', helpUsed: false, hintsUsed: 0, readingProvenance: 'canonical',
+    readingSetRevision: 1, readingCatalogRevision: 1, readingAttemptId, readingIndependent: false, readingIncomplete: true };
+  const gist = { id: ATTEMPT_ID, module: 'reading', activityId: 'reading_headings', score: 6, maxScore: 7, durationMs: 300,
+    metadata: { ...common, mode: 'reading_headings', readingKind: 'task10', readingSlice: 'gist',
+      readingSetId: 'reading-pilot-v1.task10.future-01', readingCefr: 'B1',
+      readingContentRef: 'builtin:reading:task10:b1:v1', readingAnswers: '0123456' } };
+  const detail = { id: '00000000-0000-4000-8000-000000000077', module: 'reading', activityId: 'reading_detail',
+    score: 12, maxScore: 13, durationMs: 600, metadata: { ...common, mode: 'reading_detail', readingKind: 'full_detail',
+      readingSlice: 'detail', readingCefr: 'mixed', readingContentRef: 'builtin:reading:full:detail:v1',
+      readingSetRefs: 'reading-pilot-v1.task11.future-01@1|reading-pilot-v1.task12_18.future-01@1',
+      readingAnswers: '012345012301-' } };
+  const invalid = { ...detail, metadata: { ...detail.metadata, readingIndependent: true } };
+  assert.equal((await harness.recorder.stageReadingSection([gist, invalid], { ownerBinding })).code, 'MODULE_ATTEMPT_INVALID');
+  assert.equal(harness.stagedReading.length, 0);
+
+  assert.equal((await harness.recorder.stageReadingSection([detail, gist], { ownerBinding })).queued, true);
+  const staged = harness.stagedReading[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(staged.guard)), { owner: ownerBinding.username, ownerGeneration: ownerBinding.generation });
+  assert.deepEqual(JSON.parse(JSON.stringify(staged.attempts.map(({ id, metadata }) => [id, metadata.readingIncomplete]))),
+    [[gist.id, true], [detail.id, true]]);
+  assert.deepEqual(harness.ordinary, []);
+  assert.deepEqual(harness.adaptive, []);
+  assert.deepEqual(harness.flushedReading, []);
+
+  const delivered = await harness.recorder.flushStagedReadingSection(readingAttemptId, { ownerBinding });
+  assert.equal(delivered.status, 'confirmed');
+  assert.equal(delivered.receipt.work.attemptId, readingAttemptId);
+  assert.equal(harness.flushedReading[0].id, readingAttemptId);
+  assert.equal(await harness.recorder.ackStagedReadingSection(readingAttemptId, { ownerBinding }), true);
+  assert.equal(harness.acknowledgedReading[0].id, readingAttemptId);
+  const otherBinding = { ...ownerBinding, generation: 2 };
+  assert.equal((await harness.recorder.stageReadingSection([gist, detail], { ownerBinding: otherBinding })).code, 'OWNER_CHANGED');
+  assert.equal((await harness.recorder.flushStagedReadingSection(readingAttemptId, { ownerBinding: otherBinding })).status, 'owner_conflict');
+  assert.equal(await harness.recorder.ackStagedReadingSection(readingAttemptId, { ownerBinding: otherBinding }), false);
+  assert.equal(harness.stagedReading.length, 1);
+  assert.equal(harness.flushedReading.length, 1);
+  assert.equal(harness.acknowledgedReading.length, 1);
+});
+
+test('Listening delivery captured before replay is never redirected to another channel or adaptive block', async () => {
+  const active = {
+    module: 'listening', activityId: 'listening_gist', sessionId: '10000000-0000-4000-8000-000000000075',
+    blockId: 'asb_aaaaaaaaaaaaaaaa_01', expectedRevision: 7,
+  };
+  const result = { score: 3, maxScore: 6, durationMs: 1200 };
+  const evidence = () => ({
+    id: ATTEMPT_ID, module: 'listening', activityId: active.activityId, mode: 'listening_matching',
+    source: 'catalog', startedAt: 1000, ownerBinding: { username: 'owner-a', generation: 1 },
+  });
+  const ordinaryHarness = recorderHarness(null, { saveModuleAttempt: () => true });
+  const ordinary = await ordinaryHarness.recorder.captureListeningDelivery(active.activityId);
+  ordinaryHarness.setActive(active);
+  assert.equal((await ordinaryHarness.recorder.recordLearningActivityEvidence(evidence(), result, { delivery: ordinary })).path, 'ordinary');
+  assert.equal(ordinaryHarness.ordinary[0].id, ATTEMPT_ID);
+  assert.equal(ordinaryHarness.adaptive.length, 0);
+
+  const adaptiveHarness = recorderHarness(active, {
+    completeAdaptiveModuleActivity: () => ({ terminal: true, reason: 'adaptive_context_changed' }),
+  });
+  const adaptive = await adaptiveHarness.recorder.captureListeningDelivery(active.activityId);
+  const mismatch = await adaptiveHarness.recorder.captureListeningDelivery('listening_detail');
+  adaptiveHarness.setActive(null);
+  const replay = await adaptiveHarness.recorder.recordLearningActivityEvidence(evidence(), result, { delivery: adaptive });
+  assert.equal(replay.terminal, true);
+  assert.equal(adaptiveHarness.adaptive[0].attemptId, ATTEMPT_ID);
+  assert.deepEqual(JSON.parse(JSON.stringify(adaptiveHarness.adaptive[0].listeningBinding)),
+    { sessionId: active.sessionId, blockId: active.blockId, expectedRevision: 7 });
+  const skipped = await adaptiveHarness.recorder.recordLearningActivityEvidence(evidence(), result, { delivery: mismatch });
+  assert.equal(skipped.reason, 'adaptive_activity_mismatch');
+  assert.equal(adaptiveHarness.adaptive.length, 1);
+  assert.equal(adaptiveHarness.ordinary.length, 0);
+});
+
 test('a different active adaptive block fails closed without recording disguised ordinary evidence', async () => {
   const active = {
     module: 'grammar', activityId: 'grammar_transformations_topic_18', executionClaim: 'a'.repeat(43),
@@ -1632,12 +2049,15 @@ test('a different active adaptive block fails closed without recording disguised
 test('grammar topic, filtered review and exam completions emit observable owner-bound or adaptive calls', async () => {
   assert.match(
     grammarScreenSource,
-    /import \{recordCompletedLearningActivity\} from '\.\.\/learning-activity-recorder\.js';/u,
+    /import\s*\{[^}]*\brecordCompletedLearningActivity\b[^}]*\}\s*from '\.\.\/learning-activity-recorder\.js';/u,
   );
   assert.doesNotMatch(grammarScreenSource, /completeAdaptiveModuleActivity/u);
   assert.doesNotMatch(grammarScreenSource, /apiPost\('\/api\/v1\/module-attempts'/u);
   const harness = grammarScreenHarness({
     saveGrammarMasteryEvent: (topicId, event) => ({ eventId: event.id, applied: true }),
+    saveGrammarMasteryEvents: (entries) => ({ results: entries.map((entry) => ({
+      topicId: entry.topicId, eventId: entry.event.id, applied: true,
+    })) }),
   });
 
   harness.screen.gStart(3);
@@ -1803,4 +2223,20 @@ test('route entry restores an exam that remains editable and submittable', () =>
 
   assert.equal(restored.stateSnapshot().grammarRunner.answers[0], 'edited after restore',
     'the screen cleanup hook cannot discard the live restored EX state');
+});
+
+test('queued plan Grammar evidence stays retryable until a block result confirms it', async () => {
+  const active = {
+    module: 'grammar', activityId: 'grammar_forms_topic_3',
+    sessionId: '10000000-0000-4000-8000-000000000075', blockId: 'asb_aaaaaaaaaaaaaaaa_01',
+  };
+  const harness = recorderHarness(active, { completeAdaptiveModuleActivity: () => ({ queued: true }) });
+  const result = await harness.recorder.recordCompletedLearningActivity({
+    id: ATTEMPT_ID, module: 'grammar', activityId: active.activityId, score: 3, maxScore: 4, durationMs: 1200,
+    metadata: { mode: 'topic_practice', source: 'builtin', grammarTopicId: 3 },
+  }, { planBlockKey: active.sessionId + '/' + active.blockId, ownerBinding: { username: 'owner-a', generation: 1 } });
+  assert.equal(result.confirmed, false);
+  assert.equal(result.recorded, false, 'a queued block does not let the screen discard its recovery state');
+  assert.equal(harness.adaptive.length, 1);
+  assert.equal(harness.ordinary.length, 0);
 });

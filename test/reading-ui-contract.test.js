@@ -15,7 +15,7 @@ const [screen, html, styles, adaptiveLaunch, app, api, auth] = await Promise.all
 test('Reading 2 screen is a lazy 60-set catalog client, not a second domain implementation', () => {
   for (const call of [
     'loadPilotCatalog(', 'selectNextSet(', 'selectFullSection(', 'scoreSet(',
-    'submitFullAttempt(', 'serializeFullAttempt(', 'restoreFullAttempt(',
+    'scoreFullSection(', 'serializeFullAttempt(', 'restoreFullAttempt(', 'projectReadingProgress(',
   ]) assert.match(screen, new RegExp(call.replace('(', '\\('), 'u'), `missing Reading domain call ${call}`);
 
   assert.doesNotMatch(screen, /const R_HL=|const R_QS=|const R_GAPS=|generateAiContent\(/u);
@@ -24,6 +24,9 @@ test('Reading 2 screen is a lazy 60-set catalog client, not a second domain impl
   assert.match(screen, /Task 12–18/u);
   assert.match(screen, /Полный раздел 10–18/u);
   assert.match(screen, /60 комплект/u);
+  assert.ok(screen.includes('stageReadingSection(rows,{ownerBinding:authority})'));
+  assert.ok(screen.includes('flushStagedReadingSection(attemptId,{ownerBinding:authority})'));
+  assert.equal(screen.includes('readingModule.submitFullAttempt('), false);
 });
 
 test('Reading 2 wording is honest about fields, timing and automated validation', () => {
@@ -51,15 +54,29 @@ test('Reading 2 exposes accessible status, review and responsive styling contrac
   assert.match(styles, /\.reading-text[^}]*overflow-wrap:\s*anywhere/su);
   assert.match(styles, /\.reading-(?:action|answer)[^}]*min-(?:block-size|height):\s*(?:48px|var\(--aisy-touch-target\))/su);
   assert.match(styles, /\.reading2[^}]*max-inline-size:\s*100%/su);
-  assert.doesNotMatch(styles, /@media\s*\(min-width:[^)]+\)[^{]*\{[^}]*reading/su,
-    'Reading must keep the portrait-phone layout instead of widening at desktop viewports');
   assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[^{]*\{[^}]*reading/su);
+});
+
+test('Reading keeps phone flow while tablet layouts bound line length and place long passages beside options', () => {
+  const baseStyles = styles.slice(0, styles.indexOf('@media'));
+  assert.match(baseStyles, /\.reading-workspace[^}]*display:\s*grid/su);
+  assert.doesNotMatch(baseStyles, /\.reading-workspace[^}]*grid-template-columns/su,
+    'phone workspaces use the implicit single column');
+  const tablet = styles.match(/@media\s*\(min-width:\s*601px\)\s*\{([\s\S]*?)(?=\n@media|$)/u)?.[1] || '';
+  assert.match(tablet, /#scr7 \.reading2[^}]*max-inline-size:\s*960px/su);
+  assert.match(tablet, /\.reading-passage > div[^}]*max-inline-size:\s*72ch/su,
+    'wider tablets must not produce full-width lines of prose');
+  const landscape = styles.match(/@media\s*\(min-width:\s*1000px\)\s*\{([\s\S]*?)(?=\n@media|$)/u)?.[1] || '';
+  assert.match(landscape, /\[data-reading-kind="task11"\][^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su);
+  assert.match(landscape, /\[data-reading-kind="task11"\] > \.reading-field-grid[^}]*grid-column:\s*1 \/ -1/su);
+  assert.match(styles, /@media\s*\(min-width:\s*1000px\) and \(min-height:\s*700px\)\s*\{[^}]*\.reading-options[^}]*position:\s*sticky/su,
+    'options stay sticky only while there is enough height; keyboard-sized screens retain ordinary flow');
 });
 
 test('adaptive Reading launches an exact allowlisted kind and CEFR through the canonical screen seam', () => {
   assert.match(adaptiveLaunch, /window\.launchReadingPractice/u);
   assert.match(adaptiveLaunch, /launch\.mode,\s*launch\.cefr,\s*contentRef/u);
-  assert.match(screen, /function launchReadingPractice\(kind,cefr,contentRef,\{signal=null,authorityCurrent=null\}=\{\}\)/u);
+  assert.match(screen, /function launchReadingPractice\(kind,cefr,contentRef,\{signal=null,authorityCurrent=null,adaptiveBinding=null\}=\{\}\)/u);
 });
 
 test('every new Reading session waits for the shared fresh server access gate', () => {

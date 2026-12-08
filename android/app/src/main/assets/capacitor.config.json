@@ -1,0 +1,14 @@
+{
+  "appId": "space.aisy.app",
+  "appName": "Aisy",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "allowNavigation": []
+  },
+  "android": {
+    "allowMixedContent": false,
+    "loggingBehavior": "none",
+    "resolveServiceWorkerRequests": false
+  }
+}

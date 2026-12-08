@@ -107,7 +107,7 @@ try {
   await page.locator('#scr1.on').waitFor({ state: 'visible', timeout: 10_000 });
   const navigation = page.getByRole('navigation', { name: 'Основные разделы' });
   const progressButton = navigation.getByRole('button', { name: 'Прогресс', exact: true });
-  const profileButton = navigation.getByRole('button', { name: 'Профиль', exact: true });
+  const profileButton = page.locator('#aisy-shell-header').getByRole('button', { name: 'Профиль', exact: true });
 
   let releaseOverview;
   let announceOverview;
@@ -153,19 +153,19 @@ try {
   assert.equal(ctaState.disabled, false, `settled Progress CTA must be enabled: ${JSON.stringify(ctaState)}; errors=${pageErrors.join(' | ')}`);
   assert.equal(ctaState.ariaDisabled, null, `settled Progress CTA must not be aria-disabled: ${JSON.stringify(ctaState)}`);
   assert.equal(await progress.getByRole('button', { name: ctaState.text.trim(), exact: true }).count(), 1,
-    'the visual arrow affordance must not change the primary button accessible name');
-  await page.waitForFunction(() => (
-    getComputedStyle(document.getElementById('progress_next_action')).backgroundColor
-      === 'rgb(185, 67, 58)'
-  ));
+    'the primary button accessible name must match its visible label');
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => window.AisyTheme.set(value), theme);
+    const coral = theme === 'light' ? 'rgb(255, 137, 111)' : 'rgb(255, 173, 151)';
+    await page.waitForFunction((expected) => (
+      getComputedStyle(document.getElementById('progress_next_action')).backgroundColor === expected
+    ), coral);
     const geometry = await cta.evaluate((button) => {
       const style = getComputedStyle(button);
-      const affordance = getComputedStyle(button, '::after');
       const rect = button.getBoundingClientRect();
       return {
         height: rect.height,
+        minHeight: Number.parseFloat(style.minBlockSize),
         radius: Number.parseFloat(style.borderRadius),
         paddingStart: Number.parseFloat(style.paddingInlineStart),
         paddingEnd: Number.parseFloat(style.paddingInlineEnd),
@@ -174,25 +174,27 @@ try {
         foreground: style.color,
         backgroundToken: style.getPropertyValue('--aisy-button-background').trim(),
         primaryToken: style.getPropertyValue('--aisy-color-primary').trim(),
-        affordanceSize: Number.parseFloat(affordance.width),
-        affordanceBackground: affordance.backgroundColor,
+        beforeDisplay: getComputedStyle(button, '::before').display,
+        afterDisplay: getComputedStyle(button, '::after').display,
       };
     });
-    assert.equal(geometry.height, 58, `${theme} CTA height`);
-    assert.equal(geometry.radius, 28, `${theme} CTA radius`);
-    assert.equal(geometry.paddingStart, 26, `${theme} CTA start padding`);
-    assert.equal(geometry.paddingEnd, 10, `${theme} CTA end padding`);
+    assert.equal(geometry.minHeight, 58, `${theme} CTA minimum height token`);
+    assert.ok(geometry.height >= 58, `${theme} CTA height`);
+    assert.equal(geometry.radius, 15, `${theme} CTA radius`);
+    assert.equal(geometry.paddingStart, 20, `${theme} CTA start padding`);
+    assert.equal(geometry.paddingEnd, 20, `${theme} CTA end padding`);
     assert.equal(geometry.fontSize, 16, `${theme} CTA type`);
-    assert.equal(geometry.background, 'rgb(185, 67, 58)', `${theme} CTA coral: ${JSON.stringify(geometry)}`);
-    assert.equal(geometry.affordanceSize, 38, `${theme} CTA affordance`);
-    assert.equal(geometry.affordanceBackground, 'rgb(255, 253, 249)', `${theme} CTA cream affordance`);
+    assert.equal(geometry.background, coral, `${theme} CTA coral: ${JSON.stringify(geometry)}`);
+    assert.equal(geometry.foreground, 'rgb(52, 39, 35)', `${theme} CTA text`);
+    assert.equal(geometry.beforeDisplay, 'none', `${theme} CTA has no arrow pseudo-element`);
+    assert.equal(geometry.afterDisplay, 'none', `${theme} CTA has no trailing decoration`);
     assert.ok(contrastRatio(geometry.foreground, geometry.background) >= 4.5,
       `${theme} CTA text must meet AA`);
   }
   await cta.hover();
   await page.waitForFunction(() => (
     getComputedStyle(document.getElementById('progress_next_action')).backgroundColor
-      === 'rgb(159, 52, 47)'
+      === 'rgb(255, 191, 175)'
   ));
   await page.mouse.move(0, 0);
 
@@ -230,6 +232,8 @@ try {
           const active = document.querySelector(selector);
           const frame = document.getElementById('frame').getBoundingClientRect();
           const nav = document.getElementById('aisy-shell-nav').getBoundingClientRect();
+          const header = document.getElementById('aisy-shell-header').getBoundingClientRect();
+          const screen = active.getBoundingClientRect();
           const launcher = document.getElementById('asya-launcher');
           const launcherRect = launcher.getBoundingClientRect();
           const navList = document.querySelector('.aisy-shell-nav__list');
@@ -258,9 +262,18 @@ try {
             frameWidth: frame.width,
             navWidth: nav.width,
             navHeight: nav.height,
+            navLeft: nav.left,
+            navRight: nav.right,
+            navTop: nav.top,
             navBottom: nav.bottom,
             frameBottom: frame.bottom,
             navColumns: getComputedStyle(navList).gridTemplateColumns.split(' ').filter(Boolean).length,
+            navDirection: getComputedStyle(navList).flexDirection,
+            navItems: navList.querySelectorAll('button').length,
+            headerBottom: header.bottom,
+            screenLeft: screen.left,
+            screenTop: screen.top,
+            screenBottom: screen.bottom,
             controls,
             visiblePrimary,
             launcherScreen: launcher.dataset.screen,
@@ -276,13 +289,29 @@ try {
           `${destination.selector} document overflow at ${viewport.label}/${theme}`);
         assert.equal(layout.screenOverflow, false,
           `${destination.selector} screen overflow at ${viewport.label}/${theme}`);
-        assert.ok(layout.frameWidth <= 390.5,
-          `${destination.selector} exceeds phone width at ${viewport.label}/${theme}`);
+        assert.ok(Math.abs(layout.frameWidth - Math.min(layout.viewportWidth, 1280)) <= 1,
+          `${destination.selector} must use the viewport up to 1280px at ${viewport.label}/${theme}`);
         assert.ok(Math.abs(layout.frameLeft - (layout.viewportWidth - layout.frameWidth) / 2) <= 1,
           `${destination.selector} is not centered at ${viewport.label}/${theme}`);
         assert.ok(layout.frameLeft >= -.5 && layout.frameRight <= layout.viewportWidth + .5);
-        assert.equal(layout.navColumns, 5, `side rail at ${viewport.label}/${theme}`);
-        assert.ok(layout.navWidth > layout.navHeight, `side rail at ${viewport.label}/${theme}`);
+        assert.ok(Math.abs(layout.navLeft - layout.frameLeft) <= 1 && layout.navRight <= layout.frameRight + 1,
+          `navigation left the canvas at ${viewport.label}/${theme}`);
+        assert.equal(layout.navItems, 3, `three navigation destinations at ${viewport.label}/${theme}`);
+        if (layout.viewportWidth >= 1100) {
+          assert.equal(layout.navDirection, 'column', `side rail stacks its destinations at ${viewport.label}/${theme}`);
+          assert.ok(Math.abs(layout.navWidth - 104) <= 1 && layout.navHeight > layout.navWidth,
+            `navigation uses a 104px side rail at ${viewport.label}/${theme}`);
+          assert.ok(Math.abs(layout.navTop - layout.headerBottom) <= 1 && layout.screenLeft >= layout.navRight - 1
+            && layout.screenBottom <= layout.frameBottom + 1,
+          `screen overlaps side rail or leaves canvas at ${viewport.label}/${theme}`);
+        } else {
+          assert.ok(Math.abs(layout.navRight - layout.frameRight) <= 1,
+            `bottom navigation spans canvas at ${viewport.label}/${theme}`);
+          assert.equal(layout.navColumns, 3, `three bottom columns at ${viewport.label}/${theme}`);
+          assert.ok(layout.navWidth > layout.navHeight, `unexpected side rail at ${viewport.label}/${theme}`);
+          assert.ok(layout.screenBottom <= layout.navTop + 1, `screen overlaps bottom navigation at ${viewport.label}/${theme}`);
+        }
+        assert.ok(layout.headerBottom <= layout.screenTop + 1, `screen overlaps header at ${viewport.label}/${theme}`);
         assert.ok(Math.abs(layout.navBottom - layout.frameBottom) <= 1,
           `navigation left bottom edge at ${viewport.label}/${theme}`);
         assert.deepEqual(layout.controls.filter((control) => control.width < 44 || control.height < 44), [],
@@ -336,7 +365,14 @@ try {
   }
 
   await page.setViewportSize({ width: 320, height: 720 });
-  await progressButton.click();
+  // This synthetic report layout probe uses the plan route that now owns its markup.
+  const planOverview = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/v1/adaptive-learning/overview' && response.ok()
+  ));
+  await page.evaluate(() => window.nav('aisy-plan'));
+  await page.locator('#aisy-plan.on').waitFor({ state: 'visible' });
+  await (await planOverview).finished();
+  await page.waitForFunction(() => document.getElementById('progress_guidance').getAttribute('aria-busy') === 'false');
   await page.keyboard.press('Tab');
   const reportScroll = await page.evaluate(() => {
     const plan = document.getElementById('adaptive_plan');
@@ -363,7 +399,7 @@ try {
   assert.ok(reportScroll.outlineWidth >= 3);
   assert.match(reportScroll.label, /Таблица подробного отчёта/u);
 
-  await navigation.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await page.getByRole('button', { name: 'Назад в раздел Сегодня', exact: true }).click();
   await page.locator('#scr1.on').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#asya-launcher').evaluate((launcher) => launcher.parentElement?.matches('#scr1 .today__header')), true,
     'Asya must move to the active Today header without covering content after leaving Progress/Profile');
@@ -379,6 +415,10 @@ try {
     preference: document.documentElement.dataset.themePreference,
     theme: document.documentElement.dataset.theme,
   })), { preference: 'dark', theme: 'dark' });
+  const activeNavContrast = await page.locator('.aisy-shell-nav__item[aria-current="page"]').evaluate((control) => ({
+    foreground: getComputedStyle(control).color,
+    background: getComputedStyle(control.closest('.aisy-shell-nav')).backgroundColor,
+  }));
   await profileButton.click();
   await page.locator('#scr11.on').waitFor({ state: 'visible' });
   assert.equal(await page.locator('input[name="profile_theme"][value="dark"]').isChecked(), true);
@@ -394,12 +434,11 @@ try {
   await profile.locator('#privacyProfileButton').click();
   const privacy = page.locator('#privacySheet.open');
   await privacy.waitFor({ state: 'visible' });
-  const darkContrast = await page.evaluate(() => {
+  const darkContrast = await page.evaluate((activeNavContrast) => {
     const link = document.querySelector('.privacyLink');
     const panel = document.querySelector('.privacyPanel');
     const secondary = document.getElementById('adaptive_upgrade');
     const revoke = document.getElementById('privacyCalibrationRevoke');
-    const activeNav = document.querySelector('.aisy-shell-nav__item[aria-current="page"]');
     const iconProbe = document.createElement('span');
     iconProbe.className = 'adaptive-entry__icon';
     iconProbe.setAttribute('aria-hidden', 'true');
@@ -409,7 +448,6 @@ try {
     const panelStyle = getComputedStyle(panel);
     const secondaryStyle = getComputedStyle(secondary);
     const revokeStyle = getComputedStyle(revoke);
-    const activeNavStyle = getComputedStyle(activeNav);
     const iconStyle = getComputedStyle(iconProbe);
     const result = {
       linkForeground: linkStyle.color,
@@ -421,22 +459,22 @@ try {
       revokeRadius: Number.parseFloat(revokeStyle.borderRadius),
       revokeFont: Number.parseFloat(revokeStyle.fontSize),
       revokeBackground: revokeStyle.backgroundColor,
-      activeNavForeground: activeNavStyle.color,
-      activeNavBackground: activeNavStyle.backgroundColor,
+      activeNavForeground: activeNavContrast.foreground,
+      activeNavBackground: activeNavContrast.background,
       iconForeground: iconStyle.color,
       iconBackground: iconStyle.backgroundColor,
     };
     revoke.hidden = true;
     iconProbe.remove();
     return result;
-  });
+  }, activeNavContrast);
   assert.ok(contrastRatio(darkContrast.linkForeground, darkContrast.linkBackground) >= 4.5,
     `dark privacy link contrast is ${contrastRatio(darkContrast.linkForeground, darkContrast.linkBackground).toFixed(2)}:1`);
   assert.ok(darkContrast.linkHeight >= 44, `privacy policy target is only ${darkContrast.linkHeight}px high`);
   assert.ok(contrastRatio(darkContrast.secondaryForeground, darkContrast.secondaryBackground) >= 4.5,
     `dark secondary action contrast is ${contrastRatio(darkContrast.secondaryForeground, darkContrast.secondaryBackground).toFixed(2)}:1`);
   assert.ok(darkContrast.revokeHeight >= 44);
-  assert.ok(darkContrast.revokeRadius >= 16);
+  assert.equal(darkContrast.revokeRadius, 12, 'privacy revoke uses the approved control radius');
   assert.equal(darkContrast.revokeFont, 16);
   assert.notEqual(darkContrast.revokeBackground, 'rgba(0, 0, 0, 0)');
   assert.ok(contrastRatio(darkContrast.activeNavForeground, darkContrast.activeNavBackground) >= 4.5,
@@ -566,7 +604,7 @@ try {
   await waitForFocus(page, 'profile_action_cancel');
   assert.equal(await actionDialog.getByRole('heading').innerText(), 'Скачать мои данные?');
   assert.equal(await actionDialog.getByRole('button', { name: 'Скачать', exact: true }).count(), 1,
-    'the visual dialog affordance must not change the confirmation accessible name');
+    'the confirmation accessible name must match its visible label');
   await page.keyboard.press('Escape');
   await actionDialog.waitFor({ state: 'hidden' });
   await waitForFocus(page, 'profile_export');

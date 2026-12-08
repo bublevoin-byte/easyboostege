@@ -174,7 +174,7 @@ async function startStack({ replies = [], students = ['anna', 'boris'], provider
   };
 }
 
-const ANSWER = Array.from({ length: 110 }, (_, index) => `word${index}`).join(' ');
+const ANSWER = `a information ${Array.from({ length: 108 }, (_, index) => `word${index}`).join(' ')}`;
 
 /* ---------- the bank module itself ---------- */
 

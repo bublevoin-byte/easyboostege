@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {buildVocabularyModuleAttempt} from '../public/vocabulary-domain.js';
+import { readingSavedWorkMetadata } from '../public/reading-catalog-contract.js';
 
 const rawSource = await fs.readFile(new URL('../public/adaptive-session-runtime.js', import.meta.url), 'utf8');
 const runtimeSource = `${rawSource
@@ -24,6 +26,15 @@ const READING_BLOCK = {
   contentRef: 'builtin:reading:task11:b1:v1',
   launch: { kind: 'reading_mode', mode: 'task11', cefr: 'B1' },
 };
+const VOCABULARY_BLOCK = {
+  ...BLOCK,id:'asb_eeeeeeeeeeeeeeee_01',module:'vocabulary',activityId:'vocabulary_productive_topic_1',
+  contentRef:'builtin:vocabulary:active-recall:topic:1:productive:v1',launch:{kind:'vocabulary_practice'},
+};
+const LISTENING_BLOCK = {
+  ...BLOCK, id: 'asb_ffffffffffffffff_01', module: 'listening', activityId: 'listening_gist',
+  contentRef: 'builtin:listening:gist', launch: { kind: 'listening_practice' },
+};
+const OTHER_LISTENING_BLOCK = { ...LISTENING_BLOCK, id: 'asb_ffffffffffffffff_02' };
 const VOICE_BLOCK = {
   ...BLOCK, id: 'asb_dddddddddddddddd_01', module: 'speaking', activityId: 'voice_tutor_recovery',
   contentRef: 'builtin:voice:tutor:recovery', launch: { kind: 'voice_tutor_recovery' },
@@ -58,6 +69,7 @@ function runtimeHarness({ lockManager = createRuntimeLockManager() } = {}) {
   const syncCalls = [];
   const navigations = [];
   const launches = [];
+  let launchProbe = null;
   const listeners = new Map();
   const replays = new Map();
   const failAfterCommit = new Set();
@@ -111,9 +123,8 @@ function runtimeHarness({ lockManager = createRuntimeLockManager() } = {}) {
       let result = replays.get(replayId);
       if (!result) {
         if (path.endsWith('/start')) {
-          const startedBlock = body.blockId === WRITING_BLOCK.id
-            ? WRITING_BLOCK : (body.blockId === READING_BLOCK.id
-              ? READING_BLOCK : (body.blockId === VOICE_BLOCK.id ? VOICE_BLOCK : BLOCK));
+          const startedBlock = [WRITING_BLOCK, READING_BLOCK, VOICE_BLOCK, VOCABULARY_BLOCK, LISTENING_BLOCK, OTHER_LISTENING_BLOCK]
+            .find(({ id }) => id === body.blockId) ?? BLOCK;
           const claimCharacter = String.fromCharCode(97 + startClaimSequence % 20);
           startClaimSequence += 1;
           result = startRecoveryAttempt ? {
@@ -139,14 +150,19 @@ function runtimeHarness({ lockManager = createRuntimeLockManager() } = {}) {
           },
           nextAction: { type: 'review_plan' },
         };
-        else result = {
+        else {
+          const completedBlock = [VOCABULARY_BLOCK, LISTENING_BLOCK, OTHER_LISTENING_BLOCK]
+            .find(({ id }) => id === body.blockId) ?? BLOCK;
+          result = {
           session: { id: SESSION_ID, status: 'in_progress' },
           execution: { revision: 2, readyToFinish: true },
-          completedBlock: { blockId: BLOCK.id, evidenceQuality: 'client_reported' },
+          completedBlock: { blockId: body.blockId, evidenceQuality: 'client_reported',attempt:body.attempt,
+            module: completedBlock.module, activityId: completedBlock.activityId },
           profileChange: { evidenceSourceCountBefore: 0, evidenceSourceCountAfter: 1 },
           planChange: { reasonCode: 'learning_block_completed' },
           nextAction: { type: 'finish_session' },
-        };
+          };
+        }
         replays.set(replayId, result);
       }
       const matchingFailure = [...failAfterCommit].find((suffix) => path.endsWith(suffix));
@@ -187,17 +203,20 @@ function runtimeHarness({ lockManager = createRuntimeLockManager() } = {}) {
   };
   vm.runInNewContext(runtimeSource, {
     window, localStorage, navigator, console,
+    readingSavedWorkMetadata,
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     nav: (screen) => navigations.push(screen),
-    launchAdaptiveActivity: async (descriptor, _contentRef, authorityCurrent) => {
+    launchAdaptiveActivity: async (descriptor, _contentRef, authorityCurrent, options) => {
       if (authorityCurrent && authorityCurrent() !== true) return false;
-      launches.push(descriptor); return true;
+      launches.push(descriptor);
+      return launchProbe ? launchProbe(options, authorityCurrent) : true;
     },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}` },
     Date, JSON, Math, Number, String, Boolean, Object, Array, Promise, RegExp, Error,
   });
   return {
     runtime: window.__adaptiveRuntimeTest, requests, syncCalls, navigations, launches, values, lockManager,
+    setLaunchProbe(callback) { launchProbe = callback; },
     setOnline(value) { online = value; },
     setOwner(value) { if(value==null)values.delete('eb_current');else values.set('eb_current',value); },
     setOwnerGeneration(value) { ownerGeneration = value; },
@@ -227,6 +246,77 @@ test('every adaptive operation is serialized by the owner runtime lock and launc
   ]);
   assert.match(rawSource, /locks\.request\('easyboost-adaptive-runtime:'/u);
   assert.match(rawSource, /launchAdaptiveActivity\([^;]+runtimeAuthorityCurrent/u);
+});
+
+test('opening and resuming a block passes its durable identity after releasing the module journal lock', async () => {
+  const harness = runtimeHarness();
+  harness.setLaunchProbe((options) => {
+    assert.equal(options?.adaptiveBinding?.sessionId, SESSION_ID);
+    assert.equal(options.adaptiveBinding.blockId, READING_BLOCK.id);
+    assert.equal(options.adaptiveBinding.expectedRevision, 1);
+    return harness.lockManager.request('easyboost-owner-incarnation:adaptive-owner', {}, () => true);
+  });
+  assert.equal(await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, READING_BLOCK, { revision: 0 }), true);
+  assert.equal(await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, READING_BLOCK, { revision: 1 }), true);
+  assert.equal(harness.launches.length, 2);
+  assert.equal(harness.requests.filter((item) => item.path.endsWith('/start')).length, 1);
+});
+
+test('concurrent reentry joins one module launch', async () => {
+  const harness = runtimeHarness();
+  let arrived;
+  const opened = new Promise((resolve) => { arrived = resolve; });
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  harness.setLaunchProbe(() => { arrived(); return wait; });
+  const first = harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, BLOCK, { revision: 0 });
+  await opened;
+  const second = harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, BLOCK, { revision: 1 });
+  await harness.lockManager.idle();
+  release(true);
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(harness.launches.length, 1);
+});
+
+test('a late module cannot open after its plan block has advanced', async () => {
+  const harness = runtimeHarness();
+  let arrived;
+  const opened = new Promise((resolve) => { arrived = resolve; });
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  harness.setLaunchProbe(async (_, canCommit) => {
+    arrived();
+    await wait;
+    assert.equal(canCommit(), false);
+    return false;
+  });
+  const first = harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, BLOCK, { revision: 0 });
+  await opened;
+  await harness.runtime.completeAdaptiveModuleActivity({
+    module: BLOCK.module, activityId: BLOCK.activityId, score: 1, maxScore: 1,
+  });
+  release();
+  await assert.rejects(first, { code: 'OWNER_CHANGED' });
+});
+
+test('planned attempt UUID is used once and never applied to a different block', async () => {
+  const harness = runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, BLOCK, { revision: 0 });
+  const attempt = {
+    module: BLOCK.module, activityId: BLOCK.activityId, score: 1, maxScore: 1,
+    attemptId: '00000000-0000-4000-8000-123456789012',
+  };
+  const stale = await harness.runtime.completeAdaptiveModuleActivity({
+    ...attempt, planBlockKey: SESSION_ID + '/asb_aaaaaaaaaaaaaaaa_02',
+  });
+  assert.equal(stale?.terminal, true);
+  assert.equal(stale?.reason, 'adaptive_context_changed');
+  assert.equal(harness.syncCalls.length, 0);
+  const bound = { ...attempt, planBlockKey: SESSION_ID + '/' + BLOCK.id };
+  assert.ok(await harness.runtime.completeAdaptiveModuleActivity(bound));
+  assert.equal(harness.syncCalls[0].payload.id, attempt.attemptId);
+  assert.ok((await harness.runtime.completeAdaptiveModuleActivity(bound))?.alreadyRecorded);
+  assert.equal(harness.syncCalls.length, 1);
 });
 
 test('every adaptive runtime request sends and verifies the exact owner contract', async () => {
@@ -350,6 +440,104 @@ test('offline completion stays pending and is never displayed as a completed ada
   assert.equal(harness.requests.filter((item) => item.path === '/api/v1/module-attempts').length, 0);
 });
 
+test('vocabulary plan keeps its lesson ID and validated summary across offline retry',async()=>{
+  const harness=runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({id:SESSION_ID},VOCABULARY_BLOCK,{revision:0});
+  harness.setOnline(false);
+  const attemptId='00000000-0000-4000-8000-000000000055';
+  const summary=buildVocabularyModuleAttempt([{word:'reliable',mode:'english_production',
+    outcome:'correct',independentSuccess:true}],{id:attemptId,activity:VOCABULARY_BLOCK.activityId});
+  const queued=await harness.runtime.completeAdaptiveModuleActivity({module:'vocabulary',
+    activityId:VOCABULARY_BLOCK.activityId,score:summary.score,maxScore:summary.maxScore,
+    durationMs:65_000,attemptId,metadata:summary.metadata});
+  assert.equal(queued.queued,true);
+  const saved=harness.runtime.adaptiveRuntimeSnapshot();
+  assert.equal(saved.active.pending.payload.id,attemptId);
+  assert.equal(saved.active.pending.payload.metadata.summaryVersion,'vocabulary-session-summary-v1');
+  harness.setOnline(true);
+  await harness.runtime.resumeAdaptiveExecution();
+  const sent=harness.requests.find(row=>row.method==='SYNC_ATTEMPT');
+  assert.equal(sent.body.id,attemptId);
+  assert.equal(sent.body.metadata.objectiveCorrect,1);
+});
+
+test('older pending vocabulary completion without summary keeps its original ID',async()=>{
+  const harness=runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({id:SESSION_ID},VOCABULARY_BLOCK,{revision:0});
+  harness.setOnline(false);
+  await harness.runtime.completeAdaptiveModuleActivity({module:'vocabulary',
+    activityId:VOCABULARY_BLOCK.activityId,score:1,maxScore:1,durationMs:65_000});
+  const saved=harness.runtime.adaptiveRuntimeSnapshot(),id=saved.active.pending.payload.id;
+  assert.equal(Object.hasOwn(saved.active.pending.payload,'metadata'),false);
+  harness.setOnline(true);await harness.runtime.resumeAdaptiveExecution();
+  assert.equal(harness.requests.find(row=>row.method==='SYNC_ATTEMPT').body.id,id);
+});
+
+test('retrying the same vocabulary result acknowledges durable pending and completed work',async()=>{
+  const harness=runtimeHarness();await harness.runtime.beginAdaptiveBlock({id:SESSION_ID},VOCABULARY_BLOCK,{revision:0});
+  harness.setOnline(false);
+  const attemptId='00000000-0000-4000-8000-000000000057';
+  const summary=buildVocabularyModuleAttempt([{word:'reliable',mode:'english_production',outcome:'correct',independentSuccess:true}],{id:attemptId});
+  const payload={module:'vocabulary',activityId:VOCABULARY_BLOCK.activityId,score:1,maxScore:1,
+    durationMs:65_000,attemptId,metadata:summary.metadata};
+  await harness.runtime.completeAdaptiveModuleActivity(payload);
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity({...payload,durationMs:70_000})).queued,true);
+  assert.equal(await harness.runtime.completeAdaptiveModuleActivity({...payload,attemptId:'00000000-0000-4000-8000-000000000058'}),false);
+  harness.setOnline(true);await harness.runtime.resumeAdaptiveExecution();
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity(payload)).alreadyRecorded,true);
+  assert.equal(harness.syncCalls.length,1);
+});
+
+test('Listening completes one captured adaptive block with the same UUID after offline replay', async () => {
+  const harness = runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, LISTENING_BLOCK, { revision: 0 });
+  const listeningBinding = { sessionId: SESSION_ID, blockId: LISTENING_BLOCK.id, expectedRevision: 1 };
+  const attemptId = '00000000-0000-4000-8000-000000000075';
+  const payload = {
+    module: 'listening', activityId: LISTENING_BLOCK.activityId, score: 3, maxScore: 6,
+    durationMs: 65_000, attemptId, listeningBinding,
+  };
+  harness.setOnline(false);
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity(payload)).queued, true);
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active.pending.payload.id, attemptId);
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity(payload)).alreadyQueued, true);
+  harness.setOnline(true);
+  harness.failAfterCommitOnce('/advance');
+  await harness.runtime.resumeAdaptiveExecution();
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active.pending.attempt.id, attemptId);
+  await harness.runtime.resumeAdaptiveExecution();
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().lastResult.completedBlock.attempt.id, attemptId);
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity(payload)).alreadyRecorded, true);
+  assert.equal(harness.syncCalls.length, 1);
+});
+
+test('Listening cannot replay a durable completion into a different adaptive block of the same activity', async () => {
+  const harness = runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, OTHER_LISTENING_BLOCK, { revision: 0 });
+  const result = await harness.runtime.completeAdaptiveModuleActivity({
+    module: 'listening', activityId: LISTENING_BLOCK.activityId, score: 3, maxScore: 6,
+    durationMs: 65_000, attemptId: '00000000-0000-4000-8000-000000000076',
+    listeningBinding: { sessionId: SESSION_ID, blockId: LISTENING_BLOCK.id, expectedRevision: 1 },
+  });
+  assert.equal(result.terminal, true);
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active.blockId, OTHER_LISTENING_BLOCK.id);
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active.pending, null);
+  assert.equal(harness.syncCalls.length, 0);
+});
+
+test('an accepted module attempt stays recoverable while advancing the plan awaits its response',async()=>{
+  const harness=runtimeHarness();await harness.runtime.beginAdaptiveBlock({id:SESSION_ID},BLOCK,{revision:0});
+  const deferred=harness.deferOnce('/advance');
+  const completion=harness.runtime.completeAdaptiveModuleActivity({module:'grammar',activityId:BLOCK.activityId,score:1,maxScore:1});
+  await deferred.started;
+  try{
+    const snapshot=harness.runtime.adaptiveRuntimeSnapshot();
+    assert.equal(snapshot?.active?.pending?.phase,'advance');
+    assert.equal(Object.hasOwn(snapshot.active.pending,'payload'),false);
+    assert.equal(snapshot.active.pending.attempt.id,harness.syncCalls[0].payload.id);
+  }finally{deferred.release();await completion;}
+});
+
 test('Reading completion persists only when its canonical content reference matches the active launch', async () => {
   const harness = runtimeHarness();
   await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, READING_BLOCK, { revision: 0 });
@@ -359,6 +547,7 @@ test('Reading completion persists only when its canonical content reference matc
     readingSetRevision: 1, readingKind: 'task11', readingCefr: 'B1',
     readingContentRef: READING_BLOCK.contentRef,
     readingAttemptId: 'reading-training-01', readingSlice: 'detail',
+    readingCatalogRevision: 1, readingAnswers: '012345',
   };
   assert.equal(await harness.runtime.completeAdaptiveModuleActivity({
     module: 'reading', activityId: 'reading_gaps', score: 6, maxScore: 6,
@@ -391,7 +580,7 @@ test('the exact queued attempt flushes before advance and returns to the plan on
   assert.equal(JSON.stringify(advanceRequest.body.attempt), JSON.stringify({ type: 'module', id: attemptId }));
   assert.equal(result.execution.readyToFinish, true);
   assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active, null);
-  assert.equal(JSON.stringify(harness.navigations), JSON.stringify(['scr10']));
+  assert.equal(JSON.stringify(harness.navigations), JSON.stringify(['aisy-plan']));
 });
 
 test('a recreated same-name owner cannot resume an adaptive claim from an older incarnation', async () => {
@@ -615,7 +804,7 @@ test('a consumed attempt is recovered by an exact durable advance without issuin
   assert.deepEqual(advances[0].body, advances[1].body);
   assert.deepEqual(advances[0].body.attempt, attempt);
   assert.equal(harness.runtime.adaptiveRuntimeSnapshot().control, null);
-  assert.deepEqual(harness.navigations, ['scr10']);
+  assert.deepEqual(harness.navigations, ['aisy-plan']);
 });
 
 test('a lost break response is replayed exactly and returns only after confirmation', async () => {
@@ -634,7 +823,7 @@ test('a lost break response is replayed exactly and returns only after confirmat
   assert.equal(advances[0].key, advances[1].key);
   assert.deepEqual(advances[0].body, advances[1].body);
   assert.equal(harness.runtime.adaptiveRuntimeSnapshot().control, null);
-  assert.deepEqual(harness.navigations, ['scr10']);
+  assert.deepEqual(harness.navigations, ['aisy-plan']);
 });
 
 test('a lost finish response replays exactly and preserves the durable summary', async () => {
@@ -655,7 +844,7 @@ test('a lost finish response replays exactly and preserves the durable summary',
   const completed = harness.runtime.adaptiveRuntimeSnapshot();
   assert.equal(completed.control, null);
   assert.equal(completed.lastResult.summary.actualMinutes, 28);
-  assert.deepEqual(harness.navigations, ['scr10']);
+  assert.deepEqual(harness.navigations, ['aisy-plan']);
 });
 
 test('runtime is owner-bound and cannot resume or render after an account switch', async () => {
@@ -687,7 +876,7 @@ test('confirmed writing evidence keeps the paid review open until the learner re
   assert.deepEqual(harness.navigations, []);
   assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active, null);
   harness.runtime.openAdaptivePlan();
-  assert.deepEqual(harness.navigations, ['scr10']);
+  assert.deepEqual(harness.navigations, ['aisy-plan']);
 });
 
 test('replacement controls close for local pending, claimed, started, or completed execution', () => {
@@ -709,4 +898,27 @@ test('replacement controls close for local pending, claimed, started, or complet
   assert.equal(available(session, { ...execution, revision: 1 }, { active: null, control: null }), false);
   assert.equal(available(session, { ...execution, startedAt: '2026-08-08T10:00:00.000Z' }, { active: null, control: null }), false);
   assert.equal(available(session, { ...execution, completedBlockIds: [BLOCK.id] }, { active: null, control: null }), false);
+});
+
+test('replaying an offline completion remembers expiry for the exact plan attempt', async () => {
+  const harness = runtimeHarness();
+  await harness.runtime.beginAdaptiveBlock({ id: SESSION_ID }, BLOCK, { revision: 0 });
+  const payload = {
+    module: BLOCK.module, activityId: BLOCK.activityId, score: 4, maxScore: 5,
+    planBlockKey: SESSION_ID + '/' + BLOCK.id,
+    attemptId: '00000000-0000-4000-8000-000000000075',
+  };
+  harness.setOnline(false);
+  assert.equal((await harness.runtime.completeAdaptiveModuleActivity(payload)).queued, true);
+  harness.setOnline(true);
+  harness.setSyncAttemptResult({ status: 'terminal_rejected', code: 'ADAPTIVE_EXECUTION_CLAIM_EXPIRED' });
+  await assert.rejects(harness.runtime.resumeAdaptiveExecution(),
+    (error) => error?.code === 'ADAPTIVE_EXECUTION_CLAIM_EXPIRED');
+  assert.equal(harness.runtime.adaptiveRuntimeSnapshot().active, null);
+  const retry = await harness.runtime.completeAdaptiveModuleActivity(payload);
+  assert.equal(retry?.terminal, true, 'the expired result remains actionable after its claim was cleared');
+  assert.equal(harness.syncCalls.length, 1, 'reopening the same result never resends its expired claim');
+  assert.notEqual((await harness.runtime.completeAdaptiveModuleActivity({
+    ...payload, attemptId: '00000000-0000-4000-8000-000000000076',
+  }))?.terminal, true, 'a neighboring attempt cannot consume the expiry marker');
 });

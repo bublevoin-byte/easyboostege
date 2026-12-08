@@ -27,7 +27,13 @@ const studentAnswer = (max) => z.string().trim().min(20).max(max)
 // server-selected official fragment instead of asking the provider to truncate it again.
 // v8 binds the official task-38 published-source overlap rule to the pinned assignment corpus.
 // v9 separates the reusable rule from a concrete teaching example in every feedback item.
-export const WRITING_PROMPT_VERSION = 'writing-v9';
+// v10 grounds feedback in the assessed answer and aligns deterministic zero reasons with its score.
+// v11 keeps structural recognition as a hint and preserves an explicitly authored task-38 plan.
+// v12 removes the ambiguity between optional stylistic advice and required teaching examples.
+// v12 remains a separate evaluation candidate and archive reader. Learner writing uses
+// the released v9 prompt and parser until there is an explicit selection of another version.
+export const WRITING_PROMPT_VERSION = 'writing-v12';
+export const RELEASED_WRITING_PROMPT_VERSION = 'writing-v9';
 
 const task37AssignmentSchema = z.object({
   from: z.string().trim().min(1).max(40),
@@ -42,7 +48,9 @@ const tableRowSchema = z.object({
 
 const task38AssignmentSchema = z.object({
   topic: z.string().trim().min(1).max(300),
+  surveyQuestion: z.string().trim().min(1).max(500).optional(),
   rows: z.array(tableRowSchema).min(3).max(8),
+  plan: z.array(z.string().trim().min(1).max(500)).length(5).optional(),
 }).strict();
 
 /*
@@ -211,7 +219,7 @@ export function prepareWritingEvaluation(input) {
   };
 }
 
-export function prepareWritingPrompt(input) {
+export function prepareWritingPrompt(input, options) {
   const evaluation = prepareWritingEvaluation(input);
   return {
     ...evaluation,
@@ -219,11 +227,12 @@ export function prepareWritingPrompt(input) {
       ...input,
       answer: evaluation.evaluatedAnswer,
       evaluationScope: evaluation.scope,
-    }),
+    }, options),
   };
 }
 
-export function buildWritingPrompt(input) {
+export function buildWritingPrompt(input, { promptVersion = WRITING_PROMPT_VERSION } = {}) {
+  const released = promptVersion === RELEASED_WRITING_PROMPT_VERSION;
   const rules = rulesFor(input);
   const system = [
     'Ты эксперт письменной части ЕГЭ по английскому языку.',
@@ -235,7 +244,11 @@ export function buildWritingPrompt(input) {
 
   const assignment = input.taskType === 'writing_37'
     ? `Входящее письмо от ${input.assignment.from}: ${JSON.stringify(input.assignment.stimulus)}. Ученик должен ответить на три вопроса из письма и задать ровно три вопроса по теме ${JSON.stringify(input.assignment.questionsTopic)}.`
-    : `Тема проекта: ${JSON.stringify(input.assignment.topic)}. Данные таблицы: ${input.assignment.rows.map((row) => `${row.label} — ${row.percent}%`).join('; ')}. План: вступление о цели проекта; 2–3 факта из таблицы; 1–2 сравнения; проблема и решение; вывод с мнением.`;
+    : `Тема проекта: ${JSON.stringify(input.assignment.topic)}. Данные таблицы: ${input.assignment.rows.map((row) => `${row.label} — ${row.percent}%`).join('; ')}. ${released
+      ? 'План: вступление о цели проекта; 2–3 факта из таблицы; 1–2 сравнения; проблема и решение; вывод с мнением.'
+      : input.assignment.plan
+      ? `Точный план задания:\n${input.assignment.plan.map((point, index) => `${index + 1}. ${JSON.stringify(point)}`).join('\n')}\nАспекты 4 и 5 оценивай по точной теме проблемы и итогового мнения в пунктах 4 и 5 этого плана. Не заменяй их общей темой проекта.`
+      : 'Общий план: вступление о цели проекта; 2–3 факта из таблицы; 1–2 сравнения; проблема и решение; вывод с мнением. Точный исходный план не предоставлен: не придумывай дополнительные ограничения темы проблемы или заключения и не снижай балл за невыполнение непредоставленного требования.'}`;
 
   const criteria = rules.criteria.map(([name, max]) => `${name}: максимум ${max}`).join('; ');
   const promptWords = input.evaluationScope?.fullWords ?? countWords(input.answer, {
@@ -314,27 +327,43 @@ export function buildWritingPrompt(input) {
     ...aspects,
   ].join('\n');
 
-  const facts = analyzeWriting(input);
+  const factOptions = { tolerantStructure: !released };
+  const facts = analyzeWriting(input, factOptions);
   if (input.evaluationScope) facts.words = input.evaluationScope.fullWords;
   const user = [
     `Тип задания: ${input.taskType}. Целевой требуемый объём: ${rules.minWords}–${rules.maxWords} слов. Граница оценивания: ${gradableBounds.minimum}–${gradableBounds.maximum} слов.`,
     input.assessmentContext
       ? `Immutable assessment context: ${JSON.stringify(input.assessmentContext)}.` : '',
     assignment,
+    ...(released ? [] : [
+      input.taskType === 'writing_38'
+        ? (input.assignment.surveyQuestion
+          ? `Вопрос опроса: ${JSON.stringify(input.assignment.surveyQuestion)}. Толкуй варианты и проценты как ответы именно на этот вопрос; не подменяй его другой формулировкой.`
+          : 'Вопрос опроса не указан в сохранённом условии. Не выдумывай его формулировку и не снижай балл за несоответствие непредоставленному вопросу. Оценивай только то, что следует из темы, подписей и данных; неуточнённый смысл не приписывай ученику как ошибку.')
+        : '',
+    ]),
     `Критерии: ${criteria}. Общий максимум: ${rules.overallMax}.`,
     aspectScheme,
     zeroRules,
     input.evaluationScope
       ? `Сервер определил полный объём: ${input.evaluationScope.fullWords} слов. Официальная граница отсчёта: ${input.evaluationScope.evaluatedWords} слов; переданный фрагмент заканчивается на разрешённой правилами ФИПИ границе целого вопроса или предложения.`
       : '',
-    describeFacts(facts, input.taskType),
+    describeFacts(facts, input.taskType, factOptions),
     `Верни JSON следующей формы: ${JSON.stringify(responseShape)}.`,
     // Section 10.4 rejects a review that carries an angle bracket, and v3 taught the model to write
     // one: it echoed the word-limit rule back as a comparison. The guard is right, so the prompt
     // states the ban instead of leaving the model to trip over it.
     'Ни в одном текстовом поле не ставь угловые скобки — знаки «больше» и «меньше». Сравнения пиши словами: «объём превышен», «больше половины». Разбор с такими знаками отвергается целиком.',
     'Укажи не более пяти самых важных ошибок. Не придумывай фрагменты, которых нет в ответе.',
-    'В каждой ошибке поле note формулирует переиспользуемое правило, а example даёт один короткий пример применения этого правила, отличный от wrong и right. Для замечания без исправления example может быть пустой строкой.',
+    ...(released ? [
+      'В каждой ошибке поле note формулирует переиспользуемое правило, а example даёт один короткий пример применения этого правила, отличный от wrong и right. Для замечания без исправления example может быть пустой строкой.',
+    ] : [
+      'Поле wrong — дословная непрерывная цитата из переданного оцениваемого ответа: не исправляй её, не склеивай разные места и не добавляй многоточие. Для пропущенного аспекта, отсутствующего вопроса или замечания об объёме оставь wrong пустым, а в note назови конкретный пропуск.',
+      'Порядок замечаний: сначала err, влияющие на балл, затем warn. Первым поставь нарушение, которое мешает выполнить задание; затем языковую ошибку. При снижении балла объясни основание в замечаниях и свяжи его с названием критерия. Итог и главный совет должны соответствовать баллам.',
+      'Допустимый вариант выражения мысли не является ошибкой. Не заменяй корректную формулировку только по стилистическому предпочтению: такое пожелание необязательно и не снижает балл. Предложенное right — один возможный вариант, а не единственный допустимый ответ.',
+      'Помоги ученику самостоятельно исправить текст: в sub дай одно конкретное действие по главному замечанию. Не переписывай всё письмо или эссе; исправление right ограничь нужным фрагментом.',
+      'В каждой ошибке поле note формулирует переиспользуемое правило, а example даёт один короткий пример применения этого правила, отличный от wrong и right. Для каждого kind: "err" пример example обязателен, даже если поле right пустое. При непустом right пример example тоже обязателен. Только у kind: "warn" с пустым right поле example может быть пустой строкой. Не копируй в example содержимое wrong или right.',
+    ]),
     'Поле kind принимает ровно два значения: "err" — нарушение, снижающее балл; "warn" — недочёт, балл за который не снижается. Третьего значения нет. Невыполненный пункт плана, неотвеченный вопрос и нарушение объёма — это kind: "err".',
     `Ответ ученика: ${JSON.stringify(input.answer)}`,
   ].join('\n');
@@ -375,7 +404,29 @@ function validateWritingScoreContract(review, rules) {
   return review;
 }
 
-export function parseAndValidateWritingReview(raw, input) {
+function normalizedEvidence(text) {
+  return String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u02bc]/gu, "'")
+    .replace(/\s+/gu, ' ').trim();
+}
+
+function validateWritingEvidence(review, input) {
+  const assessed = normalizedEvidence(prepareWritingEvaluation(input).evaluatedAnswer);
+  for (const error of review.errors) {
+    const quote = normalizedEvidence(error.wrong);
+    if (quote && !assessed.includes(quote)) throw new Error('AI_RESPONSE_INVALID_EVIDENCE');
+  }
+}
+
+function explainDeterministicZero(review, { verdict, sub, title, note, example }) {
+  review.overall_got = 0;
+  for (const criterion of review.criteria) criterion.got = 0;
+  review.verdict = verdict;
+  review.sub = sub;
+  review.errors = [{ title, wrong: '', right: '', kind: 'err', note, example },
+    ...review.errors.filter((error) => error.title !== title)].slice(0, 5);
+}
+
+function parseWritingReview(raw, input, { teachingContract = false, validateEvidence = teachingContract } = {}) {
   let parsed;
   try {
     parsed = JSON.parse(String(raw).replace(/```json|```/gi, '').trim());
@@ -397,7 +448,23 @@ export function parseAndValidateWritingReview(raw, input) {
   }
   validateWritingScoreContract(review, rules);
 
+  if (validateEvidence) validateWritingEvidence(review, input);
+  if (teachingContract) {
+    review.errors.sort((left, right) => Number(left.kind === 'warn') - Number(right.kind === 'warn'));
+  }
+
   if (actualWords < Math.round(rules.minWords * 0.9)) {
+    if (teachingContract) {
+      const minimum = Math.round(rules.minWords * 0.9);
+      explainDeterministicZero(review, {
+        verdict: 'Недостаточный объём для оценивания',
+        sub: `Дополни ответ своими словами до ${rules.minWords}–${rules.maxWords} слов, раскрыв все пункты задания, затем отправь новую версию.`,
+        title: 'Сначала дополни ответ',
+        note: `В ответе ${actualWords} слов. Оценивание начинается с ${minimum} слов; при меньшем объёме за всё задание выставляется ноль. Целевой объём — ${rules.minWords}–${rules.maxWords} слов.`,
+        example: 'Добавь содержательную причину или деталь: I enjoy cooking because it helps me relax.',
+      });
+      return review;
+    }
     review.overall_got = 0;
     for (const criterion of review.criteria) criterion.got = 0;
   }
@@ -406,6 +473,16 @@ export function parseAndValidateWritingReview(raw, input) {
     const evaluation = prepareWritingEvaluation(input);
     const overlap = egeWritingPublishedSourceOverlap(evaluation.evaluatedAnswer, input.assignment);
     if (overlap.exceedsThirtyPercent) {
+      if (teachingContract) {
+        explainDeterministicZero(review, {
+          verdict: 'Слишком много совпадений с источником',
+          sub: 'Переформулируй совпавшие части своими словами, сохранив смысл и данные таблицы, затем проверь новую версию.',
+          title: 'Вырази данные и мысли своими словами',
+          note: `Точные совпадения с опубликованными источниками занимают ${overlap.matchedWords} из ${overlap.totalWords} оцениваемых слов — больше 30 %. По правилу оценивания это означает ноль за задание.`,
+          example: 'Например, факт из таблицы можно передать своими словами: Reading is the most popular choice among the respondents.',
+        });
+        return review;
+      }
       review.overall_got = 0;
       for (const criterion of review.criteria) criterion.got = 0;
       review.errors = [{
@@ -419,6 +496,13 @@ export function parseAndValidateWritingReview(raw, input) {
   return review;
 }
 
+export function parseAndValidateWritingReview(raw, input, { promptVersion = WRITING_PROMPT_VERSION } = {}) {
+  return parseWritingReview(raw, input, {
+    teachingContract: promptVersion !== RELEASED_WRITING_PROMPT_VERSION,
+    validateEvidence: true,
+  });
+}
+
 const LEGACY_WRITING_EXAMPLE_NOTICE = 'Архивный разбор до writing-v9 не содержал отдельного примера.';
 
 /* Provider output is always parsed by the strict live contract above. Persisted v1-v8 reviews
@@ -426,9 +510,13 @@ const LEGACY_WRITING_EXAMPLE_NOTICE = 'Архивный разбор до writin
  * with an honest archival notice instead of inventing a teaching sentence. */
 export function parseStoredWritingReview(review, input, promptVersion) {
   const version = String(promptVersion || '');
-  if (version === WRITING_PROMPT_VERSION) {
+  // v11/v12 change supplied prompt context, not the v10 grading/grounding contract.
+  if (version === WRITING_PROMPT_VERSION || ['writing-v10', 'writing-v11'].includes(version)) {
     return parseAndValidateWritingReview(JSON.stringify(review), input);
   }
+  // v9 did not require grounded quotes or canonical teaching priority. Retain its exact contract
+  // for stored evidence; upgrading a prompt must not make an earlier completed review unreadable.
+  if (version === RELEASED_WRITING_PROMPT_VERSION) return parseWritingReview(JSON.stringify(review), input);
   if (!/^writing-v[1-8]$/u.test(version)) {
     throw Object.assign(new Error('WRITING_STORED_PROMPT_VERSION_UNSUPPORTED'), {
       code: 'WRITING_STORED_PROMPT_VERSION_UNSUPPORTED',

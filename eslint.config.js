@@ -2,7 +2,8 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'backups/**', 'tts-cache/**', 'pwa-compat/**'],
+    // Deployment contexts are generated copies, checked by artifact verification rather than as Node source.
+    ignores: ['node_modules/**', 'dist/**', 'backups/**', 'tts-cache/**', 'pwa-compat/**', '.scratch/**/context/**', '.scratch/words-clarity-20260926/deploy/source/**'],
   },
   {
     files: ['**/*.js'],

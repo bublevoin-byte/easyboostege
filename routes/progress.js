@@ -4,6 +4,8 @@ import { rateLimit } from 'express-rate-limit';
 import { validateProgress } from '../validation/api-input.js';
 import { moduleAttemptSchema } from '../validation/module-attempt.js';
 import { requiresServerAssessment } from '../adaptive-learning/evidence-policy.js';
+import { validReadingParticipationSubmission } from '../reading/report.js';
+import { READING_FULL_COMMIT_MARKER, fullReadingAttemptId } from '../reading/full-submissions.js';
 import { wordProgressBatchSchema } from '../validation/word-progress.js';
 import { errorBankBatchSchema } from '../validation/error-bank.js';
 import {
@@ -14,6 +16,8 @@ import { learnerPreferencesSchema } from '../validation/learner-preferences.js';
 import { grammarMasteryBatchSchema, grammarMasteryEventSchema } from '../validation/grammar-mastery.js';
 import { grammarRecommendationResolveSchema } from '../validation/grammar-recommendation.js';
 import { bindResponseOwner, requireExpectedOwner } from '../middleware/expected-owner.js';
+import { calculateLearningRewards } from '../services/vocabulary-rewards.js';
+import { grammarMissionObjectiveTitle } from '../services/grammar-missions.js';
 import { GRAMMAR_CATALOG } from '../public/grammar-catalog.js';
 import { EasyBoostGrammar } from '../public/modules/grammar.js';
 import {
@@ -24,6 +28,7 @@ import {
 } from '../services/grammar-recommendation.js';
 
 const MAX_MODULES_PER_REQUEST = 64;
+const MODULE_ATTEMPT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 function requireIntendedOwner(req, res) {
   const owner = typeof req.body?.owner === 'string' ? req.body.owner : '';
@@ -47,6 +52,7 @@ function parseStructuredProgressModules(progress) {
     return { ok: false, code: 'SERVER_OWNED_GRAMMAR_MASTERY' };
   }
   delete data.grammarRunner;
+  delete data.readingFullProgress;
   delete data.works;
   delete data.essays;
   delete data.writingAttemptIds;
@@ -85,6 +91,18 @@ export function createProgressRoutes({
     try {
       if (!requireExpectedOwner(req, res)) return;
       const progress = await db.getProgress(req.user); bindResponseOwner(res, req.user); res.json(progress);
+    } catch (error) { next(error); }
+  });
+
+  router.get('/api/v1/learning-rewards', auth, async (req, res, next) => {
+    try {
+      if (!requireExpectedOwner(req, res)) return;
+      const [attempts, words, checks, missionFacts] = await Promise.all([
+        db.getLearningRewardFacts(req.user), db.getWordProgress(req.user),db.getLearningRewardChecks(req.user),
+        db.getGrammarMissionFacts(req.user),
+      ]);
+      bindResponseOwner(res, req.user);
+      res.json(calculateLearningRewards(attempts, words, checks, missionFacts, grammarMissionObjectiveTitle));
     } catch (error) { next(error); }
   });
 
@@ -288,12 +306,38 @@ export function createProgressRoutes({
     }
   });
 
+  router.get('/api/v1/listening/attempts/:id/receipt', auth, async (req, res, next) => {
+    try {
+      if (!requireExpectedOwner(req, res)) return;
+      const { id } = req.params;
+      if (!MODULE_ATTEMPT_UUID.test(id)) return res.status(400).json({ error: {
+        code: 'VALIDATION_ERROR', message: 'Некорректный идентификатор попытки.',
+      } });
+      const attempt = await db.getModuleAttempt(req.user, id);
+      const receipt = attempt?.module === 'listening' ? {
+        activity: attempt.activity,
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        durationMs: attempt.duration_ms,
+        recordedAt: attempt.created_at,
+      } : null;
+      bindResponseOwner(res, req.user);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ id, receipt });
+    } catch (error) { next(error); }
+  });
+
   router.post('/api/v1/module-attempts', auth, perUserLimiter(240, 'Слишком много результатов за короткое время.'), async (req, res, next) => {
     try {
       if (!requireIntendedOwner(req, res)) return;
       const { owner: _intendedOwner, ...attemptBody } = req.body || {};
       const parsed = moduleAttemptSchema.safeParse(attemptBody);
       if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректные данные попытки.' } });
+      if (Object.hasOwn(parsed.data.metadata, READING_FULL_COMMIT_MARKER)
+        || (parsed.data.adaptiveExecutionClaim && fullReadingAttemptId(parsed.data))
+        || !validReadingParticipationSubmission(parsed.data)) {
+        return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректные данные незавершённого раздела чтения.' } });
+      }
       if (requiresServerAssessment(parsed.data.module)) {
         return res.status(400).json({ error: {
           code: 'SERVER_ASSESSMENT_REQUIRED',
@@ -316,6 +360,8 @@ export function createProgressRoutes({
         ADAPTIVE_EXECUTION_CLAIM_EXPIRED: [410, 'ADAPTIVE_EXECUTION_CLAIM_EXPIRED'],
         ADAPTIVE_EXECUTION_CLAIM_CONSUMED: [409, 'ADAPTIVE_EXECUTION_CLAIM_CONSUMED'],
         ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH: [409, 'ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH'],
+        READING_ATOMIC_SUBMISSION_REQUIRED: [409, 'READING_ATOMIC_SUBMISSION_REQUIRED'],
+        READING_ATTEMPT_ID_CONFLICT: [409, 'READING_ATTEMPT_ID_CONFLICT'],
       }[error?.message];
       if (known) return res.status(known[0]).json({ error: { code: known[1] } });
       return next(error);
@@ -327,7 +373,7 @@ export function createProgressRoutes({
       if (!requireExpectedOwner(req, res)) return;
       const parsed = wordProgressBatchSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректный прогресс слов.' } });
-      const result = await db.upsertWordProgress(req.user, parsed.data.words);
+      const result = await db.upsertWordProgress(req.user, parsed.data.words,parsed.data.rewardChecks||[]);
       bindResponseOwner(res, req.user); res.json(result);
     } catch (error) { next(error); }
   });

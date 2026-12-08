@@ -12,10 +12,10 @@ function validAttemptId(value) {
 
 function scoreForHistory(attempt) {
   const score = attempt?.result?.score;
-  const total = Number(score?.primaryTotal);
+  const total = score?.primaryTotal;
   if (Number.isInteger(total) && total >= 0 && total <= 82) return `${total} из 82`;
-  const minimum = Number(score?.range?.minimum);
-  const maximum = Number(score?.range?.maximum);
+  const minimum = score?.range?.minimum;
+  const maximum = score?.range?.maximum;
   if (Number.isInteger(minimum) && Number.isInteger(maximum)
     && minimum >= 0 && maximum >= minimum && maximum <= 82) return `${minimum}–${maximum} из 82`;
   return 'Оценка ещё не готова';

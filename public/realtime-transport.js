@@ -66,10 +66,18 @@ export function createBrowserRealtimeTransport({
   setTimeoutImpl = (callback, delay) => browser.setTimeout(callback, delay),
   clearTimeoutImpl = (timer) => browser.clearTimeout(timer),
 } = {}) {
+  function prepareAudio() {
+    const context = audioContextFactory();
+    const ready = context.state && context.state !== 'running'
+      ? Promise.resolve(context.resume?.()) : Promise.resolve();
+    ready.catch(() => {});
+    return { context, ready, close: () => context.close?.() };
+  }
   return Object.freeze({
+    prepareAudio,
     async connect({
       ticket, url, onSubtitle = () => {}, onStatus = () => {},
-      onPedagogicalEvent = null, onFailure = () => {},
+      onPedagogicalEvent = null, onFailure = () => {}, onState = () => {}, preparedAudio = null, conversation = false,
     }) {
       const appTicket = String(ticket || '');
       const proxyUrl = proxyWebSocketUrl(url);
@@ -92,6 +100,8 @@ export function createBrowserRealtimeTransport({
       let learnerTurnRequired = false;
       let sessionAcknowledged = false;
       let sessionConfigured = false;
+      let textResponsePending = false;
+      let textTurns = 0;
       let intentionalClose = false;
       let connectSettled = false;
       let resolveConnect;
@@ -181,6 +191,7 @@ export function createBrowserRealtimeTransport({
       }
 
       function playPcm(value) {
+        if (audioContext?.state && audioContext.state !== 'running') { onState('audio-blocked'); return; }
         if (!responseOpen || !value || typeof browser.atob !== 'function' || typeof audioContext.createBuffer !== 'function') return;
         let binary;
         try { binary = browser.atob(value); } catch { return; }
@@ -199,9 +210,10 @@ export function createBrowserRealtimeTransport({
         playbackAt = Math.max(audioContext.currentTime || 0, playbackAt);
         if (responseAudioStartedAt == null) responseAudioStartedAt = audioContext.currentTime || 0;
         output.start(playbackAt);
+        onState('speaking');
         playbackAt += buffer.duration;
         activeOutputs.add(output);
-        output.onended = () => activeOutputs.delete(output);
+        output.onended = () => { activeOutputs.delete(output); if (!closed && !activeOutputs.size && !responseOpen) onState('listening'); };
       }
 
       function interruptAssistant() {
@@ -214,7 +226,7 @@ export function createBrowserRealtimeTransport({
         }
         activeOutputs.clear();
         playbackAt = audioContext?.currentTime || 0;
-        send({ type: 'response.cancel' });
+        if (!conversation) send({ type: 'response.cancel' });
         if (activeAssistantItemId) {
           const elapsed = Math.max(0, Math.min(60_000, Math.round(((audioContext?.currentTime || 0) - (responseAudioStartedAt || 0)) * 1_000)));
           send({
@@ -289,6 +301,8 @@ export function createBrowserRealtimeTransport({
           return closeInvalidStream();
         }
         if (message.type === 'response.created') {
+          textResponsePending = false;
+          onState('thinking');
           const responseId = message.response_id ?? message.response?.id;
           if (typeof responseId !== 'string' || !SAFE_CALL_ID.test(responseId)
             || responseOpen || seenResponseIds.has(responseId) || interruptedResponseIds.has(responseId)
@@ -329,10 +343,17 @@ export function createBrowserRealtimeTransport({
           return;
         }
         if (message.type === 'input_audio_buffer.speech_started') {
+          if (conversation) {
+            for (const output of activeOutputs) { try { output.stop(); } catch {} }
+            activeOutputs.clear(); playbackAt = audioContext?.currentTime || 0;
+          }
+          onState('listening');
           learnerTurnRequired = false;
           if (responseOpen) interruptAssistant();
           return;
         }
+        if (message.type === 'input_audio_buffer.speech_stopped') { onState('thinking'); return; }
+        if (conversation && interruptedResponseIds.has(message.response_id) && message.type !== 'response.done' && message.type !== 'response.cancelled') return;
         if (message.type === 'response.output_item.done') {
           const itemId = lifecycleId(message, 'item_id');
           const item = activeResponse?.items.get(itemId);
@@ -364,6 +385,9 @@ export function createBrowserRealtimeTransport({
           return;
         }
         if (message.type === 'response.done') {
+          if (conversation && activeResponse?.phase === 'awaiting_cancel' && matchesActiveResponse(message)) {
+            activeResponse = null; activeResponseId = null; activeAssistantItemId = null; responseAudioStartedAt = null; onState('listening'); return;
+          }
           if (!responseOpen || activeResponse?.phase !== 'streaming' || !matchesActiveResponse(message)
             || activeResponse.calls.some((call) => !call.event)) return closeInvalidStream();
           responseOpen = false;
@@ -375,6 +399,7 @@ export function createBrowserRealtimeTransport({
             void completeToolResponse(activeResponse);
           } else {
             activeResponse = null;
+            if (!activeOutputs.size) onState('listening');
           }
           return;
         }
@@ -390,7 +415,7 @@ export function createBrowserRealtimeTransport({
           const rawCaption = message.delta || message.transcript || '';
           if (typeof rawCaption !== 'string' || new TextEncoder().encode(rawCaption).byteLength > 4_096) return closeInvalidStream();
           const caption = rawCaption.slice(0, 1_000);
-          if (caption) onSubtitle(caption);
+          if (caption) onSubtitle(caption, { role: message.type === 'conversation.item.input_audio_transcription.completed' ? 'user' : 'assistant', responseId: message.response_id || null });
           return;
         }
         if (message.type === 'response.audio.delta' || message.type === 'response.output_audio.delta') {
@@ -416,33 +441,69 @@ export function createBrowserRealtimeTransport({
       await connected;
 
       return Object.freeze({
-        activate(stream) {
+        async activate(stream) {
           if (closed || !sessionAcknowledged) throw new Error('VOICE_TUTOR_REALTIME_UNAVAILABLE');
           if (sessionConfigured) return;
           if (!stream) throw new Error('VOICE_TUTOR_REALTIME_INVALID');
           try {
-            audioContext = audioContextFactory();
+            const prepared = preparedAudio || prepareAudio();
+            audioContext = prepared.context;
+            if (audioContext.state && audioContext.state !== 'running') await prepared.ready;
+            if (closed) throw new Error('VOICE_TUTOR_REALTIME_UNAVAILABLE');
+            if (audioContext.state && audioContext.state !== 'running') {
+              onState('audio-blocked');
+              throw Object.assign(new Error('AUDIO_RESUME_REQUIRED'), { code: 'AUDIO_RESUME_REQUIRED' });
+            }
+            audioContext.onstatechange = () => {
+              if (!closed && sessionConfigured) onState(audioContext.state === 'running' ? 'listening' : 'audio-blocked');
+            };
             source = audioContext.createMediaStreamSource(stream);
             processor = audioContext.createScriptProcessor(4_096, 1, 1);
             silentGain = audioContext.createGain();
             silentGain.gain.value = 0;
             processor.onaudioprocess = (audioEvent) => {
               const samples = audioEvent.inputBuffer?.getChannelData?.(0);
-              if (samples && sessionConfigured) send({ type: 'input_audio_buffer.append', audio: floatAudioToBase64(samples) });
+              if (samples && sessionConfigured && (!audioContext.state || audioContext.state === 'running')) send({ type: 'input_audio_buffer.append', audio: floatAudioToBase64(samples) });
             };
             source.connect(processor);
             processor.connect(silentGain);
             silentGain.connect(audioContext.destination);
             sessionConfigured = true;
             onStatus('Голосовой репетитор подключён.');
-          } catch {
-            fail();
-            throw new Error('VOICE_TUTOR_REALTIME_UNAVAILABLE');
+            onState('listening');
+          } catch (error) {
+            // Setup failed before sending audio. Ask the proxy for a clean zero-audio
+            // settlement instead of turning a refused browser resume into a full charge.
+            intentionalClose = true;
+            sessionConfigured = false;
+            if (socket.readyState === 1 && !closed) {
+              send({ type: 'easyboost.close' });
+              if (!closed) cleanCloseTimer = setTimeoutImpl(() => cleanup(), 2_000);
+            } else cleanup();
+            throw error;
           }
         },
+        async resumeAudio() {
+          if (closed || !sessionConfigured) throw new Error('VOICE_TUTOR_REALTIME_UNAVAILABLE');
+          await audioContext.resume?.();
+          if (audioContext.state && audioContext.state !== 'running') throw new Error('AUDIO_RESUME_REQUIRED');
+          onState('listening');
+        },
+        sendText(value) {
+          const text = String(value || '').trim();
+          if (!conversation || closed || !sessionConfigured || responseOpen || textResponsePending || !text || text.length > 1000 || textTurns >= 20) return false;
+          textTurns += 1;
+          textResponsePending = true;
+          send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+          send({ type: 'response.create' });
+          onState('thinking');
+          return true;
+        },
         close({ clean = true } = {}) {
-          if (closed) return socketClosed;
+          if (closed || intentionalClose) return socketClosed;
           intentionalClose = true;
+          for (const output of activeOutputs) { try { output.stop(); } catch {} }
+          activeOutputs.clear();
           if (clean && socket.readyState === 1) {
             send({ type: 'easyboost.close' });
             sessionConfigured = false;

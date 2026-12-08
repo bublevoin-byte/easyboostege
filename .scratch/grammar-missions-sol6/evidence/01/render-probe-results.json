@@ -1,0 +1,37 @@
+{
+  "verdict": "FAIL",
+  "results": [
+    {
+      "id": "core.g.1.f.1",
+      "prompt": "My brother _____ (WATCH) TV every evening.",
+      "answer": "watches",
+      "renderedExample": "My brother <strong>watches</strong>  TV every evening.",
+      "unfilledBlank": false,
+      "passed": true
+    },
+    {
+      "id": "core.g.1.f.8",
+      "prompt": "_____ your cousins _____ (WAIT) outside right now?",
+      "answer": "are your cousins waiting",
+      "renderedExample": "<strong>are your cousins waiting</strong> your cousins _____  outside right now?",
+      "unfilledBlank": true,
+      "passed": false
+    },
+    {
+      "id": "core.g.2.f.8",
+      "prompt": "_____ Maya _____ (CALL) you after the lesson yesterday?",
+      "answer": "did Maya call",
+      "renderedExample": "<strong>did Maya call</strong> Maya _____  you after the lesson yesterday?",
+      "unfilledBlank": true,
+      "passed": false
+    },
+    {
+      "id": "core.g.3.f.8",
+      "prompt": "_____ you ever _____ (TRY) snowboarding?",
+      "answer": "have you ever tried",
+      "renderedExample": "<strong>have you ever tried</strong> you ever _____  snowboarding?",
+      "unfilledBlank": true,
+      "passed": false
+    }
+  ]
+}

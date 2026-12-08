@@ -17,10 +17,10 @@ import {
   WRITING_SPEAKING_CAPSULE_VERSION,
 } from './modules.js';
 import { practicePromptKey } from './practice.js';
-import { reviewRecoveryTasks } from './recovery.js';
 import { normalizeTutorAnswer } from './state-machine.js';
 
 export const VOICE_CAPSULE_VERSION = GRAMMAR_LEXICON_CAPSULE_VERSION;
+export const REVIEW_REVISION_CAPSULE_VERSION = 'writing-speaking-revision-v2';
 export { GRAMMAR_LEXICON_CAPSULE_VERSION, READING_LISTENING_CAPSULE_VERSION, WRITING_SPEAKING_CAPSULE_VERSION };
 
 export class VoiceTutorCapsuleError extends Error {
@@ -325,104 +325,6 @@ function reviewLosses(source, review) {
   return { losses, corrections: boundedCorrections };
 }
 
-function practice(microPrompt, microAnswers, transferPrompt, transferAnswers) {
-  return Object.freeze({
-    microCheck: Object.freeze({ prompt: microPrompt, answers: Object.freeze(microAnswers) }),
-    transferTask: Object.freeze({ prompt: transferPrompt, answers: Object.freeze(transferAnswers) }),
-  });
-}
-
-const WRITING_COMMUNICATIVE = practice(
-  'Какой ответ полностью раскрывает причину выбора: A — «I chose the club» или B — «I chose the club because I enjoy teamwork»?',
-  ['b', 'вариант b'],
-  'Новый пример: вставь связку — «I chose the science club ___ I enjoy experiments.»',
-  ['because'],
-);
-const SPEAKING_COMMUNICATIVE = practice(
-  'Какой ответ полностью обосновывает выбор: A — «I prefer photo one» или B — «I prefer photo one because it shows teamwork»?',
-  ['b', 'вариант b'],
-  'Новый пример: вставь связку — «I prefer the second picture ___ the people look relaxed.»',
-  ['because'],
-);
-const ORGANIZATION = practice(
-  'Какое средство связи показывает противопоставление: however или because?',
-  ['however'],
-  'Новый пример: заверши план ответа — «First, describe the situation. ___, give your opinion.»',
-  ['finally'],
-);
-const LANGUAGE = practice(
-  'Выбери грамматически верную форму после three: book или books?',
-  ['books'],
-  'Новый пример: вставь верную форму — «There are five ___ in the classroom» (student).',
-  ['students'],
-);
-const LEXICON = practice(
-  'Какая фраза является верным словосочетанием: make a decision или do a decision?',
-  ['make a decision'],
-  'Новый пример: вставь слово — «This activity ___ an important role in our lives.»',
-  ['plays'],
-);
-const GRAMMAR = practice(
-  'Выбери верную форму: «Yesterday she go to school» или «Yesterday she went to school»?',
-  ['went', 'yesterday she went to school'],
-  'Новый пример: вставь форму — «If I ___ more time, I would join the club.» (have).',
-  ['had'],
-);
-const SPELLING = practice(
-  'Какое написание верно: environment или enviroment?',
-  ['environment'],
-  'Новый пример: напиши верно слово по подсказке — «необходимый» (necessary).',
-  ['necessary'],
-);
-const READING_COMPLETENESS = practice(
-  'Какой вариант сохраняет все слова: A — «The train leaves at nine» или B — «The train at nine»?',
-  ['a', 'вариант a'],
-  'Новый пример: произнеси или введи без пропусков — «The museum opens at ten on Sundays.»',
-  ['the museum opens at ten on sundays'],
-);
-const EXTENDED_ANSWER = practice(
-  'Какой ответ достаточно развёрнут: A — одно короткое утверждение или B — утверждение и объясняющая причина?',
-  ['b', 'вариант b'],
-  'Новый пример: дополни второй фразой — «I enjoy learning English. I practise every day ___ I want to speak confidently.»',
-  ['because'],
-);
-const DIRECT_QUESTIONS = Object.freeze([
-  practice('Какой прямой вопрос построен верно: A — «How much does it cost?» или B — «How much it costs?»', ['a', 'вариант a'], 'Новый аналог: задай грамматически верный прямой вопрос о цене.', ['how much does it cost']),
-  practice('Какой порядок слов верен: «Where is the hotel located?» или «Where the hotel is located?»', ['where is the hotel located'], 'Новый аналог: задай прямой вопрос о расположении отеля.', ['where is the hotel located']),
-  practice('Какой вопрос верен: «Is breakfast included?» или «Breakfast is included?»', ['is breakfast included'], 'Новый аналог: задай прямой вопрос о включённом завтраке.', ['is breakfast included']),
-  practice('Какой вопрос верен: «Is there a car park?» или «There is a car park?»', ['is there a car park'], 'Новый аналог: задай прямой вопрос о парковке.', ['is there a car park']),
-]);
-
-const REVIEW_PRACTICES = Object.freeze({
-  'writing:writing_37:0': WRITING_COMMUNICATIVE,
-  'writing:writing_37:1': ORGANIZATION,
-  'writing:writing_37:2': LANGUAGE,
-  'writing:writing_38:0': WRITING_COMMUNICATIVE,
-  'writing:writing_38:1': ORGANIZATION,
-  'writing:writing_38:2': LEXICON,
-  'writing:writing_38:3': GRAMMAR,
-  'writing:writing_38:4': SPELLING,
-  'speaking:1:0': READING_COMPLETENESS,
-  'speaking:2:0': DIRECT_QUESTIONS[0],
-  'speaking:2:1': DIRECT_QUESTIONS[1],
-  'speaking:2:2': DIRECT_QUESTIONS[2],
-  'speaking:2:3': DIRECT_QUESTIONS[3],
-  'speaking:3:0': EXTENDED_ANSWER,
-  'speaking:3:1': EXTENDED_ANSWER,
-  'speaking:3:2': EXTENDED_ANSWER,
-  'speaking:3:3': EXTENDED_ANSWER,
-  'speaking:3:4': EXTENDED_ANSWER,
-  'speaking:4:0': SPEAKING_COMMUNICATIVE,
-  'speaking:4:1': ORGANIZATION,
-  'speaking:4:2': LANGUAGE,
-});
-
-function reviewPractice(source, taskType, criterionIndex) {
-  const result = REVIEW_PRACTICES[`${source}:${taskType}:${criterionIndex}`];
-  if (!result) throw new VoiceTutorCapsuleError('VOICE_TUTOR_CRITERION_NOT_FOUND');
-  return result;
-}
-
 function reviewCriterionFamily(source, taskType, criterionIndex) {
   if (source === 'writing') {
     if (criterionIndex === 0) return 'communicative';
@@ -586,24 +488,17 @@ export function buildWritingSpeakingCapsule({
   const { losses, corrections } = reviewLosses(source, validated.review);
   const selected = losses.find((loss) => loss.criterionIndex === criterionIndex);
   if (!selected) throw new VoiceTutorCapsuleError('VOICE_TUTOR_CRITERION_NOT_FOUND');
-  const selectedPractice = reviewPractice(source, validated.taskType, criterionIndex);
   const selectedCorrections = correctionsForCriterion(
     source, validated.taskType, criterionIndex, losses, corrections,
   );
   const correctionNote = selectedCorrections[0]?.note
-    || `По критерию «${selected.name}» потеряно ${selected.lostPoints} из ${selected.max}. Разберём этот критерий на отдельном примере.`;
+    || `По критерию «${selected.name}» потеряно ${selected.lostPoints} из ${selected.max}. ${source === 'speaking' ? 'Учти этот аспект в следующем самостоятельном ответе; результат покажет новая проверка.' : 'Вернись к своей работе и самостоятельно исправь этот аспект; результат изменится только после новой проверки.'}`;
   const sourceId = Number(attempt.id);
   const skillId = `ege.${source}.${validated.taskType}.criterion.${criterionIndex + 1}`;
-  const recoveryTasks = reviewRecoveryTasks(skillId);
-  if (!recoveryTasks) throw new VoiceTutorCapsuleError('VOICE_TUTOR_REPEAT_TASK_UNAVAILABLE');
-  const excludedPrompts = new Set([
-    assignmentPrompt(source, validated.taskType, validated.assignment),
-    selectedPractice.microCheck.prompt,
-    selectedPractice.transferTask.prompt,
-  ].map(practicePromptKey).filter(Boolean));
   const capsule = {
     id: `voice-capsule:${source}:${sourceId}:criterion:${criterionIndex + 1}`,
-    version: WRITING_SPEAKING_CAPSULE_VERSION,
+    version: REVIEW_REVISION_CAPSULE_VERSION,
+    learning_mode: 'revision_required',
     source: { attempt_type: source, attempt_id: sourceId, item_revision: 1, criterion_index: criterionIndex },
     module: source,
     item: {
@@ -623,25 +518,12 @@ export function buildWritingSpeakingCapsule({
     error: { type: `${source}_criterion_loss`, lost_points: selected.lostPoints },
     skill: { id: skillId, label: `${source === 'writing' ? 'Письмо' : 'Устная часть'}: ${selected.name}` },
     rule: {
-      id: `${source}.${validated.taskType}.criterion.${criterionIndex + 1}.review-v1`,
+      id: `${source}.${validated.taskType}.criterion.${criterionIndex + 1}.review-v2`,
       title: `Критерий «${selected.name}»`,
       explanation: `${losses.map((loss) => `«${loss.name}»: потеряно ${loss.lostPoints} из ${loss.max}`).join('; ')}. Сейчас разбираем «${selected.name}». ${correctionNote}`,
       examples: selectedCorrections.flatMap((correction) => correction.example ? [correction.example] : []),
     },
-    checks: {
-      micro_check: {
-        id: `${source}.${sourceId}.criterion.${criterionIndex + 1}.check`,
-        ...selectedPractice.microCheck,
-      },
-      transfer_task: {
-        id: `${source}.${sourceId}.criterion.${criterionIndex + 1}.transfer`,
-        ...selectedPractice.transferTask,
-      },
-    },
-    recovery_tasks: {
-      day_1: recoveryTask(recoveryTasks.day_1, skillId, excludedPrompts),
-      day_7: recoveryTask(recoveryTasks.day_7, skillId, excludedPrompts),
-    },
+
   };
   if (JSON.stringify(capsule).length > 12_000) throw new VoiceTutorCapsuleError('VOICE_TUTOR_CAPSULE_TOO_LARGE');
   return capsule;
@@ -653,6 +535,7 @@ export function publicVoiceTutorCapsule(capsule) {
     version: capsule.version,
     source: { ...capsule.source },
     module: capsule.module,
+    ...(capsule.learning_mode ? { learning_mode: capsule.learning_mode } : {}),
     item: {
       id: capsule.item.id,
       prompt: capsule.item.prompt,
@@ -663,10 +546,10 @@ export function publicVoiceTutorCapsule(capsule) {
     skill: { ...capsule.skill },
     ...(capsule.rule_card_id ? { rule_card_id: capsule.rule_card_id } : {}),
     rule: { ...capsule.rule, examples: [...capsule.rule.examples] },
-    checks: {
+    ...(capsule.checks ? { checks: {
       micro_check: { id: capsule.checks.micro_check.id, prompt: capsule.checks.micro_check.prompt },
       transfer_task: { id: capsule.checks.transfer_task.id, prompt: capsule.checks.transfer_task.prompt },
-    },
+    } } : {}),
   };
 }
 

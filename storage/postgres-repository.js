@@ -1,8 +1,31 @@
+import { PostgresWritingDeferredStore } from '../writing-deferred/pg-phase-repository.mjs';
 import crypto from 'node:crypto';
+import {rewardWordChecks,rewardCheckKey,hasCompletedOralRecording} from '../services/learning-reward-checks.js';
 import pg from 'pg';
 import { aiRequestExportDto } from './ai-request-export.js';
+import { grade } from '../public/grammar-mission-grading.js';
+import { GRAMMAR_MISSION_DETAIL_RETENTION_MS, grammarMissionRecordedSupportKinds } from '../services/grammar-mission-retention.js';
+import {
+  grammarMissionCompletionPlan, grammarMissionSupportIsSubstantive,
+  reduceGrammarMissionEvidence,
+} from '../public/grammar-mission-domain.js';
+import {
+  grammarMissionCompletionEnvelopeSchema, grammarMissionManifestSchema,
+  grammarOfflineTrainingManifestSchema, grammarMissionCanonicalReceiptSchema,
+} from '../validation/grammar-mission.js';
+import {
+  assertGrammarMissionIssue, assertGrammarMissionItem,
+  grammarMissionPayloadDigest, grammarMissionRepositoryError, grammarMissionRewardEligible,
+  grammarMissionPlanSummary,
+} from './grammar-mission-contract.js';
 import { withoutClientWritingProgress, writingProgressSummary } from './writing-progress.js';
-import { adaptiveAssistedMetadata, adaptiveReadingMetadata, requireModuleAttemptEvidenceQuality } from '../adaptive-learning/evidence-quality.js';
+import {
+  applyFullReadingProgress, fullReadingAttemptId, fullReadingSubmissionReceipt,
+  isAtomicReadingSlice, toReadingSubmissionRow,
+} from '../reading/full-submissions.js';
+import { writingHistoryWindow } from './writing-history.js';
+import { createPostgresWritingLearningStore } from './writing-learning-postgres.js';
+import { adaptiveAssistedMetadata, adaptiveReadingMetadata, adaptiveVocabularyMetadata, isIncompleteReadingAttempt, requireModuleAttemptEvidenceQuality } from '../adaptive-learning/evidence-quality.js';
 import {
   adaptiveEvidenceFingerprintConflict,
   compareAdaptiveEvidenceWatermarks,
@@ -21,6 +44,7 @@ import {
   adaptiveDiagnosticResponseExportDto,
   adaptiveDiagnosticStartClaimRepositoryDto,
 } from '../adaptive-learning/diagnostic-dto.js';
+import { diagnosticHistoryLimit, diagnosticHistorySnapshot, diagnosticHistorySummary } from '../adaptive-learning/diagnostic-history.js';
 import {
   ADAPTIVE_DIAGNOSTIC_START_CLAIM_LIMIT,
   adaptiveDiagnosticClaimExpiresAt,
@@ -33,6 +57,9 @@ import {
   finalizeAdaptiveLearningMetrics,
 } from '../adaptive-learning/metrics.js';
 import { adaptiveSpeakingActivityMatchesTask, adaptiveSpeakingTask } from '../public/adaptive-speaking-tasks.js';
+import {
+  checkedAdaptiveSpeakingAssignmentId, speakingAssignmentMatchesExecution, staleAdaptiveSpeakingAssignment,
+} from '../speaking/adaptive-assignment.js';
 import {
   newSpeakingTask1Session,
   speakingTask1CompletionMetadata,
@@ -70,6 +97,7 @@ import {
   speakingAdaptiveEvidenceAttempts,
   speakingAdaptiveEvidenceMatchesTarget,
 } from '../speaking/learning-loop.js';
+import { isSpeakingTranscriptPractice, speakingTranscriptPracticeMatchesTarget } from '../speaking/adaptive-practice.js';
 import { isMonotonicAdaptiveRetentionRefresh } from '../adaptive-learning/retention.js';
 import {
   createPostgresEgeMockStore,
@@ -199,12 +227,16 @@ function mapVoiceTutorReport(row) {
 }
 
 export function createPostgresRepository(connectionString, {
+  grammarMissionDigestKey = null,
+  grammarMissionNow = () => Date.now(),
+  onGrammarMissionBeforeCommit = async () => {},
   onOperationalError = (event) => console.error(JSON.stringify({
     timestamp: new Date().toISOString(), level: 'error', type: 'postgres_pool_error', ...event,
   })),
   onAdaptiveProfileSnapshot = async () => {},
   onAdaptiveEvidenceSnapshot = async () => {},
   onAdaptiveSessionSnapshot = async () => {},
+  writingDeferredEnabled = false,
 } = {}) {
   if (!connectionString) throw new Error('DATABASE_URL is required for PostgreSQL storage');
   const pool = new Pool({ connectionString, application_name: 'easyboost_repository' });
@@ -212,12 +244,30 @@ export function createPostgresRepository(connectionString, {
     connectionString, application_name: 'easyboost_voice_finalization', max: 4, connectionTimeoutMillis: 1_000,
   });
   const egeMockStore = createPostgresEgeMockStore(pool);
+  const writingLearningStore = createPostgresWritingLearningStore(pool);
   const reportIdleClientError = (poolName) => {
     try { onOperationalError({ code: 'POSTGRES_IDLE_CLIENT_ERROR', pool: poolName }); } catch {}
   };
   pool.on('error', () => reportIdleClientError('primary'));
   finalizationPool.on('error', () => reportIdleClientError('voice_finalization'));
 
+  let writingDeferredStore = null;
+  async function initializeWritingDeferred(options) {
+    const exists = (await pool.query("SELECT to_regclass('public.writing_deferred_provider_phases') AS relation")).rows[0]?.relation;
+    if (!exists) {
+      if (writingDeferredEnabled) throw new Error('WRITING_DEFERRED_MIGRATION_REQUIRED');
+      return null;
+    }
+    if (!writingDeferredStore) writingDeferredStore = new PostgresWritingDeferredStore({ pool, ...options });
+    return writingDeferredStore;
+  }
+  async function getWritingDeferredPhase(username, attemptId) {
+    if (!writingDeferredStore) return null;
+    const phase = await writingDeferredStore.phaseByAttempt(username, attemptId, 'repair')
+      || await writingDeferredStore.phaseByAttempt(username, attemptId);
+    if (!phase) return null;
+    return { state: phase.state, errorCode: phase.error_code };
+  }
   async function getUser(username) {
     const result = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
     return mapUser(result.rows[0]);
@@ -295,6 +345,101 @@ export function createPostgresRepository(connectionString, {
     } finally {
       client.release();
     }
+  }
+
+
+  async function getAisyPasswordCredential(login) {
+    const { rows } = await pool.query(
+      `SELECT credentials.username, credentials.password_hash
+       FROM aisy_password_credentials credentials JOIN users account USING (username)
+       WHERE credentials.login = $1 AND account.role = 'student'`,
+      [login],
+    );
+    return rows[0] ? { username: rows[0].username, passwordHash: rows[0].password_hash } : null;
+  }
+
+  async function hasAisyPasswordCredential(username) {
+    const result = await pool.query('SELECT login FROM aisy_password_credentials WHERE username = $1', [username]);
+    return result.rowCount === 1;
+  }
+
+  async function registerAisyPasswordUser({ login, passwordHash }) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      let username;
+      for (let attempt = 0; attempt < 32 && !username; attempt += 1) {
+        const candidate = `learner_${crypto.randomBytes(12).toString('base64url')}`;
+        const created = await client.query(
+          `INSERT INTO users (username, display_name, identity_managed)
+           VALUES ($1, 'Ученик Aisy', TRUE) ON CONFLICT (username) DO NOTHING RETURNING username`,
+          [candidate],
+        );
+        username = created.rows[0]?.username;
+      }
+      if (!username) throw new Error('AISY_USERNAME_EXHAUSTED');
+      const inserted = await client.query(
+        `INSERT INTO aisy_password_credentials (login, username, password_hash)
+         VALUES ($1, $2, $3) ON CONFLICT (login) DO NOTHING`,
+        [login, username, passwordHash],
+      );
+      if (!inserted.rowCount) {
+        await client.query('ROLLBACK');
+        return { status: 'login_unavailable' };
+      }
+      await client.query('COMMIT');
+      return { status: 'created', username };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function linkAisyPasswordCredential({ username, sessionId, login, passwordHash, recentAfter }) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Follow deleteUserData's lock order. Revoking the session or deleting its
+      // owner cannot race a checked session into a credential for a stale account.
+      const owner = await client.query("SELECT username FROM users WHERE username = $1 AND role = 'student' FOR UPDATE", [username]);
+      const session = await client.query(
+        `SELECT id FROM sessions WHERE id = $1 AND username = $2 AND login_verified
+           AND revoked_at IS NULL AND expires_at > clock_timestamp() AND created_at >= $3 FOR UPDATE`,
+        [sessionId, username, new Date(recentAfter)],
+      );
+      let status = 'recent_login_required';
+      if (owner.rowCount && session.rowCount) {
+        const existing = await client.query('SELECT login FROM aisy_password_credentials WHERE username = $1', [username]);
+        if (existing.rowCount) {
+          status = 'already_linked';
+        } else {
+          const inserted = await client.query(
+            `INSERT INTO aisy_password_credentials (login, username, password_hash)
+             VALUES ($1, $2, $3) ON CONFLICT (login) DO NOTHING`,
+            [login, username, passwordHash],
+          );
+          status = inserted.rowCount === 1 ? 'linked' : 'login_unavailable';
+        }
+      }
+      await client.query('COMMIT');
+      return status;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function createAndroidAisySession({ username, sessionId, credentialHash, audience, expiresAt }) {
+    const result = await pool.query(
+      `INSERT INTO sessions (id, username, expires_at, android_credential_hash, android_audience, login_verified)
+       SELECT $1, username, $3, $4, $5, TRUE FROM users WHERE username = $2 AND role = 'student'`,
+      [sessionId, username, new Date(expiresAt), credentialHash, audience],
+    );
+    return result.rowCount === 1;
   }
 
   async function createOAuthTransaction(input) {
@@ -377,6 +522,96 @@ export function createPostgresRepository(connectionString, {
     return result.rowCount;
   }
 
+  async function createAndroidAuthFlow({ flowId, launchHash, challenge, returnUrl, expiresAt }) {
+    await pool.query(
+      `INSERT INTO android_vk_login_flows (flow_id, launch_hash, challenge, return_url, expires_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [flowId, launchHash, challenge, returnUrl, expiresAt],
+    );
+  }
+
+  async function claimAndroidBrowserLaunch({ launchHash, stateHash, returnUrl, now }) {
+    const result = await pool.query(
+      `UPDATE android_vk_login_flows SET launch_hash = NULL, state_hash = $2
+       WHERE launch_hash = $1 AND return_url = $3 AND expires_at > $4 AND cancelled_at IS NULL
+       RETURNING flow_id, expires_at`,
+      [launchHash, stateHash, returnUrl, now],
+    );
+    const row = result.rows[0];
+    return row ? { flowId: row.flow_id, expiresAt: Number(row.expires_at) } : null;
+  }
+
+  async function getAndroidAuthFlowByState(stateHash) {
+    const result = await pool.query(
+      'SELECT flow_id, return_url, expires_at, cancelled_at FROM android_vk_login_flows WHERE state_hash = $1',
+      [stateHash],
+    );
+    const row = result.rows[0];
+    return row ? {
+      flowId: row.flow_id, returnUrl: row.return_url, expiresAt: Number(row.expires_at), cancelledAt: row.cancelled_at,
+    } : null;
+  }
+
+  async function completeAndroidAuthFlow({ flowId, returnUrl, username, ticketHash, ticketExpiresAt, now }) {
+    const result = await pool.query(
+      `UPDATE android_vk_login_flows SET username = $3, ticket_hash = $4, ticket_expires_at = $5
+       WHERE flow_id = $1 AND return_url = $2 AND state_hash IS NOT NULL AND cancelled_at IS NULL
+         AND username IS NULL AND expires_at > $6`,
+      [flowId, returnUrl, username, ticketHash, ticketExpiresAt, now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async function redeemAndroidAuthFlow({ flowId, challenge, returnUrl, ticketHash, now, sessionId, credentialHash, expiresAt }) {
+    const result = await pool.query(
+      `WITH claimed AS (
+         UPDATE android_vk_login_flows SET consumed_at = $5, ticket_hash = NULL
+         WHERE flow_id = $1 AND challenge = $2 AND return_url = $3 AND ticket_hash = $4
+           AND expires_at > $5 AND ticket_expires_at > $5 AND username IS NOT NULL
+           AND cancelled_at IS NULL AND consumed_at IS NULL
+         RETURNING username
+       )
+       INSERT INTO sessions (id, username, expires_at, android_credential_hash, android_audience, login_verified)
+       SELECT $6::uuid, username, $7::timestamptz, $8::char(64), $3, TRUE FROM claimed RETURNING id`,
+      [flowId, challenge, returnUrl, ticketHash, now, sessionId, new Date(expiresAt), credentialHash],
+    );
+    if (result.rowCount === 1) return 'created';
+    const expired = await pool.query(
+      `SELECT flow_id FROM android_vk_login_flows
+       WHERE flow_id = $1 AND challenge = $2 AND return_url = $3 AND ticket_hash = $4
+         AND username IS NOT NULL AND cancelled_at IS NULL AND consumed_at IS NULL
+         AND (expires_at <= $5 OR ticket_expires_at <= $5)`,
+      [flowId, challenge, returnUrl, ticketHash, now],
+    );
+    return expired.rowCount === 1 ? 'expired' : 'invalid';
+  }
+
+  async function cancelAndroidAuthFlow({ flowId, challenge, returnUrl, now }) {
+    const result = await pool.query(
+      `UPDATE android_vk_login_flows
+       SET cancelled_at = COALESCE(cancelled_at, $4), launch_hash = NULL, ticket_hash = NULL
+       WHERE flow_id = $1 AND challenge = $2 AND return_url = $3 AND consumed_at IS NULL AND expires_at > $4`,
+      [flowId, challenge, returnUrl, now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async function purgeAndroidAuthFlows({ now = new Date() } = {}) {
+    const result = await pool.query('DELETE FROM android_vk_login_flows WHERE expires_at <= $1', [Number(now)]);
+    await pool.query('DELETE FROM sessions WHERE android_credential_hash IS NOT NULL AND expires_at <= $1', [new Date(now)]);
+    return result.rowCount;
+  }
+
+  async function getAndroidSession(credentialHash, audience) {
+    const result = await pool.query(
+      `SELECT id, username FROM sessions WHERE android_credential_hash = $1 AND android_audience = $2
+       AND revoked_at IS NULL AND expires_at > NOW()`,
+      [credentialHash, audience],
+    );
+    const row = result.rows[0];
+    return row ? { sessionId: row.id, username: row.username } : null;
+  }
+
   async function getProgress(username) {
     await migrateGrammarMastery(username);
     const [result, writing] = await Promise.all([
@@ -404,6 +639,7 @@ export function createPostgresRepository(connectionString, {
     const accepted = withoutClientWritingProgress(data);
     delete accepted.grammarMastery;
     delete accepted.grammarRunner;
+    delete accepted.readingFullProgress;
     await pool.query(
       `INSERT INTO user_progress (username, data, updated_at)
        VALUES ($1, $2::jsonb, NOW())
@@ -411,6 +647,9 @@ export function createPostgresRepository(connectionString, {
        SET data = EXCLUDED.data || CASE
          WHEN user_progress.data ? 'grammarMastery'
            THEN jsonb_build_object('grammarMastery', user_progress.data->'grammarMastery')
+         ELSE '{}'::jsonb END || CASE
+         WHEN user_progress.data ? 'readingFullProgress'
+           THEN jsonb_build_object('readingFullProgress', user_progress.data->'readingFullProgress')
          ELSE '{}'::jsonb END,
            updated_at = NOW()`,
       [username, JSON.stringify(accepted)],
@@ -421,11 +660,18 @@ export function createPostgresRepository(connectionString, {
     const accepted = withoutClientWritingProgress(modules);
     delete accepted.grammarMastery;
     delete accepted.grammarRunner;
+    delete accepted.readingFullProgress;
     const result = await pool.query(
       `INSERT INTO user_progress (username, data, updated_at)
        VALUES ($1, $2::jsonb, NOW())
        ON CONFLICT (username) DO UPDATE
-       SET data = (COALESCE(user_progress.data, '{}'::jsonb) - 'grammarRunner') || EXCLUDED.data,
+       SET data = (COALESCE(user_progress.data, '{}'::jsonb) - 'grammarRunner') || EXCLUDED.data
+           || CASE WHEN jsonb_typeof(EXCLUDED.data->'prog') = 'object'
+                THEN jsonb_build_object('prog', (
+                  CASE WHEN jsonb_typeof(user_progress.data->'prog') = 'object'
+                    THEN user_progress.data->'prog' ELSE '{}'::jsonb END
+                ) || (EXCLUDED.data->'prog'))
+                ELSE '{}'::jsonb END,
            updated_at = NOW()
        RETURNING data`,
       [username, JSON.stringify(accepted)],
@@ -910,6 +1156,7 @@ export function createPostgresRepository(connectionString, {
   function mapVoiceTutorSession(row) {
     return {
       id: row.id,
+      session_kind: row.session_kind || 'error_tutor',
       status: row.status,
       state: row.pedagogical_state || null,
       micro_check_passed: row.micro_check_passed ?? null,
@@ -922,8 +1169,9 @@ export function createPostgresRepository(connectionString, {
   }
 
   async function reserveVoiceTutorSession(username, {
-    id, idempotencyKey, limits, context = null, allowFallbackOnly = false,
+    id, idempotencyKey, limits, context = null, allowFallbackOnly = false, sessionKind = 'error_tutor',
   }) {
+    if (!['error_tutor', 'conversation'].includes(sessionKind) || (sessionKind === 'conversation' && context)) throw new VoiceTutorError('VOICE_TUTOR_CONTEXT_INVALID');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -934,7 +1182,7 @@ export function createPostgresRepository(connectionString, {
         `UPDATE voice_tutor_sessions SET status = 'expired',
            billable_seconds = CASE
              WHEN proxy_ticket_consumed_at IS NOT NULL AND proxy_finalized_at IS NULL THEN reserved_seconds
-             WHEN capsule_id IS NOT NULL AND voice_activated_at IS NULL THEN 0
+             WHEN (capsule_id IS NOT NULL OR session_kind = 'conversation') AND voice_activated_at IS NULL THEN 0
              WHEN capsule_id IS NOT NULL THEN LEAST(reserved_seconds, GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - voice_activated_at)))::int))
              ELSE reserved_seconds
            END,
@@ -951,7 +1199,7 @@ export function createPostgresRepository(connectionString, {
         [username, instant],
       );
       const existing = await client.query(
-        `SELECT id, status, capsule, pedagogical_state, micro_check_passed, transfer_passed, outcome,
+        `SELECT id, session_kind, status, capsule, pedagogical_state, micro_check_passed, transfer_passed, outcome,
                 started_at, voice_activated_at, expires_at, ended_at
          FROM voice_tutor_sessions
          WHERE username = $1 AND idempotency_key = $2 FOR UPDATE`,
@@ -988,15 +1236,15 @@ export function createPostgresRepository(connectionString, {
       const inserted = await client.query(
         `INSERT INTO voice_tutor_sessions
          (id, username, idempotency_key, status, reserved_seconds, started_at, expires_at,
-          capsule_id, capsule, nonce_hash, delivery_mode, pedagogical_state, micro_check_passed, transfer_passed, outcome)
-         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
-         RETURNING id, status, pedagogical_state, micro_check_passed, transfer_passed, outcome, started_at, voice_activated_at, expires_at, ended_at`,
+          capsule_id, capsule, nonce_hash, delivery_mode, pedagogical_state, micro_check_passed, transfer_passed, outcome, session_kind)
+         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15)
+         RETURNING id, session_kind, status, pedagogical_state, micro_check_passed, transfer_passed, outcome, started_at, voice_activated_at, expires_at, ended_at`,
         [id, username, idempotencyKey, reservedSeconds, instant,
           new Date(instant.getTime() + (fallbackOnly ? limits.sessionSeconds : reservedSeconds) * 1000),
           storedContextCapsule?.id || null,
           storedContextCapsule ? JSON.stringify(storedContextCapsule) : null,
           context?.nonceHash || null,
-          context ? (fallbackOnly ? 'local' : 'voice') : null, context ? 'diagnose' : null, null, null, null],
+          context ? (fallbackOnly ? 'local' : 'voice') : (sessionKind === 'conversation' ? 'voice' : null), context ? 'diagnose' : null, null, null, null, sessionKind],
       );
       const updatedAccess = await readVoiceTutorAccess(client, username, limits, instant);
       await client.query('COMMIT');
@@ -1024,7 +1272,7 @@ export function createPostgresRepository(connectionString, {
         `UPDATE voice_tutor_sessions SET status = 'expired',
            billable_seconds = CASE
              WHEN proxy_ticket_consumed_at IS NOT NULL AND proxy_finalized_at IS NULL THEN reserved_seconds
-             WHEN capsule_id IS NOT NULL AND voice_activated_at IS NULL THEN 0
+             WHEN (capsule_id IS NOT NULL OR session_kind = 'conversation') AND voice_activated_at IS NULL THEN 0
              WHEN capsule_id IS NOT NULL THEN LEAST(reserved_seconds, GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - voice_activated_at)))::int))
              ELSE reserved_seconds
            END,
@@ -1041,7 +1289,7 @@ export function createPostgresRepository(connectionString, {
         [username, instant],
       );
       const selected = await client.query(
-        `SELECT id, status, reserved_seconds, capsule_id, nonce_hash, pedagogical_state, micro_check_passed, transfer_passed, outcome,
+        `SELECT id, session_kind, status, reserved_seconds, capsule_id, nonce_hash, pedagogical_state, micro_check_passed, transfer_passed, outcome,
                 started_at, voice_activated_at, expires_at, ended_at,
                 proxy_ticket_consumed_at, proxy_input_audio_bytes, proxy_output_audio_bytes,
                 proxy_usage_confirmed, proxy_finalization_reason, proxy_finalized_at
@@ -1082,7 +1330,7 @@ export function createPostgresRepository(connectionString, {
                proxy_finalized_at = CASE WHEN $6 THEN $3 ELSE proxy_finalized_at END,
                updated_at = CASE WHEN capsule_id IS NOT NULL THEN $3 ELSE updated_at END
            WHERE username = $1 AND id = $2
-           RETURNING id, status, pedagogical_state, micro_check_passed, transfer_passed, outcome,
+           RETURNING id, session_kind, status, pedagogical_state, micro_check_passed, transfer_passed, outcome,
                      started_at, voice_activated_at, expires_at, ended_at`,
           [username, sessionId, instant, billableSeconds, preservePedagogicalState, Boolean(proxyUsage),
             proxyUsage?.input_audio_bytes ?? null, proxyUsage?.output_audio_bytes ?? null],
@@ -1102,7 +1350,7 @@ export function createPostgresRepository(connectionString, {
 
   async function getVoiceTutorSession(username, sessionId) {
     const result = await pool.query(
-      `SELECT id, username, status, reserved_seconds, billable_seconds, capsule_id, capsule, nonce_hash,
+      `SELECT id, session_kind, username, status, reserved_seconds, billable_seconds, capsule_id, capsule, nonce_hash,
               delivery_mode, pedagogical_state, micro_check_passed, micro_check_attempts, micro_check_passes,
               transfer_passed, outcome, clarification_turns, error_code, provider, model, prompt_version,
               discovery_status, discovery_claim_id, discovery_error_code,
@@ -1174,14 +1422,14 @@ export function createPostgresRepository(connectionString, {
       const instant = new Date((await client.query('SELECT clock_timestamp() AS now')).rows[0].now);
       await requireVoiceTutorEntitlement(client, username, instant);
       const selected = await client.query(
-        `SELECT id, idempotency_key, status, capsule, nonce_hash, expires_at,
+        `SELECT id, session_kind, idempotency_key, status, capsule, nonce_hash, expires_at,
                 proxy_ticket_hash, proxy_ticket_expires_at, proxy_ticket_consumed_at,
                 proxy_ticket_reissue_count
          FROM voice_tutor_sessions WHERE username = $1 AND id = $2 FOR UPDATE`,
         [username, sessionId],
       );
       const session = selected.rows[0];
-      if (!session?.capsule) throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
+      if (!session?.capsule && session?.session_kind !== 'conversation') throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
       await revalidateVoiceTutorPronunciationCapsule(client, username, session.capsule, instant);
       if (session.idempotency_key !== idempotencyKey) throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       if (session.status !== 'active' || !Number.isFinite(instant.getTime())
@@ -1282,17 +1530,16 @@ export function createPostgresRepository(connectionString, {
   }
 
   async function consumeVoiceTutorProxyTicket(username, input, options = {}) {
-    const { ticketHash, now = new Date(), provider, model, promptVersion } = { ...input, ...options };
+    const { ticketHash, now = new Date(), provider, model, promptVersion, conversationPromptVersion } = { ...input, ...options };
     const client = await pool.connect();
     const instant = new Date(now);
     const hash = normalizeVoiceTutorProxyHash(ticketHash);
-    const metadata = normalizeVoiceTutorDeliveryMetadata({ provider, model, promptVersion });
     try {
       await client.query('BEGIN');
       const owner = await client.query('SELECT username FROM users WHERE username = $1 FOR UPDATE', [username]);
       if (!owner.rowCount) throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       const selected = await client.query(
-        `SELECT id, status, reserved_seconds, capsule, expires_at,
+        `SELECT id, session_kind, status, reserved_seconds, capsule, expires_at,
                 proxy_ticket_expires_at, proxy_ticket_consumed_at
          FROM voice_tutor_sessions
          WHERE username = $1 AND proxy_ticket_hash = $2 FOR UPDATE`,
@@ -1308,6 +1555,7 @@ export function createPostgresRepository(connectionString, {
       if (session.status !== 'active' || new Date(session.expires_at).getTime() <= instant.getTime()) {
         throw new VoiceTutorError('VOICE_TUTOR_SESSION_EXPIRED');
       }
+      const metadata = normalizeVoiceTutorDeliveryMetadata({ provider, model, promptVersion: session.session_kind === 'conversation' ? conversationPromptVersion : promptVersion });
       await client.query(
         `UPDATE voice_tutor_sessions
          SET proxy_ticket_consumed_at = $3, provider = $4, model = $5, prompt_version = $6, updated_at = $3
@@ -1318,6 +1566,7 @@ export function createPostgresRepository(connectionString, {
       return {
         session: {
           id: session.id,
+          session_kind: session.session_kind || 'error_tutor',
           reserved_seconds: Number(session.reserved_seconds),
           expires_at: new Date(session.expires_at).toISOString(),
         },
@@ -1337,13 +1586,13 @@ export function createPostgresRepository(connectionString, {
       const owner = await client.query('SELECT username FROM users WHERE username = $1 FOR UPDATE', [username]);
       if (!owner.rowCount) throw new Error('USER_NOT_FOUND');
       const selected = await client.query(
-        `SELECT id, status, reserved_seconds, capsule, started_at, expires_at, voice_activated_at,
+        `SELECT id, session_kind, status, reserved_seconds, capsule, started_at, expires_at, voice_activated_at,
                 proxy_ticket_consumed_at, proxy_finalized_at
          FROM voice_tutor_sessions WHERE username = $1 AND id = $2 FOR UPDATE`,
         [username, sessionId],
       );
       const session = selected.rows[0];
-      if (!session?.capsule) throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
+      if (!session?.capsule && session?.session_kind !== 'conversation') throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
       if (!session.proxy_ticket_consumed_at || session.proxy_finalized_at) {
         throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       }
@@ -1428,7 +1677,7 @@ export function createPostgresRepository(connectionString, {
         const owner = await client.query('SELECT username FROM users WHERE username = $1 FOR UPDATE', [username]);
         if (!owner.rowCount) throw new Error('USER_NOT_FOUND');
         const selected = await client.query(
-          `SELECT id, status, reserved_seconds, pedagogical_state, micro_check_passed, transfer_passed, outcome,
+          `SELECT id, session_kind, status, reserved_seconds, pedagogical_state, micro_check_passed, transfer_passed, outcome,
                   started_at, expires_at, ended_at, proxy_ticket_consumed_at,
                   proxy_input_audio_bytes, proxy_output_audio_bytes, proxy_usage_confirmed,
                   proxy_finalization_reason, proxy_finalized_at, billable_seconds
@@ -1452,7 +1701,7 @@ export function createPostgresRepository(connectionString, {
                proxy_usage_confirmed = $7, proxy_finalization_reason = $8,
                proxy_finalized_at = $4, updated_at = $4
            WHERE username = $1 AND id = $2
-           RETURNING id, status, reserved_seconds, billable_seconds, pedagogical_state,
+           RETURNING id, session_kind, status, reserved_seconds, billable_seconds, pedagogical_state,
                      micro_check_passed, transfer_passed, outcome, started_at, expires_at, ended_at,
                      proxy_input_audio_bytes, proxy_output_audio_bytes, proxy_usage_confirmed,
                      proxy_finalization_reason, proxy_finalized_at`,
@@ -2722,8 +2971,12 @@ export function createPostgresRepository(connectionString, {
 
   async function claimWritingEvaluation(username, input, promptVersion, requestFingerprint, idempotencyKey, {
     consentPolicyVersion = null, now = null, acknowledgePossibleProviderRepeatKey = null,
-    prepareEvaluation = null,
+    prepareEvaluation = null, deferredRequest = null,
   } = {}) {
+    if (deferredRequest != null && (!writingDeferredEnabled || !writingDeferredStore
+      || input.taskType !== 'writing_37' || typeof deferredRequest !== 'function')) {
+      throw new Error('WRITING_DEFERRED_INTEGRATION_INCOMPLETE');
+    }
     if (!/^[a-f0-9]{64}$/u.test(requestFingerprint)) throw new Error('WRITING_EVALUATION_FINGERPRINT_INVALID');
     const normalizedIdempotencyKey = String(idempotencyKey || '').toLowerCase();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(normalizedIdempotencyKey)) {
@@ -2819,6 +3072,7 @@ export function createPostgresRepository(connectionString, {
       if (coalesced.rowCount) {
         const attempt = coalesced.rows[0];
         const createdAt = new Date(attempt.created_at).getTime();
+        if (writingDeferredStore) await writingDeferredStore.assertRepeatAllowedInTransaction(client, username, attempt.id);
         const repeatEligible = Boolean(attempt.provider_result_ambiguous_at)
           || (Number.isFinite(createdAt) && claimedAt.getTime() - createdAt >= 5 * 60 * 1000);
         if (!repeatEligible) throw new Error('WRITING_EVALUATION_REPEAT_ACK_NOT_READY');
@@ -2846,6 +3100,10 @@ export function createPostgresRepository(connectionString, {
           prepared?.evaluatedAnswer ?? input.evaluatedAnswer ?? input.answer, input.sourceTaskRef || null, promptVersion,
           normalizedIdempotencyKey, requestFingerprint],
       );
+      if (deferredRequest) await writingDeferredStore.enqueueInTransaction(client, {
+        username, attemptId: Number(inserted.rows[0].id), phase: 'primary',
+        requestBody: await deferredRequest(prepared),
+      });
       await client.query('COMMIT');
       return { created: true, attempt: { ...inserted.rows[0], id: Number(inserted.rows[0].id) }, prepared };
     } catch (error) {
@@ -2914,6 +3172,19 @@ export function createPostgresRepository(connectionString, {
     return result.rows[0] || null;
   }
 
+  async function getWritingCompletedAttempts(username, options) {
+    const { beforeId, limit } = writingHistoryWindow(options);
+    const result = await pool.query(
+      `SELECT id, username, task_type, assignment, answer, evaluated_answer, source_task_ref, review, provider, model,
+              prompt_version, status, error_code, created_at, evaluated_at
+       FROM writing_attempts WHERE username = $1 AND status = 'completed'
+         AND ($2::bigint IS NULL OR id < $2::bigint)
+       ORDER BY id DESC LIMIT $3`,
+      [username, beforeId, limit],
+    );
+    return result.rows;
+  }
+
   async function createSpeakingAttempt(username, input, promptVersion) {
     const result = await pool.query(
       `INSERT INTO speaking_attempts
@@ -2928,6 +3199,7 @@ export function createPostgresRepository(connectionString, {
   async function claimSpeakingEvaluation(username, input, promptVersion, evaluationFingerprint, {
     now = null, source = null, allowRecovery = true, allowInvalidRecovery = false,
     voiceConsentPolicyVersion = null,
+    supportedPromptVersions = null,
   } = {}) {
     if (!/^[a-f0-9]{64}$/u.test(evaluationFingerprint)) {
       throw new Error('SPEAKING_EVALUATION_FINGERPRINT_INVALID');
@@ -2975,15 +3247,17 @@ export function createPostgresRepository(connectionString, {
         sourceSessionRow = sourceSession.rows[0] || null;
       }
       const replayForAuthorization = await client.query(
-        `SELECT status, error_code, evaluation_claimed_at, created_at
+        `SELECT status, error_code, evaluation_claimed_at, created_at, prompt_version
          FROM speaking_attempts
          WHERE username = $1 AND evaluation_fingerprint = $2 FOR UPDATE`,
         [username, evaluationFingerprint],
       );
       const replayRow = replayForAuthorization.rows[0] || null;
+      const compatibleReplay = !replayRow || !Array.isArray(supportedPromptVersions)
+        || supportedPromptVersions.includes(replayRow.prompt_version);
       const recovering = Boolean(replayRow && allowRecovery && speakingEvaluationClaimRecoverable(
         replayRow, claimedAt, { allowInvalidProviderResponse: allowInvalidRecovery },
-      ));
+      ) && compatibleReplay);
       if (sourceSessionRow?.selection_reason === 'ege_mock' && (!replayRow || recovering)) {
         if (!owner.rows[0].subscription_until
           || new Date(owner.rows[0].subscription_until) <= claimedAt) {
@@ -3025,7 +3299,7 @@ export function createPostgresRepository(connectionString, {
         learningSource?.assistanceUsed ?? true,
         learningSource?.accentLocale || null,
         learningSource?.targetedPractice ? JSON.stringify(learningSource.targetedPractice) : null,
-        allowRecovery === true,
+        allowRecovery === true && compatibleReplay,
       ];
       const inserted = await client.query(
       `INSERT INTO speaking_attempts
@@ -3170,17 +3444,18 @@ export function createPostgresRepository(connectionString, {
     return result.rows[0] || null;
   }
 
-  async function readSpeakingLearningAttempts(queryable, username, { limit = 120 } = {}) {
+  async function readSpeakingLearningAttempts(queryable, username, { limit = 120, completedSessionId = null } = {}) {
     const boundedLimit = Math.min(120, Math.max(1, Number.isInteger(limit) ? limit : 120));
     const result = await queryable.query(
-      `SELECT id, task_type, transcript, review, status, source_session_id, source_task_ref,
+      `SELECT id, task_type, transcript, review, status, prompt_version, source_session_id, source_task_ref,
               source_task_revision, source_catalog_id, source_catalog_revision, assistance_used,
               assistance_updated_at, accent_locale, targeted_practice, created_at, evaluated_at
        FROM speaking_attempts
        WHERE username = $1 AND status IN ('completed', 'needs_retry')
+         AND ($3::uuid IS NULL OR (source_session_id = $3::uuid AND status = 'completed'))
        ORDER BY COALESCE(evaluated_at, created_at) DESC, id DESC
        LIMIT $2`,
-      [username, boundedLimit],
+      [username, boundedLimit, completedSessionId],
     );
     return result.rows.map(buildSpeakingLearningAttempt).filter(Boolean);
   }
@@ -3223,7 +3498,7 @@ export function createPostgresRepository(connectionString, {
   async function assignSpeakingCatalogSession(kind, createSession, username, {
     catalogId, catalogRevision, tasks, accentProfile = null, calibrationSetupId = null, now,
     excludeTaskIds = [], preferredTaskIds = [], selectionReason = null, targetedPractice = null,
-    targetedPracticeRequest = null,
+    targetedPracticeRequest = null, adaptiveAssignment = null,
   }) {
     const table = speakingSessionTable(kind);
     if (!table) throw new Error('SPEAKING_SESSION_KIND_INVALID');
@@ -3234,6 +3509,31 @@ export function createPostgresRepository(connectionString, {
         'SELECT username, subscription_until FROM users WHERE username = $1 FOR UPDATE', [username],
       );
       if (!owner.rowCount) throw new Error('USER_NOT_FOUND');
+      let assignmentId = null;
+      if (adaptiveAssignment) {
+        const { sessionId, blockId, expectedRevision } = adaptiveAssignment;
+        const { rows: [session] } = await client.query(
+          'SELECT * FROM adaptive_learning_sessions WHERE username = $1 AND id = $2 FOR SHARE',
+          [username, sessionId],
+        );
+        assignmentId = checkedAdaptiveSpeakingAssignmentId(username, session, adaptiveAssignment, tasks[0]?.taskType);
+        const { rows: [{ current_time: instant }] } = await client.query('SELECT clock_timestamp() AS current_time');
+        if (!owner.rows[0].subscription_until || new Date(owner.rows[0].subscription_until) <= new Date(instant)) {
+          throw Object.assign(new Error('SUBSCRIPTION_REQUIRED'), { code: 'SUBSCRIPTION_REQUIRED' });
+        }
+        const claim = await client.query(
+          `SELECT 1 FROM adaptive_learning_execution_claims
+           WHERE username = $1 AND session_id = $2 AND block_id = $3 AND session_execution_revision = $4
+             AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at > $5`,
+          [username, sessionId, blockId, expectedRevision, instant],
+        );
+        if (!claim.rowCount) throw staleAdaptiveSpeakingAssignment();
+        const issued = await client.query(`SELECT * FROM ${table} WHERE username = $1 AND id = $2`, [username, assignmentId]);
+        if (issued.rowCount) {
+          await client.query('COMMIT');
+          return issued.rows[0];
+        }
+      }
       let targetedPracticeNow = null;
       if (targetedPracticeRequest) {
         targetedPracticeNow = new Date((await client.query(
@@ -3267,7 +3567,7 @@ export function createPostgresRepository(connectionString, {
       if (targetedPracticeRequest) {
         const quota = await readSpeakingAssessmentQuota(client, username, targetedPracticeNow);
         const learningRows = await client.query(
-          `SELECT id, task_type, transcript, review, status, source_session_id, source_task_ref,
+          `SELECT id, task_type, transcript, review, status, prompt_version, source_session_id, source_task_ref,
                   source_task_revision, source_catalog_id, source_catalog_revision, assistance_used,
                   assistance_updated_at, accent_locale, targeted_practice, created_at, evaluated_at
            FROM speaking_attempts
@@ -3297,7 +3597,7 @@ export function createPostgresRepository(connectionString, {
         calibrationSetupId: effectiveCalibrationSetupId, now,
       });
       const commonValues = [
-        session.id, username, catalogId, catalogRevision, session.task_id, session.task_revision,
+        assignmentId ?? session.id, username, catalogId, catalogRevision, session.task_id, session.task_revision,
         session.selection_reason, session.accent_locale, session.accent_profile_revision,
         session.accent_effective_at,
         session.targeted_practice ? JSON.stringify(session.targeted_practice) : null,
@@ -4127,6 +4427,15 @@ export function createPostgresRepository(connectionString, {
              SELECT id::text AS id, module, activity, score, max_score, duration_ms,
                     metadata, evidence_quality, created_at
              FROM module_attempts WHERE username = $1
+               AND NOT (module = 'reading' AND metadata @> '{"readingIncomplete":true}'::jsonb)
+             UNION ALL
+             SELECT 'grammar_mission:' || fact_id::text, 'grammar', 'grammar_forms_topic_3',
+                    (summary->>'correct')::numeric, (summary->>'answered')::numeric,
+                    NULL::integer, jsonb_build_object('grammarMissionSummary', summary),
+                    'client_reported', completed_at
+             FROM grammar_mission_participation WHERE username = $1
+               AND summary->>'version' = 'grammar-mission-summary-v1'
+               AND (summary->>'answered')::integer > 0
              UNION ALL
              SELECT 'writing:' || id::text, 'writing', task_type,
                     GREATEST(0, LEAST((review->>'overall_max')::numeric, (review->>'overall_got')::numeric)),
@@ -4144,7 +4453,7 @@ export function createPostgresRepository(connectionString, {
              ORDER BY COALESCE(source_speaking.evaluated_at, source_speaking.created_at) DESC,
                       source_speaking.id DESC)
            FROM (
-             SELECT id, task_type, review, status, source_session_id, source_task_ref,
+             SELECT id, task_type, transcript, review, status, prompt_version, source_session_id, source_task_ref,
                     source_task_revision, source_catalog_id, source_catalog_revision, assistance_used,
                     assistance_updated_at, accent_locale, targeted_practice, created_at, evaluated_at
              FROM speaking_attempts
@@ -4714,13 +5023,20 @@ export function createPostgresRepository(connectionString, {
        WHERE username = $1 AND idempotency_key = $2${lock ? ' FOR UPDATE' : ''}`,
       [username, candidate.idempotencyKey],
     );
-    if (!result.rowCount) return null;
     const row = result.rows[0];
-    if (row.operation !== candidate.operation || row.session_id !== candidate.sessionId
-      || row.request_hash !== candidate.requestHash) {
+    if (row && (row.operation !== candidate.operation || row.session_id !== candidate.sessionId
+      || row.request_hash !== candidate.requestHash)) {
       throw new Error('ADAPTIVE_SESSION_IDEMPOTENCY_CONFLICT');
     }
-    return structuredClone(row.response_snapshot);
+    if (row) return structuredClone(row.response_snapshot);
+    if (candidate.operation !== 'advance' || candidate.attempt?.type !== 'grammar_mission') return null;
+    const missionReplay = await queryable.query(
+      `SELECT response_snapshot FROM adaptive_learning_session_mutations
+       WHERE username = $1 AND session_id = $2 AND operation = 'advance' AND request_hash = $3
+       ORDER BY created_at DESC LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
+      [username, candidate.sessionId, candidate.requestHash],
+    );
+    return structuredClone(missionReplay.rows[0]?.response_snapshot ?? null);
   }
 
   async function requireAdaptivePremiumDepthEntitlement(queryable, username, block) {
@@ -4957,7 +5273,7 @@ export function createPostgresRepository(connectionString, {
     });
   }
 
-  async function adaptiveSpeakingSourceMatches(queryable, username, block, source, claimIssuedAt, {
+  async function adaptiveSpeakingSourceMatches(queryable, username, block, source, claim, {
     lockSession = false,
   } = {}) {
     const descriptor = adaptiveSpeakingTask(block?.contentRef);
@@ -4981,12 +5297,14 @@ export function createPostgresRepository(connectionString, {
       && Number(taskSession.catalog_revision) === Number(source.source_catalog_revision)
       && taskSession.assistance_used === false
       && source.assistance_used === false
-      && new Date(taskSession.assigned_at) >= new Date(claimIssuedAt)
-      && new Date(source.created_at) >= new Date(claimIssuedAt)
-      && speakingAdaptiveEvidenceMatchesTarget(evidence, {
+      && speakingAssignmentMatchesExecution(taskSession, username, claim.session_id, block.id, taskType, claim.issued_at)
+      && new Date(source.created_at) >= new Date(claim.issued_at)
+      && (speakingAdaptiveEvidenceMatchesTarget(evidence, {
         skillId: block.skillId,
         focusRef: descriptor.focusRef,
-      }));
+      }) || speakingTranscriptPracticeMatchesTarget(source, {
+        skillId: block.skillId, focusRef: descriptor.focusRef,
+      })));
   }
 
   async function adaptiveAdvanceSource(queryable, username, row, block, attempt, authorityNow = null) {
@@ -5006,12 +5324,33 @@ export function createPostgresRepository(connectionString, {
     );
     if (!claimResult.rowCount) throw new Error('ADAPTIVE_SESSION_ATTEMPT_NOT_BOUND');
     const claim = claimResult.rows[0];
-    if (authorityNow && new Date(claim.expires_at) <= new Date(authorityNow)) {
+    if (authorityNow && attempt.type !== 'grammar_mission'
+      && new Date(claim.expires_at) <= new Date(authorityNow)) {
       throw new Error('ADAPTIVE_EXECUTION_CLAIM_EXPIRED');
     }
     if (claim.launch_fingerprint !== adaptiveLaunchFingerprint(block)
       || Number(claim.session_execution_revision) !== Number(row.execution_revision)) {
       throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
+    }
+    if (attempt.type === 'grammar_mission') {
+      const source = await queryable.query(`SELECT m.plan_binding, r.receipt, r.plan_sync
+        FROM grammar_mission_receipts r JOIN grammar_missions m
+        ON m.username = r.username AND m.mission_id = r.mission_id
+        WHERE r.username = $1 AND r.receipt_id = $2`, [username, attempt.id]);
+      const mission = source.rows[0];
+      const binding = mission?.plan_binding;
+      if (!mission || !binding || mission.plan_sync === 'conflict'
+        || mission.receipt?.resultKind === 'partial'
+        || binding.sessionId !== row.id || binding.blockId !== block.id
+        || binding.expectedRevision !== Number(row.execution_revision)
+        || binding.claimId !== claim.id || binding.launchFingerprint !== claim.launch_fingerprint
+        || new Date(claim.consumed_at) > new Date(claim.expires_at)
+        || block.launch?.kind !== 'grammar_mission') {
+        throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
+      }
+      return { source_type: 'grammar_mission', source_ref: attempt.id,
+        evidence_quality: 'client_reported', evidence_context: claim.evidence_context,
+        actual_minutes: null };
     }
     if (attempt.type === 'voice_tutor_repeat') {
       const source = await queryable.query(
@@ -5062,7 +5401,8 @@ export function createPostgresRepository(connectionString, {
          AND metadata->>'adaptive_session_id' = $5 AND metadata->>'adaptive_block_id' = $6`,
         [username, attempt.id, block.module, block.activityId, row.id, block.id],
       );
-      if (!source.rowCount || new Date(source.rows[0].created_at) < new Date(claim.issued_at)) {
+      if (!source.rowCount || isIncompleteReadingAttempt(source.rows[0].module, source.rows[0].metadata)
+        || new Date(source.rows[0].created_at) < new Date(claim.issued_at)) {
         throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
       }
       return {
@@ -5077,7 +5417,7 @@ export function createPostgresRepository(connectionString, {
     const exactTaskColumns = attempt.type === 'writing'
       ? 'source_task_ref, NULL::text AS assignment_fingerprint'
       : `source_task_ref, assignment_fingerprint, source_session_id, source_task_revision,
-         source_catalog_id, source_catalog_revision, assistance_used, accent_locale, transcript, review, evaluated_at`;
+         source_catalog_id, source_catalog_revision, assistance_used, accent_locale, transcript, review, prompt_version, targeted_practice, evaluated_at`;
     const source = await queryable.query(
       `SELECT id, task_type, ${exactTaskColumns}, status, created_at
        FROM ${table} WHERE username = $1 AND id = $2`,
@@ -5086,16 +5426,17 @@ export function createPostgresRepository(connectionString, {
     const sourceRow = source.rows[0];
     const exactTask = attempt.type === 'writing'
       ? sourceRow?.source_task_ref === block.launch?.taskId
-      : await adaptiveSpeakingSourceMatches(queryable, username, block, sourceRow, claim.issued_at);
+      : await adaptiveSpeakingSourceMatches(queryable, username, block, sourceRow, claim);
     if (!source.rowCount || sourceRow.status !== 'completed'
       || new Date(sourceRow.created_at) < new Date(claim.issued_at) || !exactTask) {
       throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
     }
     return {
       source_type: attempt.type, source_ref: String(source.rows[0].id),
-      evidence_quality: attempt.type === 'speaking'
+      evidence_quality: attempt.type === 'speaking' && !isSpeakingTranscriptPractice(sourceRow)
         ? 'server_verified_unassisted' : 'server_verified_assisted',
-      evidence_context: claim.evidence_context,
+      evidence_context: attempt.type === 'speaking' && isSpeakingTranscriptPractice(sourceRow)
+        ? 'ai_assisted_review' : claim.evidence_context,
       actual_minutes: null,
     };
   }
@@ -5617,6 +5958,26 @@ export function createPostgresRepository(connectionString, {
     return responseSnapshot;
   }
 
+  async function getAdaptiveDiagnosticHistory(username, limit = 10) {
+    diagnosticHistoryLimit(limit);
+    const result = await pool.query(
+      `SELECT id, catalog_version, status, completion_response_snapshot
+       FROM adaptive_diagnostic_sessions WHERE username = $1 AND status = 'completed'
+       ORDER BY completed_at DESC, id DESC LIMIT $2`,
+      [username, limit],
+    );
+    return result.rows.map(diagnosticHistorySummary);
+  }
+
+  async function getAdaptiveDiagnosticResult(username, diagnosticId) {
+    const result = await pool.query(
+      `SELECT id, catalog_version, status, completion_response_snapshot
+       FROM adaptive_diagnostic_sessions WHERE username = $1 AND id = $2 AND status = 'completed'`,
+      [username, diagnosticId],
+    );
+    return result.rowCount ? diagnosticHistorySnapshot(result.rows[0]) : null;
+  }
+
   async function answerAdaptiveDiagnostic(username, answer) {
     const client = await pool.connect();
     let inTransaction = false;
@@ -5774,6 +6135,74 @@ export function createPostgresRepository(connectionString, {
     } finally { client.release(); }
   }
 
+  async function incrementModuleProgress(client, username, attempt, createdAt) {
+    await client.query(
+      `INSERT INTO progress_summary
+       (username, module, attempt_count, best_score, best_max_score, total_duration_ms, last_attempt_at)
+       VALUES ($1, $2, 1, $3, $4, $5, $6)
+       ON CONFLICT (username, module) DO UPDATE SET
+         attempt_count = progress_summary.attempt_count + 1,
+         best_score = CASE
+           WHEN EXCLUDED.best_score::numeric / EXCLUDED.best_max_score >
+                progress_summary.best_score::numeric / progress_summary.best_max_score
+           THEN EXCLUDED.best_score ELSE progress_summary.best_score END,
+         best_max_score = CASE
+           WHEN EXCLUDED.best_score::numeric / EXCLUDED.best_max_score >
+                progress_summary.best_score::numeric / progress_summary.best_max_score
+           THEN EXCLUDED.best_max_score ELSE progress_summary.best_max_score END,
+         total_duration_ms = progress_summary.total_duration_ms + EXCLUDED.total_duration_ms,
+         last_attempt_at = EXCLUDED.last_attempt_at,
+         updated_at = NOW()`,
+      [username, attempt.module, attempt.score, attempt.maxScore, attempt.durationMs ?? 0, createdAt],
+    );
+  }
+
+  async function commitFullReadingSubmission(username, submission, { now = new Date() } = {}) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const owner = await client.query('SELECT username FROM users WHERE username = $1 FOR UPDATE', [username]);
+      if (!owner.rowCount) throw new Error('USER_NOT_FOUND');
+      const { rows } = await client.query(
+        `SELECT * FROM module_attempts
+         WHERE username = $1 AND module = 'reading' AND metadata->>'readingAttemptId' = $2`,
+        [username, submission.attemptId],
+      );
+      const progress = await client.query("SELECT data->'readingFullProgress' AS projection FROM user_progress WHERE username = $1", [username]);
+      let projection = progress.rows[0]?.projection;
+      if (!rows.length) {
+        const newRows = submission.attempts.map((attempt) => toReadingSubmissionRow(attempt, username, now));
+        const inserted = await client.query(
+          `INSERT INTO module_attempts
+             (id, username, module, activity, score, max_score, duration_ms, metadata, evidence_quality, created_at)
+           SELECT r.id, $1, 'reading', r.activity, r.score, r.max_score, r.duration_ms, r.metadata, 'client_reported', $3
+           FROM jsonb_to_recordset($2::jsonb) AS r
+             (id uuid, activity text, score integer, max_score integer, duration_ms integer, metadata jsonb)
+           ON CONFLICT (id) DO NOTHING RETURNING id`,
+          [username, JSON.stringify(newRows), now],
+        );
+        if (inserted.rowCount !== 2) throw new Error('READING_ATTEMPT_ID_CONFLICT');
+        if (!submission.accepted.incomplete) {
+          projection = applyFullReadingProgress(projection, submission.accepted, now.getTime());
+          for (const attempt of submission.attempts) await incrementModuleProgress(client, username, attempt, now);
+          await client.query(
+            `INSERT INTO user_progress (username, data, updated_at)
+             VALUES ($1, jsonb_build_object('readingFullProgress', $2::jsonb), NOW())
+             ON CONFLICT (username) DO UPDATE
+               SET data = COALESCE(user_progress.data, '{}'::jsonb) || EXCLUDED.data, updated_at = NOW()`,
+            [username, JSON.stringify(projection)],
+          );
+        }
+      }
+      const receipt = fullReadingSubmissionReceipt(rows, submission, projection);
+      await client.query('COMMIT');
+      return receipt;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+
   async function recordModuleAttempt(username, attempt, { evidenceQuality = 'client_reported' } = {}) {
     const trustedEvidenceQuality = requireModuleAttemptEvidenceQuality(evidenceQuality);
     const client = await pool.connect();
@@ -5783,6 +6212,16 @@ export function createPostgresRepository(connectionString, {
         'SELECT username FROM users WHERE username = $1 FOR UPDATE', [username],
       );
       if (!owner.rowCount) throw new Error('USER_NOT_FOUND');
+      if (isAtomicReadingSlice(attempt)) throw new Error('READING_ATOMIC_SUBMISSION_REQUIRED');
+      const fullId = fullReadingAttemptId(attempt);
+      if (fullId) {
+        const committed = await client.query(
+          `SELECT 1 FROM module_attempts WHERE username = $1 AND module = 'reading'
+           AND metadata->>'readingAttemptId' = $2 AND metadata @> '{"readingAtomicCommit":true}'::jsonb LIMIT 1`,
+          [username, fullId],
+        );
+        if (committed.rowCount) throw new Error('READING_ATOMIC_SUBMISSION_REQUIRED');
+      }
       const result = await client.query(
         `INSERT INTO module_attempts (id, username, module, activity, score, max_score, duration_ms, metadata, evidence_quality)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
@@ -5790,26 +6229,14 @@ export function createPostgresRepository(connectionString, {
         [attempt.id, username, attempt.module, attempt.activity, attempt.score, attempt.maxScore,
           attempt.durationMs ?? null, JSON.stringify(attempt.metadata || {}), trustedEvidenceQuality],
       );
-      if (result.rowCount === 1) {
-        await client.query(
-          `INSERT INTO progress_summary
-           (username, module, attempt_count, best_score, best_max_score, total_duration_ms, last_attempt_at)
-           VALUES ($1, $2, 1, $3, $4, $5, $6)
-           ON CONFLICT (username, module) DO UPDATE SET
-             attempt_count = progress_summary.attempt_count + 1,
-             best_score = CASE
-               WHEN EXCLUDED.best_score::numeric / EXCLUDED.best_max_score >
-                    progress_summary.best_score::numeric / progress_summary.best_max_score
-               THEN EXCLUDED.best_score ELSE progress_summary.best_score END,
-             best_max_score = CASE
-               WHEN EXCLUDED.best_score::numeric / EXCLUDED.best_max_score >
-                    progress_summary.best_score::numeric / progress_summary.best_max_score
-               THEN EXCLUDED.best_max_score ELSE progress_summary.best_max_score END,
-             total_duration_ms = progress_summary.total_duration_ms + EXCLUDED.total_duration_ms,
-             last_attempt_at = EXCLUDED.last_attempt_at,
-             updated_at = NOW()`,
-          [username, attempt.module, attempt.score, attempt.maxScore, attempt.durationMs ?? 0, result.rows[0].created_at],
-        );
+      if (result.rowCount === 1 && !isIncompleteReadingAttempt(attempt.module, attempt.metadata)) {
+        await incrementModuleProgress(client, username, attempt, result.rows[0].created_at);
+      } else if (result.rowCount === 0) {
+        const existing = (await client.query('SELECT username, module, metadata FROM module_attempts WHERE id = $1', [attempt.id])).rows[0];
+        if (existing && existing.username !== username && (fullId || isAtomicReadingSlice(existing))) {
+          throw new Error('READING_ATTEMPT_ID_CONFLICT');
+        }
+        if (existing && isAtomicReadingSlice(existing)) throw new Error('READING_ATOMIC_SUBMISSION_REQUIRED');
       }
       await client.query('COMMIT');
       return { id: attempt.id, created: result.rowCount === 1 };
@@ -5878,7 +6305,8 @@ export function createPostgresRepository(connectionString, {
         adaptive_content_ref: block.contentRef,
         ...(block.module === 'reading'
           ? adaptiveReadingMetadata(attempt.metadata, block)
-          : adaptiveAssistedMetadata(attempt.metadata)),
+          : block.module==='vocabulary'?adaptiveVocabularyMetadata(attempt,block)
+            : adaptiveAssistedMetadata(attempt.metadata)),
       };
       const inserted = await client.query(
         `INSERT INTO module_attempts
@@ -5961,10 +6389,15 @@ export function createPostgresRepository(connectionString, {
         if (claim.attempt_type !== attempt.type || String(claim.attempt_ref) !== String(attempt.id)) {
           throw new Error('ADAPTIVE_EXECUTION_CLAIM_CONSUMED');
         }
+        const replaySource = attempt.type === 'speaking' ? (await client.query(
+          'SELECT task_type, status, prompt_version, transcript, review FROM speaking_attempts WHERE username = $1 AND id = $2',
+          [username, attempt.id],
+        )).rows[0] : null;
         await client.query('COMMIT');
         return {
           created: false,
           evidenceQuality: ['voice_tutor_repeat', 'speaking'].includes(attempt.type)
+            && !isSpeakingTranscriptPractice(replaySource)
             ? 'server_verified_unassisted' : 'server_verified_assisted',
           adaptiveExecution: {
             sessionId, blockId: block.id, attemptType: attempt.type,
@@ -6025,7 +6458,7 @@ export function createPostgresRepository(connectionString, {
       const exactTaskColumns = attempt.type === 'writing'
         ? 'source_task_ref, NULL::text AS assignment_fingerprint'
         : `source_task_ref, assignment_fingerprint, source_session_id, source_task_revision,
-           source_catalog_id, source_catalog_revision, assistance_used, accent_locale, transcript, evaluated_at`;
+           source_catalog_id, source_catalog_revision, assistance_used, accent_locale, transcript, prompt_version, targeted_practice, evaluated_at`;
       let source = await client.query(
         `SELECT id, username, task_type, ${exactTaskColumns}, status, review, created_at FROM ${table}
          WHERE username = $1 AND id = $2`,
@@ -6033,7 +6466,7 @@ export function createPostgresRepository(connectionString, {
       );
       if (attempt.type === 'speaking' && source.rows[0]) {
         const sessionLocked = await adaptiveSpeakingSourceMatches(
-          client, username, block, source.rows[0], claim.issued_at, { lockSession: true },
+          client, username, block, source.rows[0], claim, { lockSession: true },
         );
         if (!sessionLocked) throw new Error('ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH');
         source = await client.query(
@@ -6049,11 +6482,12 @@ export function createPostgresRepository(connectionString, {
       const exactTask = attempt.type === 'writing'
         ? sourceRow?.source_task_ref === block.launch?.taskId
         : await adaptiveSpeakingSourceMatches(
-          client, username, block, sourceRow, claim.issued_at, { lockSession: true },
+          client, username, block, sourceRow, claim, { lockSession: true },
         );
       if (!sourceRow || sourceRow.status !== 'completed'
-        || (attempt.type === 'speaking' && (sourceRow.review?.status !== 'scored'
-          || typeof sourceRow.review?.got !== 'number' || typeof sourceRow.review?.max !== 'number'))
+        || (attempt.type === 'speaking' && !isSpeakingTranscriptPractice(sourceRow)
+          && (sourceRow.review?.status !== 'scored'
+            || typeof sourceRow.review?.got !== 'number' || typeof sourceRow.review?.max !== 'number'))
         || new Date(sourceRow.created_at) < new Date(claim.issued_at)
         || block.module !== attempt.type || !activityMatches || !exactTask) {
         throw new Error('ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH');
@@ -6065,7 +6499,7 @@ export function createPostgresRepository(connectionString, {
       );
       await client.query('COMMIT');
       return {
-        created: true, evidenceQuality: attempt.type === 'speaking'
+        created: true, evidenceQuality: attempt.type === 'speaking' && !isSpeakingTranscriptPractice(sourceRow)
           ? 'server_verified_unassisted' : 'server_verified_assisted',
         adaptiveExecution: {
           sessionId, blockId: block.id, attemptType: attempt.type, attemptId: Number(attempt.id),
@@ -6086,6 +6520,60 @@ export function createPostgresRepository(connectionString, {
     return result.rows[0] || null;
   }
 
+  async function getVocabularySessionAttempts(username) {
+    const result = await pool.query(
+      `SELECT id, module, activity, score, max_score, duration_ms, metadata, evidence_quality, created_at
+       FROM module_attempts WHERE username = $1 AND module = 'vocabulary' ORDER BY created_at, id`,
+      [username],
+    );
+    return result.rows;
+  }
+
+  async function getLearningRewardFacts(username) {
+    const [modules, writing, task1, task2, task3, task4, full] = await Promise.all([
+      pool.query(`SELECT id, module, activity, score, max_score, duration_ms AS "durationMs", metadata, created_at AS at
+        FROM module_attempts WHERE username = $1 AND module IN ('vocabulary', 'grammar', 'reading', 'listening')`, [username]),
+      pool.query(`SELECT id, task_type AS activity, status, COALESCE(evaluated_at, created_at) AS at
+        FROM writing_attempts WHERE username = $1 AND status = 'completed'`, [username]),
+      ...[1, 2, 3, 4].map((number) => pool.query(
+        `SELECT id, status, completed_at AS at FROM speaking_task${number}_sessions
+         WHERE username = $1 AND status = 'completed'`, [username])),
+      pool.query(`SELECT id, status, responses, submitted_at AS at FROM speaking_full_sessions
+        WHERE username = $1 AND status = 'submitted'`, [username]),
+    ]);
+    return [
+      ...modules.rows,
+      ...writing.rows.map((row) => ({ ...row, module: 'writing' })),
+      ...[task1, task2, task3, task4].flatMap((result, index) => result.rows.map((row) => ({
+        ...row, module: 'speaking', activity: `task${index + 1}`,
+      }))),
+      ...full.rows.map(({responses,...row}) => ({ ...row, module: 'speaking', activity: 'full',hasRecording:hasCompletedOralRecording(responses) })),
+    ];
+  }
+
+  async function retainLearningRewardRows(client,username,rows){
+    for(const row of rows)await client.query(
+      `INSERT INTO learning_reward_checks(username,word,dimension,session_id,practiced_at,context_id)
+       VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+      [username,row.word,row.dimension,row.sessionId,row.at,row.contextId]);
+  }
+  async function retainLearningRewardChecks(client,username,words){
+    await retainLearningRewardRows(client,username,rewardWordChecks(words));
+  }
+  async function getLearningRewardChecks(username){
+    const [result,words]=await Promise.all([
+      pool.query(`SELECT word,dimension,session_id AS "sessionId",
+        practiced_at,context_id AS "contextId" FROM learning_reward_checks WHERE username=$1`,[username]),
+      getWordProgress(username),
+    ]);
+    const retained=result.rows.map(({practiced_at,...row})=>({...row,at:Number(practiced_at)}));
+    const known=new Set(retained.map(rewardCheckKey));
+    for(const row of rewardWordChecks(words))if(!known.has(rewardCheckKey(row))){
+      retained.push(row);known.add(rewardCheckKey(row));
+    }
+    return retained;
+  }
+
   async function getReadingCompletedAttempts(username, { limit = 120 } = {}) {
     const boundedLimit = Math.min(120, Math.max(1, Number.isInteger(limit) ? limit : 120));
     const result = await pool.query(
@@ -6100,7 +6588,7 @@ export function createPostgresRepository(connectionString, {
     return result.rows;
   }
 
-  async function upsertWordProgress(username, words) {
+  async function upsertWordProgress(username, words, rewardChecks=[]) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -6114,6 +6602,7 @@ export function createPostgresRepository(connectionString, {
         );
         const candidate = wordProgressPersistenceCandidate(selected.rows[0], item);
         const stored = wordProgressStorageDto(candidate);
+        await retainLearningRewardChecks(client,username,[item,selected.rows[0],stored].filter(Boolean));
         await client.query(
           `INSERT INTO word_progress (
              username, word, stage, error_count, review_count, due_at,
@@ -6132,6 +6621,7 @@ export function createPostgresRepository(connectionString, {
           ],
         );
       }
+      await retainLearningRewardRows(client,username,rewardChecks);
       await client.query('COMMIT');
       return { updated: words.length };
     } catch (error) {
@@ -6320,11 +6810,11 @@ export function createPostgresRepository(connectionString, {
     };
   }
 
-  async function createSession(id, username, expiresAt) {
+  async function createSession(id, username, expiresAt, { verifiedLogin = false } = {}) {
     await pool.query('DELETE FROM sessions WHERE expires_at <= NOW()');
     await pool.query(
-      'INSERT INTO sessions (id, username, expires_at) VALUES ($1, $2, $3)',
-      [id, username, new Date(Number(expiresAt))],
+      'INSERT INTO sessions (id, username, expires_at, login_verified) VALUES ($1, $2, $3, $4)',
+      [id, username, new Date(Number(expiresAt)), verifiedLogin],
     );
   }
 
@@ -6683,9 +7173,11 @@ export function createPostgresRepository(connectionString, {
       pool.query(
         `SELECT account.username, account.telegram_id, account.role, account.trial_used,
                 account.subscription_until, account.display_name, account.created_at, account.updated_at,
-                identity.provider AS identity_provider, identity.subject AS identity_subject
+                identity.provider AS identity_provider, identity.subject AS identity_subject,
+                credentials.login AS aisy_login
          FROM users account
          LEFT JOIN learner_identities identity ON identity.username = account.username
+         LEFT JOIN aisy_password_credentials credentials ON credentials.username = account.username
          WHERE account.username = $1`,
         [username],
       ),
@@ -6693,7 +7185,7 @@ export function createPostgresRepository(connectionString, {
       pool.query('SELECT text_processing, voice_processing, policy_version, text_consented_at, voice_consented_at, updated_at FROM privacy_consents WHERE username = $1', [username]),
       pool.query('SELECT id, event_type, days, metadata, created_at FROM subscription_events WHERE username = $1 ORDER BY created_at', [username]),
       pool.query('SELECT entitlement, starts_at, ends_at, created_at, updated_at FROM subscription_entitlements WHERE username = $1 ORDER BY entitlement', [username]),
-      pool.query(`SELECT id, status, reserved_seconds, billable_seconds, capsule_id, capsule, delivery_mode,
+      pool.query(`SELECT id, session_kind, status, reserved_seconds, billable_seconds, capsule_id, capsule, delivery_mode,
                          pedagogical_state, micro_check_passed, micro_check_attempts, micro_check_passes,
                          transfer_passed, outcome, clarification_turns, error_code, provider, model, prompt_version,
                          proxy_input_audio_bytes, proxy_output_audio_bytes, proxy_usage_confirmed,
@@ -6784,6 +7276,30 @@ export function createPostgresRepository(connectionString, {
       pool.query("SELECT id, actor_telegram_id, action, target_type, target_id, result, metadata, created_at FROM audit_log WHERE metadata->>'username' = $1 ORDER BY created_at", [username]),
     ]);
     if (!account.rowCount) return null;
+    const grammarCutoff = new Date(grammarMissionNow() - GRAMMAR_MISSION_DETAIL_RETENTION_MS);
+    const [grammarMissions, grammarReceipts, grammarObjectives, grammarExposures,
+      grammarParticipation, grammarUnlocks] = await Promise.all([
+      pool.query(`SELECT mission_id, objective_id, manifest - 'serverToken' AS manifest,
+        issued_at, expires_at, offline_training, status, mission_revision, result_code
+        FROM grammar_missions WHERE username = $1 ORDER BY issued_at, mission_id`, [username]),
+      pool.query(`SELECT mission_id, receipt_id, accepted_at,
+        receipt - 'payloadDigest' - 'completionId' AS receipt,
+        CASE WHEN accepted_at <= $2 THEN NULL ELSE detail END AS detail,
+        recorded_support_kinds, plan_sync
+        FROM grammar_mission_receipts WHERE username = $1
+        ORDER BY accepted_at, mission_id`, [username, grammarCutoff]),
+      pool.query(`SELECT objective_id, state, revision, updated_at
+        FROM grammar_mission_objectives WHERE username = $1 ORDER BY objective_id`, [username]),
+      pool.query(`SELECT mission_id, objective_id, family_id, role, assignment_order,
+        item_ref, issued_at FROM grammar_mission_exposures
+        WHERE username = $1 ORDER BY issued_at, mission_id, assignment_order`, [username]),
+      pool.query(`SELECT fact_id, mission_id, receipt_id, objective_id, topic_id,
+        kind, reward_eligible, completed_at, result_kind FROM grammar_mission_participation
+        WHERE username = $1 ORDER BY completed_at, fact_id`, [username]),
+      pool.query(`SELECT unlock_id, objective_id, stable_criterion_id, receipt_id,
+        policy_version, unlocked_at FROM grammar_mission_unlocks
+        WHERE username = $1 ORDER BY unlocked_at, unlock_id`, [username]),
+    ]);
     const [speakingAccentProfile, speakingAccentHistory, speakingAccentCalibration,
       speakingCalibrationConsent, speakingCalibrationSamples] = await Promise.all([
       getSpeakingAccentProfile(username),
@@ -6800,10 +7316,13 @@ export function createPostgresRepository(connectionString, {
       adaptiveSnapshot,
       adaptiveSnapshot?.estimates || [],
     );
+    const accountData = account.rows[0];
+    if (accountData?.aisy_login === null) delete accountData.aisy_login;
     return {
       exported_at: new Date().toISOString(),
-      account: account.rows[0],
+      account: accountData,
       progress: progress.rows[0]?.data || {},
+      ...await writingLearningStore.exportWritingLearningData(username),
       privacy_consent: privacyConsent.rows[0] || null,
       subscription_events: subscriptionEvents.rows,
       subscription_entitlements: subscriptionEntitlements.rows,
@@ -6830,6 +7349,13 @@ export function createPostgresRepository(connectionString, {
       generated_tasks: generatedTasks.rows,
       module_attempts: moduleAttempts.rows,
       progress_summary: progressSummary.rows,
+      grammar_missions: grammarMissions.rows,
+      grammar_mission_receipts: grammarReceipts.rows,
+      grammar_objectives: grammarObjectives.rows,
+      grammar_exposures: grammarExposures.rows,
+      grammar_participation: grammarParticipation.rows,
+      grammar_unlocks: grammarUnlocks.rows,
+      learning_reward_checks: await getLearningRewardChecks(username),
       word_progress: wordProgress.rows.map(wordProgressExportDto),
       error_bank: errorBank.rows,
       adaptive_learning_goals: adaptiveGoals.rows.map(adaptiveLearningGoalRepositoryDto),
@@ -6941,6 +7467,561 @@ export function createPostgresRepository(connectionString, {
     }
   }
 
+  async function grammarMissionTransaction(username, run) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const owner = await client.query('SELECT username FROM users WHERE username = $1 FOR UPDATE', [username]);
+      if (!owner.rowCount) throw grammarMissionRepositoryError('OWNER_MISMATCH', 403);
+      const result = await run(client);
+      await onGrammarMissionBeforeCommit();
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function grammarMissionRead(username, run) {
+    const owner = await pool.query('SELECT username FROM users WHERE username = $1', [username]);
+    if (!owner.rowCount) throw grammarMissionRepositoryError('OWNER_MISMATCH', 403);
+    return run();
+  }
+
+  async function grammarMissionObjective(client, username, objectiveId) {
+    const result = await client.query(`SELECT state FROM grammar_mission_objectives
+      WHERE username = $1 AND objective_id = $2`, [username, objectiveId]);
+    return result.rows[0]?.state || null;
+  }
+
+  async function grammarMissionSaveObjective(client, username, objectiveId, state, now) {
+    await client.query(`INSERT INTO grammar_mission_objectives
+      (username, objective_id, state, revision, updated_at) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (username, objective_id) DO UPDATE SET state = EXCLUDED.state,
+      revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+    [username, objectiveId, state, state.revision, new Date(now)]);
+  }
+
+  async function grammarMissionSaveExposures(client, username, manifest, missionId = manifest.missionId) {
+    for (const assignment of manifest.roleAssignments) {
+      await client.query(`INSERT INTO grammar_mission_exposures
+        (username, mission_id, objective_id, family_id, role, assignment_order, item_ref, issued_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [username, missionId,
+        manifest.objectiveRef.objectiveId, assignment.familyId, assignment.role,
+        assignment.order, assignment.itemRef, new Date(manifest.issuedAt)]);
+    }
+  }
+
+  async function issueGrammarMission(username, { requestId, requestIntent, createManifest, resolveItem }) {
+    return grammarMissionTransaction(username, async (client) => {
+      if (typeof requestId !== 'string' || !requestId || !requestIntent
+        || typeof createManifest !== 'function' || typeof resolveItem !== 'function') {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      const requestDigest = grammarMissionPayloadDigest(requestIntent, grammarMissionDigestKey);
+      const replay = await client.query(`SELECT manifest, request_digest FROM grammar_missions
+        WHERE username = $1 AND request_id = $2`, [username, requestId]);
+      if (replay.rowCount) {
+        if (replay.rows[0].request_digest !== requestDigest) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+        return replay.rows[0].manifest;
+      }
+      const active = await client.query(`SELECT 1 FROM grammar_missions
+        WHERE username = $1 AND status = 'active' AND NOT offline_training`, [username]);
+      if (active.rowCount) throw grammarMissionRepositoryError('ACTIVE_MISSION_EXISTS');
+      const objectiveId = requestIntent.objectiveId;
+      const current = await grammarMissionObjective(client, username, objectiveId);
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now)) throw grammarMissionRepositoryError('SERVER_TIME', 500);
+      const exposureRows = await client.query(`SELECT family_id, role, item_ref FROM grammar_mission_exposures
+        WHERE username = $1`, [username]);
+      const exposure = exposureRows.rows.map((row) => ({ familyId: row.family_id,
+        role: row.role, itemRef: row.item_ref }));
+      const manifest = createManifest({ now, objective: structuredClone(current),
+        exposure: structuredClone(exposure) });
+      assertGrammarMissionIssue(manifest, requestIntent, current, now, exposure, resolveItem);
+      const missionCollision = await client.query(`SELECT 1 FROM grammar_missions
+        WHERE username = $1 AND mission_id = $2`, [username, manifest?.missionId]);
+      if (missionCollision.rowCount) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+      await client.query(`INSERT INTO grammar_missions (username, mission_id, request_id,
+        request_digest, objective_id, manifest, issued_at, expires_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [username, manifest.missionId, requestId,
+        requestDigest, objectiveId, manifest, new Date(now), new Date(manifest.expiresAt)]);
+      await grammarMissionSaveExposures(client, username, manifest);
+      if (manifest.checkpointKind === 'initial') {
+        await grammarMissionSaveObjective(client, username, objectiveId, {
+          objectiveId, revision: current?.revision || 0,
+          evidenceStage: current?.evidenceStage || 'unseen',
+          scheduleDueAt: current?.scheduleDueAt ?? null,
+          lastRecordedTeachingAt: current?.lastRecordedTeachingAt ?? null,
+          retryNotBefore: current?.retryNotBefore ?? null,
+          lastSuccessfulCheckAt: current?.lastSuccessfulCheckAt ?? null,
+          unlockedCriteria: current?.unlockedCriteria || [], lastInitialIssuedAt: now,
+        }, now);
+      }
+      return manifest;
+    });
+  }
+
+  async function bindGrammarMissionPlan(username, missionId, binding) {
+    return grammarMissionTransaction(username, async (client) => {
+      const missionRows = await client.query(`SELECT manifest, plan_binding FROM grammar_missions
+        WHERE username = $1 AND mission_id = $2 AND NOT offline_training FOR UPDATE`, [username, missionId]);
+      const mission = missionRows.rows[0];
+      if (!mission) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      const claimed = await client.query(`SELECT claim.*, session.status AS session_status,
+        session.current_block_id, session.execution_revision, session.blocks
+        FROM adaptive_learning_execution_claims claim
+        JOIN adaptive_learning_sessions session ON session.id = claim.session_id
+        WHERE claim.token_hash = $1 FOR UPDATE OF claim, session`,
+      [adaptiveExecutionTokenHash(binding.executionClaim)]);
+      const claim = claimed.rows[0];
+      const old = mission.plan_binding;
+      if (old) {
+        if (!claim || claim.id !== old.claimId || old.sessionId !== binding.sessionId
+          || old.blockId !== binding.blockId || old.expectedRevision !== binding.expectedRevision) {
+          throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+        }
+        return old;
+      }
+      const receipt = await client.query(`SELECT 1 FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2`, [username, missionId]);
+      if (receipt.rowCount) throw grammarMissionRepositoryError('ALREADY_COMPLETED');
+      const effectiveNow = new Date((await client.query('SELECT clock_timestamp() AS now')).rows[0].now);
+      const block = claim?.blocks?.find((item) => item.id === claim.block_id);
+      if (!claim || claim.username !== username || claim.session_id !== binding.sessionId
+        || claim.block_id !== binding.blockId || !block || claim.session_status !== 'in_progress'
+        || claim.current_block_id !== block.id || Number(claim.execution_revision) !== binding.expectedRevision
+        || Number(claim.session_execution_revision) !== binding.expectedRevision
+        || claim.revoked_at || claim.consumed_at || new Date(claim.expires_at) <= effectiveNow
+        || claim.launch_fingerprint !== adaptiveLaunchFingerprint(block)
+        || block.module !== 'grammar' || block.activityId !== 'grammar_forms_topic_3'
+        || block.launch?.kind !== 'grammar_mission'
+        || Number(mission.manifest.issuedAt) < new Date(claim.issued_at).getTime()) {
+        throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+      }
+      await requireAdaptivePremiumDepthEntitlement(client, username, block);
+      const duplicate = await client.query(`SELECT 1 FROM grammar_missions m
+        LEFT JOIN grammar_mission_receipts r ON r.username = m.username AND r.mission_id = m.mission_id
+        WHERE m.username = $1 AND m.plan_binding->>'sessionId' = $2
+        AND m.plan_binding->>'blockId' = $3
+        AND (m.status = 'active' OR r.plan_sync IN ('pending', 'applied'))`,
+      [username, binding.sessionId, binding.blockId]);
+      if (duplicate.rowCount) throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+      const value = { sessionId: binding.sessionId, blockId: binding.blockId,
+        expectedRevision: binding.expectedRevision, claimId: claim.id,
+        launchFingerprint: claim.launch_fingerprint };
+      await client.query(`UPDATE grammar_missions SET plan_binding = $3::jsonb
+        WHERE username = $1 AND mission_id = $2`, [username, missionId, JSON.stringify(value)]);
+      return value;
+    });
+  }
+
+  async function grammarMissionPlanAcceptance(client, username, binding, receipt, terminalReason, now) {
+    const summary = grammarMissionPlanSummary(receipt);
+    if (!binding) return { status: 'not_applicable', intent: null, summary };
+    if (terminalReason === 'partial' || receipt.resultKind === 'partial') {
+      return { status: 'conflict', intent: null, summary };
+    }
+    const rows = await client.query(`SELECT claim.*, session.status AS session_status,
+      session.current_block_id, session.execution_revision, session.blocks
+      FROM adaptive_learning_execution_claims claim
+      JOIN adaptive_learning_sessions session ON session.id = claim.session_id
+      WHERE claim.id = $1 AND claim.username = $2 FOR UPDATE OF claim, session`,
+    [binding.claimId, username]);
+    const claim = rows.rows[0];
+    const block = claim?.blocks?.find((item) => item.id === binding.blockId);
+    const authorityNow = new Date((await client.query('SELECT clock_timestamp() AS now')).rows[0].now);
+    if (!claim || !block || claim.session_id !== binding.sessionId
+      || claim.block_id !== binding.blockId || claim.revoked_at || claim.consumed_at
+      || new Date(claim.expires_at) <= authorityNow || claim.session_status !== 'in_progress'
+      || claim.current_block_id !== binding.blockId
+      || Number(claim.execution_revision) !== binding.expectedRevision
+      || claim.launch_fingerprint !== binding.launchFingerprint
+      || adaptiveLaunchFingerprint(block) !== binding.launchFingerprint) {
+      return { status: 'conflict', intent: null, summary };
+    }
+    try { await requireAdaptivePremiumDepthEntitlement(client, username, block); }
+    catch { return { status: 'conflict', intent: null, summary }; }
+    await client.query(`UPDATE adaptive_learning_execution_claims
+      SET consumed_at = $2, attempt_type = 'grammar_mission', attempt_ref = $3 WHERE id = $1`,
+    [claim.id, authorityNow, receipt.receiptId]);
+    return { status: 'pending', intent: { ...binding, receiptId: receipt.receiptId,
+      summary, acceptedAt: now, authorizedAt: authorityNow.toISOString() }, summary };
+  }
+
+  async function grammarMissionStoreReceipt(client, username, manifest, digest,
+    receipt, detail, decision, now, { offline = false, rewardEligible = false,
+      plan = { status: 'not_applicable', intent: null, summary: grammarMissionPlanSummary(receipt) } } = {}) {
+    const objectiveId = manifest.objectiveRef.objectiveId;
+    if (offline) {
+      await client.query(`INSERT INTO grammar_missions (username, mission_id, objective_id,
+        manifest, issued_at, offline_training, status, mission_revision, result_code)
+        VALUES ($1,$2,$3,$4,$5,true,'completed',1,$6)`, [username, receipt.missionId,
+        objectiveId, manifest, new Date(now), decision.reason]);
+      await grammarMissionSaveExposures(client, username, manifest, receipt.missionId);
+    } else {
+      await client.query(`UPDATE grammar_missions SET status = 'completed', mission_revision = 1,
+        result_code = $3 WHERE username = $1 AND mission_id = $2`,
+      [username, receipt.missionId, decision.reason]);
+    }
+    const supportKinds = grammarMissionRecordedSupportKinds(detail);
+    await client.query(`INSERT INTO grammar_mission_receipts (username, mission_id, receipt_id,
+      completion_id, payload_digest, accepted_at, receipt, detail, recorded_support_kinds, plan_sync, plan_intent)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`, [username, receipt.missionId,
+      receipt.receiptId, receipt.completionId, digest, new Date(now), receipt, detail,
+      supportKinds === null ? null : JSON.stringify(supportKinds),
+      plan.status, plan.intent ? JSON.stringify(plan.intent) : null]);
+    await grammarMissionSaveObjective(client, username, objectiveId, decision.state, now);
+    if (receipt.participationFactId) {
+      await client.query(`INSERT INTO grammar_mission_participation
+        (username, fact_id, mission_id, receipt_id, objective_id, topic_id, kind,
+         reward_eligible, completed_at, result_kind, summary)
+        VALUES ($1,$2,$3,$4,$5,$6,'grammar-mission-summary-v1',$7,$8,$9,$10::jsonb)`,
+      [username, receipt.participationFactId, receipt.missionId, receipt.receiptId,
+        objectiveId, manifest.topicId, rewardEligible, new Date(now), receipt.resultKind,
+        JSON.stringify(plan.summary)]);
+    }
+    for (const criterionId of receipt.unlockedCriteria) {
+      await client.query(`INSERT INTO grammar_mission_unlocks (username, unlock_id, objective_id,
+        stable_criterion_id, receipt_id, policy_version, unlocked_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT (username, objective_id, stable_criterion_id) DO NOTHING`,
+      [username, crypto.randomUUID(), objectiveId, criterionId, receipt.receiptId,
+        manifest.policyVersion, new Date(now)]);
+    }
+  }
+
+  async function completeGrammarMission(username, envelope, { resolveItem } = {}) {
+    return grammarMissionTransaction(username, async (client) => {
+      const parsed = grammarMissionCompletionEnvelopeSchema.safeParse(envelope);
+      if (!parsed.success || typeof resolveItem !== 'function') {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      const accepted = parsed.data;
+      const digest = grammarMissionPayloadDigest(accepted, grammarMissionDigestKey);
+      const rowResult = await client.query(`SELECT manifest, offline_training, plan_binding FROM grammar_missions
+        WHERE username = $1 AND mission_id = $2`, [username, accepted.missionId]);
+      const row = rowResult.rows[0];
+      const sameCompletion = await client.query(`SELECT mission_id FROM grammar_mission_receipts
+        WHERE username = $1 AND completion_id = $2`, [username, accepted.completionId]);
+      if (sameCompletion.rowCount && sameCompletion.rows[0].mission_id !== accepted.missionId) {
+        throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+      }
+      const oldReceipt = await client.query(`SELECT receipt, payload_digest FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2`, [username, accepted.missionId]);
+      if (oldReceipt.rowCount) {
+        const previous = oldReceipt.rows[0];
+        if (previous.receipt.completionId !== accepted.completionId) {
+          throw grammarMissionRepositoryError('ALREADY_COMPLETED');
+        }
+        if (previous.payload_digest !== digest) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+        return previous.receipt;
+      }
+      const offline = accepted.offlineTraining === true;
+      if (!row && !offline) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      const manifest = row?.manifest || accepted.localManifest;
+      const manifestSchema = offline ? grammarOfflineTrainingManifestSchema : grammarMissionManifestSchema;
+      if (!manifestSchema.safeParse(manifest).success || (row && Boolean(row.offline_training) !== offline)) {
+        throw grammarMissionRepositoryError('MANIFEST_SCHEMA', 400);
+      }
+      const plan = grammarMissionCompletionPlan(accepted, manifest, resolveItem);
+      if (!plan.ok) throw grammarMissionRepositoryError(plan.code, 400);
+      for (const assignment of manifest.roleAssignments) assertGrammarMissionItem(manifest, assignment, resolveItem);
+      if (offline && manifest.roleAssignments.some((assignment) =>
+        !['worked', 'guided', 'repair'].includes(assignment.role))) {
+        throw grammarMissionRepositoryError('OFFLINE_MANIFEST', 400);
+      }
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now) || now < 0 || (!offline && now < manifest.issuedAt)) {
+        throw grammarMissionRepositoryError('SERVER_TIME', 400);
+      }
+      const outcomes = accepted.answers.map((answer) => {
+        const item = assertGrammarMissionItem(manifest,
+          manifest.roleAssignments.find((assignment) => assignment.order === answer.ordinal), resolveItem);
+        const graded = answer.action === 'dont_know' ? null : grade(answer.itemRef,
+          item.responseKind === 'choice' ? { selectedOptionId: answer.selectedOptionId } : answer.rawAnswer,
+          { catalog: { version: manifest.catalogVersion, resolveItem } });
+        if (graded && graded.status !== 'graded') throw grammarMissionRepositoryError('ANSWER_FORMAT', 400);
+        const help = accepted.supportEvents.some((event) => event.questionInstanceId === answer.questionInstanceId
+          && grammarMissionSupportIsSubstantive(event.kind));
+        return { answerId: answer.answerId, questionInstanceId: answer.questionInstanceId,
+          itemRef: answer.itemRef, role: answer.role, correct: Boolean(graded?.correct), assisted: help,
+          diagnosis: graded?.diagnosis?.status || null };
+      });
+      const current = await grammarMissionObjective(client, username, manifest.objectiveRef.objectiveId);
+      const receiptId = crypto.randomUUID();
+      const participationFactId = crypto.randomUUID();
+      const base = { receiptId, missionId: accepted.missionId, completionId: accepted.completionId,
+        payloadDigest: digest, acceptedAt: now, objectiveRef: manifest.objectiveRef,
+        catalogVersion: manifest.catalogVersion, policyVersion: manifest.policyVersion,
+        canonicalOutcomes: outcomes };
+      const decision = reduceGrammarMissionEvidence(current, { manifest, receipt: base,
+        terminalReason: accepted.terminalReason, supportEvents: accepted.supportEvents, resolveItem }, now);
+      if (!decision.ok) throw grammarMissionRepositoryError(decision.code, 400);
+      const receipt = { ...base, resultKind: decision.resultKind, participationFactId,
+        objectiveRevision: decision.state.revision, evidenceStage: decision.evidenceStage,
+        reviewStatus: decision.reviewStatus, eligibleAt: decision.eligibleAt,
+        rewardFacts: [], unlockedCriteria: decision.unlockedCriteria, planSync: 'pending' };
+      if (!grammarMissionCanonicalReceiptSchema.safeParse(receipt).success) {
+        throw grammarMissionRepositoryError('RECEIPT_SCHEMA', 500);
+      }
+      const planSyncDecision = await grammarMissionPlanAcceptance(client, username,
+        row?.plan_binding || null, receipt, accepted.terminalReason, now);
+      await grammarMissionStoreReceipt(client, username, manifest, digest, receipt,
+        { answers: accepted.answers, supportEvents: accepted.supportEvents,
+          terminalReason: accepted.terminalReason }, decision, now,
+        { offline, rewardEligible: grammarMissionRewardEligible(manifest, accepted, decision.resultKind),
+          plan: planSyncDecision });
+      return receipt;
+    });
+  }
+
+  async function abandonGrammarMission(username, missionId, { expectedMissionRevision } = {}) {
+    return grammarMissionTransaction(username, async (client) => {
+      const rows = await client.query(`SELECT manifest, mission_revision, offline_training, plan_binding
+        FROM grammar_missions WHERE username = $1 AND mission_id = $2`, [username, missionId]);
+      const row = rows.rows[0];
+      if (!row) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      const existing = await client.query(`SELECT receipt FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2`, [username, missionId]);
+      if (existing.rowCount) return existing.rows[0].receipt;
+      if (row.offline_training || expectedMissionRevision !== row.mission_revision) {
+        throw grammarMissionRepositoryError('STALE_MISSION_REVISION');
+      }
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now) || now < row.manifest.issuedAt) {
+        throw grammarMissionRepositoryError('SERVER_TIME', 400);
+      }
+      const manifest = row.manifest;
+      const current = await grammarMissionObjective(client, username, manifest.objectiveRef.objectiveId);
+      const receiptId = crypto.randomUUID();
+      const digest = grammarMissionPayloadDigest({ kind: 'unknown_local_history', missionId,
+        expectedMissionRevision }, grammarMissionDigestKey);
+      const base = { receiptId, missionId, completionId: crypto.randomUUID(), payloadDigest: digest,
+        acceptedAt: now, objectiveRef: manifest.objectiveRef, catalogVersion: manifest.catalogVersion,
+        policyVersion: manifest.policyVersion, canonicalOutcomes: [] };
+      const decision = reduceGrammarMissionEvidence(current, { manifest, receipt: base,
+        terminalReason: 'partial', supportEvents: [] }, now);
+      if (!decision.ok) throw grammarMissionRepositoryError(decision.code, 400);
+      const receipt = { ...base, resultKind: 'partial', participationFactId: null,
+        objectiveRevision: decision.state.revision, evidenceStage: decision.state.evidenceStage,
+        reviewStatus: decision.reviewStatus, eligibleAt: decision.eligibleAt,
+        rewardFacts: [], unlockedCriteria: [], planSync: 'pending' };
+      if (!grammarMissionCanonicalReceiptSchema.safeParse(receipt).success) {
+        throw grammarMissionRepositoryError('RECEIPT_SCHEMA', 500);
+      }
+      await grammarMissionStoreReceipt(client, username, manifest, digest, receipt,
+        { answers: [], supportEvents: [], terminalReason: 'partial', unknownLocalHistory: true },
+        { ...decision, reason: 'UNKNOWN_LOCAL_HISTORY' }, now,
+        { plan: { status: row.plan_binding ? 'conflict' : 'not_applicable',
+          intent: null, summary: grammarMissionPlanSummary(receipt) } });
+      return receipt;
+    });
+  }
+
+  async function getGrammarMission(username, missionId) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT m.manifest, m.mission_revision, m.result_code,
+        r.receipt FROM grammar_missions m LEFT JOIN grammar_mission_receipts r
+        ON r.username = m.username AND r.mission_id = m.mission_id
+        WHERE m.username = $1 AND m.mission_id = $2`, [username, missionId]);
+      const row = result.rows[0];
+      if (!row) return null;
+      const { serverToken, ...readOnlyManifest } = row.manifest;
+      return { missionId, manifest: row.receipt ? null : readOnlyManifest,
+        receipt: row.receipt || null, missionRevision: row.mission_revision,
+        resultCode: row.result_code || null, status: row.receipt ? 'completed' : 'active' };
+    });
+  }
+
+  async function getActiveGrammarMission(username) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT mission_id, manifest, mission_revision
+        FROM grammar_missions WHERE username = $1 AND status = 'active' AND NOT offline_training
+        LIMIT 1`, [username]);
+      const row = result.rows[0];
+      if (!row) return null;
+      const { serverToken, ...manifest } = row.manifest;
+      return { missionId: row.mission_id, manifest, missionRevision: row.mission_revision };
+    });
+  }
+
+  async function getGrammarMissionReceipt(username, missionId) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT receipt FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2`, [username, missionId]);
+      return result.rows[0]?.receipt || null;
+    });
+  }
+
+  async function getGrammarMissionPlanStatus(username, missionId) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT receipt_id, plan_sync FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2`, [username, missionId]);
+      return result.rowCount ? { receiptId: result.rows[0].receipt_id,
+        status: result.rows[0].plan_sync } : null;
+    });
+  }
+
+  async function getGrammarMissionPlanForBlock(username, sessionId, blockId) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT m.mission_id, m.result_code,
+        m.manifest->>'mode' AS mode, m.manifest->>'checkpointKind' AS checkpoint_kind,
+        r.recorded_support_kinds, r.receipt, r.plan_sync
+        FROM grammar_missions m JOIN grammar_mission_receipts r
+        ON r.username = m.username AND r.mission_id = m.mission_id
+        WHERE m.username = $1 AND m.plan_binding->>'sessionId' = $2
+          AND m.plan_binding->>'blockId' = $3
+        ORDER BY CASE WHEN r.plan_sync = 'pending' THEN 0 ELSE 1 END,
+          r.accepted_at DESC, m.mission_id LIMIT 1`, [username, sessionId, blockId]);
+      const row = result.rows[0];
+      return row ? { missionId: row.mission_id, receipt: row.receipt,
+        planStatus: row.plan_sync, planTarget: { sessionId, blockId },
+        resultCode: row.result_code || null, mode: row.mode,
+        checkpointKind: row.checkpoint_kind, recordedSupportKinds: row.recorded_support_kinds } : null;
+    });
+  }
+
+  async function listPendingGrammarMissionPlanIntents(limit = 25) {
+    const result = await pool.query(`SELECT username, mission_id, plan_intent
+      FROM grammar_mission_receipts WHERE plan_sync = 'pending' AND plan_intent IS NOT NULL
+      ORDER BY accepted_at, username, mission_id LIMIT $1`, [limit]);
+    return result.rows.map((row) => ({ username: row.username, missionId: row.mission_id,
+      intent: row.plan_intent }));
+  }
+
+  async function settleGrammarMissionPlanIntent(username, missionId, receiptId, status) {
+    if (!['applied', 'conflict'].includes(status)) throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+    return grammarMissionTransaction(username, async (client) => {
+      const updated = await client.query(`UPDATE grammar_mission_receipts SET plan_sync = $4
+        WHERE username = $1 AND mission_id = $2 AND receipt_id = $3
+        AND plan_intent IS NOT NULL AND plan_sync = 'pending' RETURNING plan_sync`,
+      [username, missionId, receiptId, status]);
+      if (updated.rowCount) return { status };
+      const old = await client.query(`SELECT plan_sync FROM grammar_mission_receipts
+        WHERE username = $1 AND mission_id = $2 AND receipt_id = $3`, [username, missionId, receiptId]);
+      if (old.rows[0]?.plan_sync === status) return { status };
+      throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+    });
+  }
+
+  async function getGrammarMissionHistory(username, { cursor = null, limit = 20 } = {}) {
+    return grammarMissionRead(username, async () => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      let cursorAcceptedAt = null;
+      if (cursor) {
+        const anchor = await pool.query(`SELECT accepted_at FROM grammar_mission_receipts
+          WHERE username = $1 AND mission_id = $2`, [username, cursor]);
+        if (!anchor.rowCount) throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+        cursorAcceptedAt = anchor.rows[0].accepted_at;
+      }
+      const rows = await pool.query(`SELECT m.mission_id, m.result_code, m.manifest->>'mode' AS mode,
+        m.manifest->>'checkpointKind' AS checkpoint_kind,
+        r.recorded_support_kinds, r.receipt, r.plan_sync, m.plan_binding
+        FROM grammar_missions m JOIN grammar_mission_receipts r
+        ON r.username = m.username AND r.mission_id = m.mission_id
+        WHERE m.username = $1 AND ($2::timestamptz IS NULL OR r.accepted_at < $2
+          OR (r.accepted_at = $2 AND m.mission_id > $3::uuid))
+        ORDER BY r.accepted_at DESC, m.mission_id ASC LIMIT $4`,
+      [username, cursorAcceptedAt, cursor, limit + 1]);
+      const page = rows.rows.slice(0, limit);
+      return { items: page.map((row) => ({ missionId: row.mission_id, receipt: row.receipt,
+        planStatus: row.plan_sync,
+        planTarget: row.plan_binding ? { sessionId: row.plan_binding.sessionId,
+          blockId: row.plan_binding.blockId } : null,
+        resultCode: row.result_code || null, mode: row.mode,
+        checkpointKind: row.checkpoint_kind, recordedSupportKinds: row.recorded_support_kinds })),
+      nextCursor: rows.rows[limit] ? page.at(-1).mission_id : null };
+    });
+  }
+
+  async function getGrammarMissionDetail(username, missionId) {
+    return grammarMissionRead(username, async () => {
+      const cutoff = new Date(grammarMissionNow() - GRAMMAR_MISSION_DETAIL_RETENTION_MS);
+      const result = await pool.query(`SELECT m.manifest, m.result_code, m.plan_binding, r.receipt,
+        CASE WHEN r.accepted_at <= $3 THEN NULL ELSE r.detail END AS detail,
+        r.recorded_support_kinds, r.plan_sync
+        FROM grammar_missions m JOIN grammar_mission_receipts r
+        ON r.username = m.username AND r.mission_id = m.mission_id
+        WHERE m.username = $1 AND m.mission_id = $2`, [username, missionId, cutoff]);
+      const row = result.rows[0];
+      return row ? { manifest: row.manifest, receipt: row.receipt, detail: row.detail,
+        recordedSupportKinds: row.recorded_support_kinds,
+        planStatus: row.plan_sync,
+        planTarget: row.plan_binding ? { sessionId: row.plan_binding.sessionId,
+          blockId: row.plan_binding.blockId } : null,
+        resultCode: row.result_code || null } : null;
+    });
+  }
+
+  async function purgeExpiredGrammarMissionDetails({ now = new Date(), limit = 500 } = {}) {
+    const nowMs = now instanceof Date ? now.getTime() : now;
+    if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(limit) || limit < 1) {
+      throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+    }
+    const cutoff = new Date(nowMs - GRAMMAR_MISSION_DETAIL_RETENTION_MS);
+    const result = await pool.query(`WITH expired AS (
+      SELECT r.username, r.mission_id FROM grammar_mission_receipts r
+      WHERE r.accepted_at <= $1 AND r.detail IS NOT NULL
+      ORDER BY r.accepted_at, r.username, r.mission_id LIMIT $2
+      FOR UPDATE OF r SKIP LOCKED
+    ) UPDATE grammar_mission_receipts r SET
+      recorded_support_kinds = COALESCE(r.recorded_support_kinds,
+        CASE WHEN r.detail->>'unknownLocalHistory' = 'true' THEN NULL
+          WHEN jsonb_typeof(r.detail->'supportEvents') = 'array' THEN
+            (SELECT COALESCE(jsonb_agg(to_jsonb(event.value->>'kind') ORDER BY event.ordinality),
+              '[]'::jsonb)
+              FROM jsonb_array_elements(r.detail->'supportEvents')
+                WITH ORDINALITY AS event(value, ordinality))
+          ELSE NULL END),
+      detail = NULL
+      FROM expired WHERE r.username = expired.username AND r.mission_id = expired.mission_id
+      RETURNING r.mission_id`, [cutoff, limit]);
+    return { deletedDetails: result.rowCount };
+  }
+
+  async function getGrammarMissionObjective(username, objectiveId) {
+    return grammarMissionRead(username, async () => grammarMissionObjective(pool, username, objectiveId));
+  }
+
+  async function getGrammarMissionFacts(username) {
+    return grammarMissionRead(username, async () => {
+      // Both fact families must come from the same MVCC statement snapshot.
+      const snapshot = await pool.query(`SELECT
+        COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.completed_at, p.fact_id)
+          FROM grammar_mission_participation p WHERE p.username = $1), '[]'::jsonb) AS participation,
+        COALESCE((SELECT jsonb_agg(to_jsonb(u) ORDER BY u.unlocked_at, u.unlock_id)
+          FROM grammar_mission_unlocks u WHERE u.username = $1), '[]'::jsonb) AS unlocks`, [username]);
+      const { participation, unlocks } = snapshot.rows[0];
+      return { participation: participation.map((row) => ({ id: row.fact_id, username,
+        missionId: row.mission_id, receiptId: row.receipt_id, objectiveId: row.objective_id,
+        topicId: row.topic_id, kind: row.kind, rewardEligible: row.reward_eligible,
+        completedAt: new Date(row.completed_at).getTime(), resultKind: row.result_kind })),
+      unlocks: unlocks.map((row) => ({ id: row.unlock_id, username,
+        objectiveId: row.objective_id, criterionId: row.stable_criterion_id,
+        receiptId: row.receipt_id, policyVersion: row.policy_version,
+        unlockedAt: new Date(row.unlocked_at).getTime() })) };
+    });
+  }
+
+  async function getGrammarMissionExposure(username, objectiveId) {
+    return grammarMissionRead(username, async () => {
+      const result = await pool.query(`SELECT e.mission_id, e.item_ref, e.family_id, e.role,
+        e.issued_at, m.status FROM grammar_mission_exposures e JOIN grammar_missions m
+        ON m.username = e.username AND m.mission_id = e.mission_id
+        WHERE e.username = $1 AND e.objective_id = $2
+        ORDER BY e.issued_at, e.mission_id, e.assignment_order`, [username, objectiveId]);
+      return result.rows.map((row) => ({ missionId: row.mission_id, itemRef: row.item_ref,
+        familyId: row.family_id, role: row.role, issuedAt: new Date(row.issued_at).getTime(),
+        completed: row.status === 'completed' }));
+    });
+  }
+
   async function healthCheck() {
     await pool.query('SELECT 1');
     return true;
@@ -6948,12 +8029,39 @@ export function createPostgresRepository(connectionString, {
 
   return {
     ...egeMockStore,
+    issueGrammarMission,
+    bindGrammarMissionPlan,
+    completeGrammarMission,
+    abandonGrammarMission,
+    getGrammarMission,
+    getActiveGrammarMission,
+    getGrammarMissionReceipt,
+    getGrammarMissionPlanStatus,
+    getGrammarMissionPlanForBlock,
+    listPendingGrammarMissionPlanIntents,
+    settleGrammarMissionPlanIntent,
+    getGrammarMissionHistory,
+    getGrammarMissionDetail,
+    getGrammarMissionObjective,
+    getGrammarMissionFacts,
+    getGrammarMissionExposure,
+    purgeExpiredGrammarMissionDetails,
     getUser,
     createUser,
     findOrCreateProviderUser,
+    getAisyPasswordCredential, hasAisyPasswordCredential, registerAisyPasswordUser,
+    linkAisyPasswordCredential, createAndroidAisySession,
     createOAuthTransaction,
     consumeOAuthTransaction,
     purgeOAuthTransactions,
+    createAndroidAuthFlow,
+    claimAndroidBrowserLaunch,
+    getAndroidAuthFlowByState,
+    completeAndroidAuthFlow,
+    redeemAndroidAuthFlow,
+    cancelAndroidAuthFlow,
+    purgeAndroidAuthFlows,
+    getAndroidSession,
     getProgress,
     saveProgress,
     mergeProgress,
@@ -7033,10 +8141,13 @@ export function createPostgresRepository(connectionString, {
     consumeTelegramAuthCode,
     createWritingAttempt,
     claimWritingEvaluation,
+    initializeWritingDeferred, getWritingDeferredPhase,
     getWritingEvaluationClaim,
     markWritingEvaluationAmbiguous,
     finishWritingAttempt,
     getWritingAttempt,
+    ...writingLearningStore,
+    getWritingCompletedAttempts,
     getWritingProgressSummary,
     createSpeakingAttempt,
     claimSpeakingEvaluation,
@@ -7106,13 +8217,19 @@ export function createPostgresRepository(connectionString, {
     getCurrentAdaptiveDiagnostic,
     getAdaptiveDiagnostic,
     getAdaptiveDiagnosticCompletionReplay,
+    getAdaptiveDiagnosticHistory,
+    getAdaptiveDiagnosticResult,
     answerAdaptiveDiagnostic,
     completeAdaptiveDiagnostic,
     recordModuleAttempt,
+    getVocabularySessionAttempts,
+    getLearningRewardFacts,
+    getLearningRewardChecks,
     recordModuleAttemptWithAdaptiveClaim,
     bindAdaptiveLearningServerAttempt,
     getModuleAttempt,
     getReadingCompletedAttempts,
+    commitFullReadingSubmission,
     upsertWordProgress,
     getWordProgress,
     upsertErrorBank,

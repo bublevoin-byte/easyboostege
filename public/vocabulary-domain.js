@@ -83,11 +83,22 @@ function personalMeanings(input) {
 function personalContexts(input) {
   const values = (Array.isArray(input?.contexts) ? input.contexts : [])
     .concat(input?.context ?? []);
-  const seen = new Set();
-  return values.map((value) => {
+  const normalized = values.map((value) => {
     const context = typeof value === 'string' ? { text: value } : value;
     const text = normalizedPersonalText(context?.text, 600);
     if (!text) return null;
+    if (context?.source === 'practice') {
+      const catalogWord = normalizeVocabularyWord(context.catalogWord);
+      if (!catalogWord || catalogWord.length > 120
+        || !['core', 'generated'].includes(context.catalogProvenance)) return null;
+      return { text, source: 'practice', catalogWord, catalogProvenance: context.catalogProvenance };
+    }
+    if (context?.source === 'lookup') {
+      const origin = ['vocabulary', 'listening', 'grammar', 'writing', 'speaking', 'reading', 'other']
+        .includes(context.origin) ? context.origin : 'other';
+      return { text, source: 'lookup', origin };
+    }
+    if (context?.source && context.source !== 'reading') return null;
     const source = 'reading';
     const readingProvenance = ['canonical', 'technical'].includes(context?.readingProvenance)
       ? context.readingProvenance : null;
@@ -111,13 +122,18 @@ function personalContexts(input) {
       ...(position ? { position } : {}),
       ...(questionId ? { questionId } : {}),
     };
-  }).filter((value) => {
-    if (!value) return false;
-    const key = JSON.stringify({ ...value, text: value.text.toLocaleLowerCase('en') });
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, PERSONAL_WORD_CONTEXT_LIMIT);
+  }).filter(Boolean);
+  const result = [], byText = new Map();
+  const priority = (value) => value.source === 'reading'
+    ? value.readingProvenance === 'canonical' ? 3 : 2
+    : value.source === 'practice' ? 2 : 1;
+  for (const value of normalized) {
+    const key = value.text.toLocaleLowerCase('en');
+    const index = byText.get(key);
+    if (index == null) { byText.set(key, result.length); result.push(value); }
+    else if (priority(value) > priority(result[index])) result[index] = value;
+  }
+  return result.slice(0, PERSONAL_WORD_CONTEXT_LIMIT);
 }
 
 export function mergePersonalVocabularyCard(existing, input, { now = Date.now() } = {}) {
@@ -197,6 +213,7 @@ export function upsertReadingVocabularyCard(cards, input, { now = Date.now() } =
   const normalized = normalizePersonalVocabularyCards(cards, { now });
   const id = personalVocabularyCardId(input?.word ?? input?.w);
   const current = normalized.find((card) => card.id === id) || null;
+  if (!current && normalized.length >= 500) throw new RangeError('PERSONAL_WORDS_FULL');
   const card = mergePersonalVocabularyCard(current, input, { now });
   if (!card.contexts.some((item) => item.text === normalizedPersonalText(context.text, 600)
     && item.readingProvenance === context.readingProvenance)) {
@@ -284,12 +301,33 @@ function preliminaryDimension(score, attempts = 0) {
 function normalizeDimension(value, fallbackScore = 0) {
   const dimension = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const evidence = EVIDENCE_LEVELS.has(dimension.evidence) ? dimension.evidence : 'none';
+  const checks = Array.isArray(dimension.checks) ? dimension.checks.filter((check) => (
+    check && nullableTimestamp(check.at) != null
+      && typeof check.sessionId === 'string' && check.sessionId.length > 0 && check.sessionId.length <= 120
+      && (check.contextId == null || (typeof check.contextId === 'string' && check.contextId.length <= 120))
+  )).slice(-12).map((check) => ({
+    at: nullableTimestamp(check.at), sessionId: check.sessionId,
+    ...(check.contextId ? { contextId: check.contextId } : {}),
+  })) : null;
+  const recent = Array.isArray(dimension.recent) ? dimension.recent.filter((entry) => (
+    entry && nullableTimestamp(entry.at) != null && VOCABULARY_MODES.includes(entry.mode)
+      && VOCABULARY_OUTCOME_SET.has(entry.outcome) && typeof entry.independent === 'boolean'
+      && (entry.alternative == null || entry.alternative === true)
+  )).slice(-2).map((entry) => ({
+    at: nullableTimestamp(entry.at), mode: entry.mode, outcome: entry.outcome,
+    independent: entry.independent,
+    ...(entry.alternative ? { alternative: true } : {}),
+  })) : null;
+  const lastFailureAt = nullableTimestamp(dimension.lastFailureAt);
   return {
     score: boundedInteger(dimension.score, 0, 100, fallbackScore),
     attempts: boundedInteger(dimension.attempts, 0, 1_000_000),
     independentSuccesses: boundedInteger(dimension.independentSuccesses, 0, 1_000_000),
     evidence,
     lastPracticedAt: nullableTimestamp(dimension.lastPracticedAt),
+    ...(checks ? { checks } : {}),
+    ...(recent ? { recent } : {}),
+    ...(lastFailureAt != null ? { lastFailureAt } : {}),
   };
 }
 
@@ -392,15 +430,10 @@ function minimumDimensionScore(progress) {
 }
 
 function intervalAfterSuccess(progress, evidence) {
-  const weakestScore = minimumDimensionScore(progress);
-  let interval;
-  if (weakestScore < 20) interval = 6 * 60 * 60_000;
-  else if (weakestScore < 40) interval = 86_400_000;
-  else if (weakestScore < 60) interval = 3 * 86_400_000;
-  else if (weakestScore < 75) interval = 7 * 86_400_000;
-  else if (weakestScore < 90) interval = 14 * 86_400_000;
-  else interval = 30 * 86_400_000;
-  return evidence === 'objective' ? interval : Math.min(interval, 3 * 86_400_000);
+  if (evidence !== 'objective') return 86_400_000;
+  const checks = ['spelling', 'context'].flatMap((name) => progress.dimensions[name].checks || []);
+  const stages = [1, 3, 7, 14, 30];
+  return stages[Math.min(Math.max(0, checks.length - 1), stages.length - 1)] * 86_400_000;
 }
 
 function evidenceAfterAttempt(previous, next) {
@@ -427,17 +460,25 @@ export function deriveVocabularyState(input) {
     progress.dimensions[dimension].attempts > 0
   ));
   if (progress.stage === 0 && !hasPractice && minimumDimensionScore(progress) === 0) return 'new';
-  const independentlyDemonstrated = ['spelling', 'context', 'listening'].every((dimension) => (
-    progress.dimensions[dimension].score >= 75
-      && progress.dimensions[dimension].evidence === 'objective'
-      && progress.dimensions[dimension].independentSuccesses > 0
-  ));
-  if (independentlyDemonstrated && progress.dimensions.meaning.score >= 75) return 'strong';
+  const spelling = progress.dimensions.spelling.checks || [];
+  const context = progress.dimensions.context.checks || [];
+  const checks = [...spelling, ...context].sort((left, right) => left.at - right.at);
+  const distinctSessions = new Set(checks.map((check) => check.sessionId));
+  const distinctDays = new Set(checks.map((check) => Math.floor(check.at / 86_400_000)));
+  const retainedAfterErrors = ['spelling', 'context'].every((name) => {
+    const dimension = progress.dimensions[name];
+    return dimension.lastFailureAt == null || (dimension.checks || []).some((check) => check.at > dimension.lastFailureAt);
+  });
+  if (spelling.length >= 2 && context.length >= 1 && distinctSessions.size >= 3
+    && distinctDays.size >= 3 && checks.at(-1).at - checks[0].at >= 7 * 86_400_000
+    && retainedAfterErrors) return 'strong';
   if (progress.stage >= 3 || stageFromScores(progress) >= 3) return 'review';
   return 'learning';
 }
 
-export function applyVocabularyOutcome(input, { mode, outcome, now = Date.now() } = {}) {
+export function applyVocabularyOutcome(input, {
+  mode, outcome, now = Date.now(), sessionId = null, contextId = null, assisted = false, alternative = false,
+} = {}) {
   const progress = migrateVocabularyProgress(input);
   const rule = MODE_RULES[mode];
   const timestamp = nullableTimestamp(now);
@@ -453,25 +494,41 @@ export function applyVocabularyOutcome(input, { mode, outcome, now = Date.now() 
   const target = dimensions[rule.dimension];
   const successful = outcome === 'correct' || outcome === 'knew';
   const delta = successful
-    ? rule.correctDelta
+    ? assisted ? Math.min(5, rule.correctDelta) : rule.correctDelta
     : outcome === 'almost' ? -5 : outcome === 'not_known' ? -20 : -15;
   target.score = boundedInteger(target.score + delta, 0, 100);
   target.attempts = boundedInteger(target.attempts + 1, 0, 1_000_000);
   target.independentSuccesses = boundedInteger(
-    target.independentSuccesses + (successful && rule.evidence === 'objective' ? 1 : 0),
+    target.independentSuccesses + (successful && rule.evidence === 'objective' && !assisted ? 1 : 0),
     0,
     1_000_000,
   );
   target.evidence = evidenceAfterAttempt(target.evidence, rule.evidence);
   target.lastPracticedAt = timestamp;
+  target.recent = [...(target.recent || []), { at: timestamp, mode, outcome,
+    independent: successful && rule.evidence === 'objective' && !assisted,
+    ...(alternative ? { alternative: true } : {}) }].slice(-2);
+  if (!successful && ['spelling', 'context'].includes(rule.dimension)) target.lastFailureAt = timestamp;
+  const scheduled = progress.dueAt == null || progress.dueAt <= timestamp;
+  const eligibleContext = rule.dimension !== 'context'
+    || (typeof contextId === 'string' && contextId.length > 0 && contextId.length <= 120);
+  const eligibleSession = typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 120;
+  if (successful && !assisted && scheduled && rule.evidence === 'objective'
+    && ['spelling', 'context'].includes(rule.dimension) && eligibleContext && eligibleSession) {
+    const checks = target.checks || [];
+    if (!checks.some((check) => check.sessionId === sessionId)) {
+      target.checks = [...checks, { at: timestamp, sessionId,
+        ...(rule.dimension === 'context' ? { contextId } : {}) }].slice(-12);
+    }
+  }
 
   const candidate = { ...progress, dimensions };
   const stage = successful
     ? Math.max(progress.stage, stageFromScores(candidate))
     : Math.max(0, progress.stage - 1);
   const dueAt = successful
-    ? timestamp + intervalAfterSuccess(candidate, rule.evidence)
-    : timestamp + (outcome === 'almost' ? 30 * 60_000 : 10 * 60_000);
+    ? scheduled ? timestamp + intervalAfterSuccess(candidate, rule.evidence) : progress.dueAt
+    : timestamp + 86_400_000;
   return {
     ...candidate,
     stage,
@@ -492,7 +549,7 @@ function compareByWeakness(left, right) {
 }
 
 export function buildVocabularyQueue(inputs, {
-  now = Date.now(), newWordBudget = 10, reviewLimit = 20,
+  now = Date.now(), newWordBudget = 10, newAlreadyUsed = 0, newPerSession = 5, reviewLimit = 20,
 } = {}) {
   const timestamp = nullableTimestamp(now) ?? Date.now();
   const budget = [5, 10, 15, 20].includes(Number(newWordBudget)) ? Number(newWordBudget) : 10;
@@ -501,15 +558,20 @@ export function buildVocabularyQueue(inputs, {
   const due = records
     .filter((record) => deriveVocabularyState(record) !== 'new'
       && record.dueAt != null && record.dueAt <= timestamp)
-    .sort((left, right) => left.dueAt - right.dueAt || compareByWeakness(left, right));
+    .sort((left, right) => left.dueAt - right.dueAt || compareByWeakness(left, right))
+    .slice(0, boundedReviewLimit);
   const dueWords = new Set(due.map((record) => record.word));
   const weak = records
     .filter((record) => !dueWords.has(record.word)
-      && ['learning', 'review'].includes(deriveVocabularyState(record)))
+      && record.dueAt == null && ['learning', 'review'].includes(deriveVocabularyState(record)))
     .sort(compareByWeakness)
     .slice(0, Math.max(0, boundedReviewLimit - due.length));
   const reviewDebt = due.length + weak.length;
-  const effectiveNewWordBudget = Math.max(0, budget - reviewDebt);
+  const effectiveNewWordBudget = Math.max(0, Math.min(
+    budget - boundedInteger(newAlreadyUsed, 0, 1000),
+    budget - reviewDebt,
+    boundedInteger(newPerSession, 0, 20, 5),
+  ));
   const newWords = records
     .filter((record) => deriveVocabularyState(record) === 'new')
     .sort((left, right) => left.word.localeCompare(right.word, 'en'))
@@ -523,7 +585,7 @@ export function buildVocabularyQueue(inputs, {
   };
 }
 
-function sessionModeFor(progress) {
+function sessionModeFor(progress, contextAvailable = true) {
   if (progress.stage <= 0) return 'receptive_meaning';
   if (progress.lastMode === 'receptive_meaning'
     && FAILURE_OUTCOMES.has(progress.lastOutcome)) return 'receptive_meaning';
@@ -536,7 +598,7 @@ function sessionModeFor(progress) {
     ['spelling', 'english_production'],
     ['context', 'contextual_production'],
     ['listening', 'listening'],
-  ];
+  ].filter(([dimension]) => contextAvailable || dimension !== 'context');
   const untested = objectiveModes.find(([dimension]) => (
     progress.dimensions[dimension].evidence !== 'objective'
       || progress.dimensions[dimension].attempts === 0
@@ -549,10 +611,12 @@ function sessionModeFor(progress) {
   ))[0][1];
 }
 
-export function composeVocabularySession(items, { progressByWord = {}, forcedMode = null } = {}) {
+export function composeVocabularySession(items, { progressByWord = {}, forcedMode = null,
+  contextAvailable = () => true } = {}) {
   if (forcedMode != null && !Object.hasOwn(MODE_RULES, forcedMode)) {
     throw new TypeError('Unsupported vocabulary session mode');
   }
+  if (typeof contextAvailable !== 'function') throw new TypeError('Context availability must be a function');
   const records = new Map(Object.entries(
     progressByWord && typeof progressByWord === 'object' ? progressByWord : {},
   ).map(([word, progress]) => [normalizeVocabularyWord(progress?.word || word), progress]));
@@ -565,7 +629,7 @@ export function composeVocabularySession(items, { progressByWord = {}, forcedMod
     if (isNew) {
       tasks.push({ id: `${word}:introduction`, word, mode: 'introduction', introduced: true, reviewed: false });
     }
-    const mode = forcedMode || sessionModeFor(progress);
+    const mode = forcedMode || sessionModeFor(progress, Boolean(contextAvailable(item)));
     tasks.push({
       id: `${word}:${mode}`,
       word,
@@ -577,16 +641,94 @@ export function composeVocabularySession(items, { progressByWord = {}, forcedMod
   return tasks;
 }
 
-export function buildVocabularyRecognitionOptions(catalog, target, { limit = 4 } = {}) {
+// These near-synonyms need sentence context to be contrasted fairly. Recognition
+// asks for a word's meaning alone, so keep them out of the same choice set.
+const RECOGNITION_MEANING_FAMILIES = [
+  ['salary', 'wage'], ['convince', 'persuade'], ['take care of', 'look after'],
+  ['relationship', 'bond'],
+  ['argue', 'quarrel'], ['employ', 'hire', 'take on'],
+  ['journey', 'voyage'], ['manage', 'be in charge of', 'run a business'],
+  ['succeed', 'make progress', 'achieve'], ['take up', 'be keen on'],
+];
+
+function recognitionRandom(seed) {
+  let state = 2166136261;
+  for (const char of String(seed)) state = Math.imul(state ^ char.codePointAt(0), 16777619);
+  return () => {
+    state = (state + 0x6D2B79F5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffledRecognitionValues(values, random) {
+  const result = [...values];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(random() * (index + 1));
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+
+function recognitionGrammar(item) {
+  const part = item?.p ?? item?.partOfSpeech;
+  return ['v', 'ph', 'id'].includes(part) ? 'v' : part;
+}
+
+function recognitionMeanings(item) {
+  return normalizeFreeText(item?.tr).replace(/\([^)]*\)/gu, '')
+    .split(/[,;/]/u).map((value) => value.trim()).filter(Boolean);
+}
+
+function recognitionMeaningsOverlap(left, right) {
+  const leftWord = normalizeVocabularyWord(left?.w ?? left?.word);
+  const rightWord = normalizeVocabularyWord(right?.w ?? right?.word);
+  if (leftWord && leftWord === rightWord) return true;
+  if (RECOGNITION_MEANING_FAMILIES.some((family) => family.includes(leftWord) && family.includes(rightWord))) return true;
+  const leftMeanings = recognitionMeanings(left);
+  return recognitionMeanings(right).some((meaning) => leftMeanings.includes(meaning));
+}
+
+export function buildVocabularyRecognitionOptions(catalog, target, { limit = 4, seed = 'recognition-v2' } = {}) {
   const answer = normalizeFreeText(target?.tr);
   if (!answer) return [];
   const maximum = boundedInteger(limit, 2, 8, 4);
-  const distractors = Array.from(new Set((Array.isArray(catalog) ? catalog : [])
-    .map((item) => normalizeFreeText(item?.tr))
-    .filter((value) => value && value !== answer)))
-    .sort((left, right) => left.localeCompare(right, 'ru'))
-    .slice(0, maximum - 1);
-  return [answer, ...distractors].sort((left, right) => left.localeCompare(right, 'ru'));
+  const word = normalizeVocabularyWord(target?.w ?? target?.word);
+  const random = recognitionRandom(`${seed}|${word}|${answer}`);
+  const grammar = recognitionGrammar(target);
+  const topic = target?.t ?? target?.topic;
+  const pool = (Array.isArray(catalog) ? catalog : [])
+    .filter((item) => normalizeFreeText(item?.tr) && !recognitionMeaningsOverlap(target, item));
+  // Manual content QA: abroad is the core bank's only adverb. These location
+  // adverbials are distinct meanings; nouns/verbs would reveal its answer by form.
+  if (word === 'abroad' && grammar === 'adv'
+    && new Set(pool.filter((item) => recognitionGrammar(item) === grammar)
+      .map((item) => normalizeFreeText(item.tr))).size < maximum - 1) {
+    pool.push(...[
+      { w: 'domestically', tr: 'внутри страны' },
+      { w: 'nearby', tr: 'поблизости' },
+      { w: 'indoors', tr: 'в помещении' },
+    ].map((item) => ({ ...item, p: 'adv', t: topic })));
+  }
+  const candidates = pool
+    .map((item) => ({ item, meaning: normalizeFreeText(item.tr),
+      tier: (grammar && grammar === recognitionGrammar(item) ? 0 : 2)
+        + (topic != null && topic === (item.t ?? item.topic) ? 0 : 1) }))
+    .sort((left, right) => left.meaning.localeCompare(right.meaning, 'ru')
+      || normalizeVocabularyWord(left.item.w ?? left.item.word)
+        .localeCompare(normalizeVocabularyWord(right.item.w ?? right.item.word), 'en'));
+  const selected = [];
+  for (let tier = 0; tier < 4 && selected.length < maximum - 1; tier += 1) {
+    for (const candidate of shuffledRecognitionValues(candidates.filter((item) => item.tier === tier), random)) {
+      if (selected.some((value) => value.meaning === candidate.meaning
+        || recognitionMeaningsOverlap(value.item, candidate.item))) continue;
+      selected.push(candidate);
+      if (selected.length >= maximum - 1) break;
+    }
+  }
+  // The caller supplies one seed per attempt; rendering the same attempt is pure.
+  return shuffledRecognitionValues([answer, ...selected.map((item) => item.meaning)], random);
 }
 
 export function summarizeVocabularySession(events) {
@@ -642,6 +784,7 @@ export function buildVocabularyModuleAttempt(events, {
   const counters = {
     objectiveAttempts: 0, objectiveCorrect: 0,
     guidedAttempts: 0, guidedCorrect: 0,
+    assistedAttempts: 0, assistedCorrect: 0,
     selfReportedAttempts: 0, selfReportedKnown: 0,
     receptiveAttempts: 0, receptiveCorrect: 0,
     productionAttempts: 0, productionCorrect: 0,
@@ -665,6 +808,10 @@ export function buildVocabularyModuleAttempt(events, {
     } else if (mode === 'russian_reveal') {
       counters.selfReportedAttempts += 1;
       if (outcome === 'knew') counters.selfReportedKnown += 1;
+    } else if (event.assisted === true || (correct && event.independentSuccess === false)) {
+      counters.guidedAttempts += 1;
+      counters.assistedAttempts += 1;
+      if (correct) { counters.guidedCorrect += 1; counters.assistedCorrect += 1; }
     } else {
       counters.objectiveAttempts += 1;
       const prefix = mode === 'english_production'
@@ -692,6 +839,8 @@ export function buildVocabularyModuleAttempt(events, {
       guidedEvidence: 'guided',
       guidedAttempts: counters.guidedAttempts,
       guidedCorrect: counters.guidedCorrect,
+      assistedAttempts: counters.assistedAttempts,
+      assistedCorrect: counters.assistedCorrect,
       selfReportedEvidence: 'self_reported',
       selfReportedAttempts: counters.selfReportedAttempts,
       selfReportedKnown: counters.selfReportedKnown,

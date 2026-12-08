@@ -18,6 +18,17 @@ import {
 } from '../voice-tutor/capsule.js';
 import { recoveryPotentialPoints } from '../voice-tutor/recovery.js';
 
+function assertOwnRevision(capsule) {
+  assert.equal(capsule.version, 'writing-speaking-revision-v2');
+  assert.equal(capsule.learning_mode, 'revision_required');
+  assert.equal(capsule.checks, undefined, 'a broad criterion must not substitute an unrelated drill');
+  assert.equal(capsule.recovery_tasks, undefined, 'a criterion review does not schedule mastery evidence');
+  assert.equal(recoveryPotentialPoints(capsule), 0);
+  const publicCapsule = publicVoiceTutorCapsule(capsule);
+  assert.equal(publicCapsule.learning_mode, 'revision_required');
+  assert.equal(publicCapsule.checks, undefined);
+}
+
 const NOW = new Date('2026-08-02T12:00:00.000Z');
 const LIMITS = Object.freeze({ dailySeconds: 600, monthlySeconds: 7_200, sessionSeconds: 300 });
 const WRITING_SECRET = 'My complete private essay must stay outside the public Voice Tutor session.';
@@ -313,16 +324,11 @@ test('writing and speaking capsules use only completed validated server-owned re
       ],
     );
     assert.match(writing.rule.explanation, /Организация текста/u);
-    assert.equal(writing.checks.micro_check.answers[0], 'b');
-    assert.match(writing.checks.micro_check.prompt, /полностью раскрывает причину/u);
-    assert.equal(writing.checks.transfer_task.answers[0], 'because');
-    assert.match(writing.checks.transfer_task.prompt, /science club/u);
-    assert.doesNotMatch(writing.checks.transfer_task.prompt, /I like sport/u);
+    assertOwnRevision(writing);
     const writingOrganization = buildWritingSpeakingCapsule({
       source: 'writing', attempt: storedWriting, expectedRevision: 1, criterionIndex: 1,
     });
-    assert.equal(writingOrganization.checks.micro_check.answers[0], 'however');
-    assert.equal(writingOrganization.checks.transfer_task.answers[0], 'finally');
+    assertOwnRevision(writingOrganization);
     assert.deepEqual(writingOrganization.item.reference.review.corrections, []);
     assert.equal(writingOrganization.rule.examples.includes('I like sport because it helps me stay healthy.'), false);
     assert.equal(publicVoiceTutorCapsule(writing).learner_answer, undefined);
@@ -336,15 +342,13 @@ test('writing and speaking capsules use only completed validated server-owned re
     assert.equal(speaking.module, 'speaking');
     assert.equal(speaking.learner_answer, SPEAKING_SECRET);
     assert.equal(speaking.item.reference.criteria.length, 3);
-    assert.equal(speaking.checks.transfer_task.answers[0], 'because');
-    assert.match(speaking.checks.transfer_task.prompt, /second picture/u);
-    assert.doesNotMatch(speaking.checks.transfer_task.prompt, /two photo/u);
+    assertOwnRevision(speaking);
     const speakingLanguage = buildWritingSpeakingCapsule({
       source: 'speaking', attempt: await repository.getSpeakingAttempt(username, speakingId), expectedRevision: 1, criterionIndex: 2,
     });
     assert.notEqual(speakingLanguage.id, speaking.id);
     assert.match(speakingLanguage.rule.title, /Языковое оформление/u);
-    assert.equal(speakingLanguage.checks.transfer_task.answers[0], 'students');
+    assertOwnRevision(speakingLanguage);
     assert.equal(speaking.item.reference.review.corrections.length, 0);
     assert.equal(speakingLanguage.item.reference.review.corrections[0].example, 'There are two photos.');
 
@@ -372,9 +376,9 @@ test('writing and speaking capsules use only completed validated server-owned re
         }],
       },
     };
-    assert.equal(buildWritingSpeakingCapsule({ source: 'writing', attempt: writing38, expectedRevision: 1, criterionIndex: 2 }).checks.transfer_task.answers[0], 'plays');
-    assert.equal(buildWritingSpeakingCapsule({ source: 'writing', attempt: writing38, expectedRevision: 1, criterionIndex: 3 }).checks.transfer_task.answers[0], 'had');
-    assert.equal(buildWritingSpeakingCapsule({ source: 'writing', attempt: writing38, expectedRevision: 1, criterionIndex: 4 }).checks.transfer_task.answers[0], 'necessary');
+    for (let criterionIndex = 0; criterionIndex < 5; criterionIndex += 1) {
+      assertOwnRevision(buildWritingSpeakingCapsule({ source: 'writing', attempt: writing38, expectedRevision: 1, criterionIndex }));
+    }
 
     const speaking2 = {
       id: 100,
@@ -388,10 +392,9 @@ test('writing and speaking capsules use only completed validated server-owned re
         good: [], fix: [{ wrong: 'How much it costs?', right: 'How much does it cost?', note: 'Нужен порядок слов прямого вопроса.' }],
       },
     };
-    assert.deepEqual(
-      [0, 1, 2, 3].map((index) => buildWritingSpeakingCapsule({ source: 'speaking', attempt: speaking2, expectedRevision: 1, criterionIndex: index }).checks.transfer_task.answers[0]),
-      ['how much does it cost', 'where is the hotel located', 'is breakfast included', 'is there a car park'],
-    );
+    for (let criterionIndex = 0; criterionIndex < 4; criterionIndex += 1) {
+      assertOwnRevision(buildWritingSpeakingCapsule({ source: 'speaking', attempt: speaking2, expectedRevision: 1, criterionIndex }));
+    }
     assert.deepEqual(
       [0, 1, 2, 3].map((index) => buildWritingSpeakingCapsule({ source: 'speaking', attempt: speaking2, expectedRevision: 1, criterionIndex: index }).item.reference.review.corrections),
       [[], [], [], []],
@@ -420,6 +423,11 @@ test('a max-score speaking attempt builds an immutable exact pronunciation capsu
 
   assert.equal(attempt.review.got, 4);
   assert.equal(attempt.review.max, 4);
+  assert.equal(capsule.version, 'writing-speaking-v1');
+  assert.equal(capsule.learning_mode, undefined);
+  assert.equal(capsule.checks.micro_check.answers[0], 'weather');
+  assert.equal(capsule.checks.transfer_task.answers[0], 'i can say weather clearly');
+  assert.ok(capsule.recovery_tasks.day_1 && capsule.recovery_tasks.day_7);
   assert.deepEqual(capsule.source, {
     attempt_type: 'speaking', attempt_id: 501, item_revision: 1,
     pronunciation_error_ref: 'phoneme.501.0.0',
@@ -994,8 +1002,6 @@ test('review tracer is owner-bound, rejects client context and never exposes the
     for (const event of [
       { type: 'diagnosis_complete' },
       { type: 'explanation_complete' },
-      { type: 'check_answer', answer: 'b' },
-      { type: 'transfer_answer', answer: 'because' },
     ]) {
       const advanced = await request(owner, `/api/v1/voice-tutor/sessions/${created.session.id}/events`, {
         method: 'POST', body: JSON.stringify({
@@ -1005,7 +1011,12 @@ test('review tracer is owner-bound, rejects client context and never exposes the
       assert.equal(advanced.status, 200);
       state = await advanced.json();
     }
-    assert.equal(state.session.state, 'resolved');
+    assert.equal(state.session.state, 'ended');
+    assert.equal(state.session.outcome, 'ended');
+    assert.equal(state.session.micro_check_passed, null);
+    assert.equal(state.session.transfer_passed, null);
+    const recoveryMap = await repository.getVoiceTutorRecoveryMap(owner, { limits: LIMITS, now: NOW });
+    assert.deepEqual(recoveryMap.skills, [], 'a criterion discussion must not report a recovered skill or schedule unrelated repeats');
     const after = await repository.getWritingAttempt(owner, source.writingId);
     assert.equal(after.review.overall_got, 4, 'tutor mode must not mutate the evaluation score');
   });

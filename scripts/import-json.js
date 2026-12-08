@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
 import pg from 'pg';
 import { config } from '../config.js';
+import { validAisyPasswordCredential } from '../security/aisy-password.js';
 import {
   DEFAULT_DATABASE_OPERATION_LOCK_FILE,
   acquireDatabaseOperationLock,
@@ -1032,14 +1033,39 @@ export function createJsonImportPlan(parsed, { source = '' } = {}) {
     identitiesByUsername.set(username, current);
   }
 
+  const passwordCredentials = parsed?.aisy_password_credentials === undefined ? [] : parsed.aisy_password_credentials;
+  if (!Array.isArray(passwordCredentials)) throw new Error('IMPORT_AISY_PASSWORD_CREDENTIAL_INVALID');
+  const credentialsByUsername = new Map();
+  const reservedLogins = new Set();
+  for (const credential of passwordCredentials) {
+    const username = credential?.username;
+    const user = typeof username === 'string' && Object.hasOwn(users, username) ? users[username] : null;
+    if (!user || !username || username.trim() !== username || username.length > 64
+      || (user.role || 'student') !== 'student'
+      || !validAisyPasswordCredential(credential.login, credential.password_hash)) {
+      throw new Error('IMPORT_AISY_PASSWORD_CREDENTIAL_INVALID');
+    }
+    if (credentialsByUsername.has(username) || reservedLogins.has(credential.login)) {
+      throw new Error('IMPORT_AISY_PASSWORD_CREDENTIAL_CONFLICT');
+    }
+    credentialsByUsername.set(username, credential);
+    reservedLogins.add(credential.login);
+  }
+
   const report = { source, users: 0, learnerIdentities: 0, progress: 0, skipped: [] };
+  if (credentialsByUsername.size) report.aisyPasswordCredentials = credentialsByUsername.size;
   const entries = [];
   for (const [username, user] of Object.entries(users)) {
     const providerIdentities = identitiesByUsername.get(username) || [];
     const legacyIdentity = Boolean(user?.hash) || user?.telegram_id != null;
-    const providerIdentity = user?.identity_managed === true
-      && !user.hash && user.telegram_id == null && providerIdentities.length === 1;
-    if (!username || (!legacyIdentity && !providerIdentity)) {
+    const passwordCredential = credentialsByUsername.get(username);
+    const managedIdentity = user?.identity_managed === true && !user.hash && user.telegram_id == null;
+    const providerIdentity = managedIdentity && providerIdentities.length === 1;
+    const standalonePassword = managedIdentity && providerIdentities.length === 0 && Boolean(passwordCredential);
+    if (passwordCredential && !standalonePassword && !providerIdentity && !legacyIdentity) {
+      throw new Error('IMPORT_AISY_PASSWORD_CREDENTIAL_INVALID');
+    }
+    if (!username || (!legacyIdentity && !providerIdentity && !standalonePassword)) {
       report.skipped.push({ username, reason: 'missing identity' });
       continue;
     }
@@ -1047,6 +1073,8 @@ export function createJsonImportPlan(parsed, { source = '' } = {}) {
       username,
       user,
       identity: providerIdentity ? providerIdentities[0] : null,
+      managedIdentity: providerIdentity || standalonePassword,
+      passwordCredential,
       progress: progress[username] && typeof progress[username] === 'object'
         ? progress[username]
         : null,
@@ -1059,7 +1087,7 @@ export function createJsonImportPlan(parsed, { source = '' } = {}) {
 }
 
 async function importUser(client, entry) {
-  const { username, user, identity } = entry;
+  const { username, user, managedIdentity } = entry;
   const result = await client.query(
     `INSERT INTO users (
        username, password_hash, telegram_id, identity_managed, display_name,
@@ -1071,8 +1099,8 @@ async function importUser(client, entry) {
       username,
       user.hash || null,
       user.telegram_id == null ? null : String(user.telegram_id),
-      Boolean(identity),
-      identity ? String(user.display_name || '') : null,
+      managedIdentity,
+      managedIdentity ? String(user.display_name || '') : null,
       Boolean(user.trial_used),
       user.sub_until ? importedDate(Number(user.sub_until), null) : null,
       user.created ? importedDate(Number(user.created)) : new Date(),
@@ -1100,6 +1128,17 @@ async function importLearnerIdentity(client, entry) {
   if (result.rowCount !== 1) throw new Error('IMPORT_PROVIDER_IDENTITY_CONFLICT');
 }
 
+async function importAisyPasswordCredential(client, entry) {
+  if (!entry.passwordCredential) return;
+  const { login, password_hash: passwordHash } = entry.passwordCredential;
+  const result = await client.query(
+    `INSERT INTO aisy_password_credentials (login, username, password_hash)
+     VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING username`,
+    [login, entry.username, passwordHash],
+  );
+  if (result.rowCount !== 1) throw new Error('IMPORT_AISY_PASSWORD_CREDENTIAL_CONFLICT');
+}
+
 async function importProgress(client, entry) {
   if (!entry.progress) return;
   const result = await client.query(
@@ -1120,6 +1159,7 @@ export async function importJsonData(parsed, { source = '', client } = {}) {
     for (const entry of plan.entries) {
       await importUser(client, entry);
       await importLearnerIdentity(client, entry);
+      await importAisyPasswordCredential(client, entry);
       await importProgress(client, entry);
     }
     await client.query('COMMIT');

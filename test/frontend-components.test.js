@@ -94,4 +94,11 @@ test('frontend components provide keyboard-accessible interactions and live noti
   assert.equal(elements.get('toast'), toast);
   assert.equal(toast.textContent, 'Готово');
   assert.equal(toast.getAttribute('aria-live'), 'polite');
+  components.dismissNotification('Сообщение из прошлой попытки');
+  assert.equal(toast.style.display, 'block');
+  components.dismissNotification('Готово');
+  assert.equal(toast.style.display, 'none');
+  components.notify('Новое уведомление', 0);
+  assert.equal(toast.style.display, 'block');
+  assert.equal(toast.textContent, 'Новое уведомление');
 });

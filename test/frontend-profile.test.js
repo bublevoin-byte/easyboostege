@@ -180,7 +180,7 @@ test('profile exposes working study controls and one adaptive goal editor withou
   assert.match(screen, /S\.learnerPreferences\s*=\s*preferences/u);
   assert.match(screen, /save\(\{\s*queueNow:\s*true\s*\}\)/u);
   assert.match(screen, /apiGet\('\/api\/v1\/adaptive-learning\/goal'/u);
-  assert.match(screen, /nav\('scr10'/u);
+  assert.match(screen, /nav\('aisy-plan'/u);
   assert.match(screen, /adaptive-goal-edit/u);
 });
 

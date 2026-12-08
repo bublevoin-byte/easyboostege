@@ -44,9 +44,10 @@ async function withSpeakingServer(run) {
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const request = (username, pathname, { method = 'GET', body } = {}) => fetch(`${baseUrl}${pathname}`, {
+  const request = (username, pathname, { method = 'GET', body, expectedOwner } = {}) => fetch(`${baseUrl}${pathname}`, {
     method,
-    headers: { 'content-type': 'application/json', 'x-test-user': username },
+    headers: { 'content-type': 'application/json', 'x-test-user': username,
+      ...(expectedOwner === undefined ? {} : { 'X-EasyBoost-Expected-Owner': expectedOwner }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
@@ -195,6 +196,32 @@ test('task 2 recovery reports an incompatible catalog instead of exposing a brok
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('adaptive Speaking assignment requires the captured account and rejects an unknown active block', async () => {
+  await withSpeakingServer(async ({ owner, other, request }) => {
+    const assignmentPath = '/api/v1/speaking/task-2/sessions';
+    const adaptiveAssignment = { sessionId: '72200000-0000-4000-8000-000000000033',
+      blockId: 'asb_0123456789abcdef_01', expectedRevision: 1 };
+    const body = { adaptiveAssignment };
+    const withoutOwner = await request(owner, assignmentPath, { method: 'POST', body });
+    assert.equal(withoutOwner.status, 400);
+    assert.equal((await withoutOwner.json()).error.code, 'EXPECTED_OWNER_REQUIRED');
+
+    const changedOwner = await request(other, assignmentPath, { method: 'POST', body, expectedOwner: owner });
+    assert.equal(changedOwner.status, 409);
+    assert.equal((await changedOwner.json()).error.code, 'OWNER_CHANGED');
+
+    const stale = await request(owner, assignmentPath, { method: 'POST', body, expectedOwner: owner });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.headers.get('X-EasyBoost-Response-Owner'), owner);
+    assert.equal((await stale.json()).error.code, 'SPEAKING_ADAPTIVE_ASSIGNMENT_STALE');
+
+    const mixed = await request(owner, assignmentPath, {
+      method: 'POST', expectedOwner: owner, body: { ...body, calibrationSetupId: adaptiveAssignment.sessionId },
+    });
+    assert.equal(mixed.status, 400);
+  });
 });
 
 test('the public API description publishes four-question task 2 sessions without audio, transcript or score fields', async () => {

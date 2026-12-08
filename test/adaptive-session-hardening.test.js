@@ -353,7 +353,7 @@ test('adaptive dispatcher timeout invalidates a late synchronous activity naviga
   let navigationCallback;
   let navigationOptions;
   let starts = 0;
-  const window = { gStart() { starts += 1; } };
+  const window = { launchGrammarPractice() { starts += 1; return true; } };
   vm.runInNewContext(executable, {
     window, document: { getElementById: () => ({ dataset: {} }) },
     isAdaptiveLaunchDescriptor: () => true,
@@ -494,7 +494,7 @@ test('the grammar exam launches fixed built-in content and reports through the s
   assert.match(grammar, /adaptive\?G_EXAMS\[0\]/u);
   assert.match(grammar, /grammarModule\.activityId\(null,'exam_19_24'\)/u);
   assert.match(grammar, /recordCompletedLearningActivity\(\{id:evidence\.id,module:'grammar'/u);
-  assert.match(grammar, /function launchGrammarExam\(contentRef\)/u);
+  assert.match(grammar, /function launchGrammarExam\(contentRef,options=\{\}\)/u);
 });
 
 test('adaptive Speaking composes only server-assigned tasks and owner-bound evaluation', async () => {
@@ -513,7 +513,8 @@ test('adaptive Speaking composes only server-assigned tasks and owner-bound eval
   assert.equal(speakingPreview.blocks[0].module, 'speaking');
 
   const speaking = await fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8');
-  assert.match(speaking, /function adaptiveSpeakingLock\(\)/u);
+  assert.match(speaking, /function spAdaptiveBindingCurrent\(binding,contentRef,active=adaptiveRuntimeSnapshot\(\)\.active\)/u);
+  assert.match(speaking, /spAdaptiveBindingCurrent\(adaptiveBinding,contentRef\)/u);
   assert.doesNotMatch(speaking, /РІСЂРµРјРµРЅРЅРѕ РѕС‚РєР»СЋС‡РµРЅРѕ/u);
   const evaluation = speaking.slice(speaking.indexOf('async function spEval'), speaking.indexOf('function spShowEval'));
   assert.doesNotMatch(evaluation, /contentRef/u);

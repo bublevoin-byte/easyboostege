@@ -15,6 +15,69 @@ import {
   parseGeneratedGrammarItemReference,
 } from '../public/grammar-domain-contract.js';
 import { grammarMasteryEventSchema } from '../validation/grammar-mastery.js';
+import { EasyBoostGrammar as browserGrammar } from '../public/modules/grammar.js';
+
+test('due review gives each original at most one teaching retry and keeps the first miss', () => {
+  const grammar = browserGrammar;
+  const originals = Array.from({ length: 12 }, (_, index) => ({
+    k: 'f', t: 1, q: { id: `core.g.1.f.${index + 1}` },
+  }));
+  const start = { mode: 'rev', queue: originals.slice(), i: 0, done: 0, ok: 0, errT: {} };
+  const run = (session, limit = 36) => {
+    for (let steps = 0; steps < limit && session.i < session.queue.length; steps += 1) {
+      grammar.applyAnswer({}, session, session.queue[session.i], false);
+      session.i += 1;
+      assert.ok(session.queue.length <= 24, 'the review queue has one retry per original');
+    }
+    assert.equal(session.i, session.queue.length, 'the review reaches a finite result');
+    return session;
+  };
+  const uninterrupted = run(structuredClone(start));
+  assert.equal(uninterrupted.queue.length, 24);
+  assert.equal(uninterrupted.done, 24);
+  assert.equal(uninterrupted.errT[1], 1);
+
+  const interrupted = structuredClone(start);
+  for (let index = 0; index < 6; index += 1) {
+    grammar.applyAnswer({}, interrupted, interrupted.queue[interrupted.i], false);
+    interrupted.i += 1;
+  }
+  const resumed = run(JSON.parse(JSON.stringify(interrupted)));
+  assert.deepEqual(resumed.queue.map((item) => item.q.id), uninterrupted.queue.map((item) => item.q.id));
+  assert.equal(resumed.done, uninterrupted.done);
+
+  const one = { mode: 'rev', queue: [originals[0]], i: 0, done: 0, ok: 0, errT: {} };
+  grammar.applyAnswer({}, one, one.queue[0], false);
+  one.i += 1;
+  grammar.applyAnswer({}, one, one.queue[1], true);
+  assert.equal(one.ok, 1);
+  assert.equal(one.errT[1], 1, 'a prompted retry cannot erase the independent miss');
+  assert.equal(one.queue.length, 2);
+});
+
+test('confirmed assisted work is visible without granting independent mastery', () => {
+  for (const [suffix, correct, total] of [['assisted', 16, 16], ['one-error', 16, 17]]) {
+    const before = browserGrammar.migrateMasteryRecord();
+    const event = {
+      type: 'session_completed', id: `00000000-0000-4000-8000-000000000${suffix === 'assisted' ? '061' : '062'}`,
+      expectedRevision: before.masteryRevision, expectedStage: before.stage, expectedReviewStep: before.reviewStep,
+      source: 'builtin', assisted: true,
+      completedTypes: ['choice', 'input', 'correction', 'transform'],
+      typeScores: {
+        choice: { correct: 4, total: 4 },
+        input: { correct: correct - 12, total: total - 12 },
+        correction: { correct: 4, total: 4 }, transform: { correct: 4, total: 4 },
+      },
+    };
+    const after = browserGrammar.reduceMastery(before, event, { now: 1_000, clockAuthority: 'server', topicId: 1 });
+    assert.equal(after.stage, 'not_started', `${suffix}: assistance cannot raise mastery`);
+    const view = browserGrammar.masteryView(JSON.parse(JSON.stringify(after)), { now: 1_001 });
+    assert.equal(view.label, 'Подход выполнен');
+    assert.equal(view.participated, true);
+    assert.equal(view.progress, 0);
+    assert.match(view.nextLabel, /самостоятельн/iu);
+  }
+});
 
 const DAY = 86_400_000;
 const source = (await fs.readFile(new URL('../public/modules/grammar.js', import.meta.url), 'utf8'))

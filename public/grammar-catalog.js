@@ -2,6 +2,8 @@ import {
   GRAMMAR_CATALOG_CONTENT,
   GRAMMAR_CATALOG_V1_CONTENT,
   GRAMMAR_CATALOG_V2_CONTENT,
+  GRAMMAR_CATALOG_V3_CONTENT,
+  GRAMMAR_CATALOG_V4_CONTENT,
 } from './grammar-catalog-content.js';
 import {
   GRAMMAR_ACTIVE_TOPIC_IDS,
@@ -63,6 +65,37 @@ function acceptedAnswers(values, details) {
   if (!Array.isArray(values) || values.length === 0) fail('EMPTY_GRAMMAR_ANSWER', details);
   const answers = values.map((answer) => text(answer, 'EMPTY_GRAMMAR_ANSWER', details));
   return [...new Set(answers)];
+}
+
+function authoredTextKey(value) {
+  return String(value).toLowerCase().replace(/[\u2018\u2019]/gu, "'")
+    .replace(/\s+/gu, ' ').trim().replace(/[.?!]+$/u, '').trim();
+}
+
+function textDiagnosticFields(source, details) {
+  if (source.diagnosticModel == null) {
+    if (source.knownErrors != null) fail('INVALID_GRAMMAR_TEXT_DIAGNOSTICS', details);
+    return {};
+  }
+  if (source.diagnosticModel !== 'text-triage-v2'
+    || (source.knownErrors != null && !Array.isArray(source.knownErrors))) {
+    fail('INVALID_GRAMMAR_TEXT_DIAGNOSTICS', details);
+  }
+  const accepted = new Set(source.ans.map(authoredTextKey));
+  const seen = new Set();
+  const knownErrors = (source.knownErrors || []).map((pattern) => {
+    const answer = text(pattern?.answer, 'INVALID_GRAMMAR_TEXT_DIAGNOSTICS', details);
+    const key = authoredTextKey(answer);
+    const errorCode = String(pattern?.errorCode || '');
+    const confusionPair = parseGrammarConfusionPair(pattern?.confusionPair);
+    if (accepted.has(key) || seen.has(key) || !GRAMMAR_ERROR_CODES.includes(errorCode)
+      || (pattern?.confusionPair != null && confusionPair == null)) {
+      fail('INVALID_GRAMMAR_TEXT_DIAGNOSTICS', details);
+    }
+    seen.add(key);
+    return { answer, errorCode, confusionPair };
+  });
+  return { diagnosticModel: 'text-triage-v2', knownErrors };
 }
 
 function normalizeRevision(value, fallback, details) {
@@ -149,15 +182,22 @@ function choiceFields(source, details, optionCount = null) {
   };
 }
 
-function inputFields(source, details, requireBlank = true) {
+function inputFields(source, details, requireBlank = true, allowSentence = false) {
   if (!source) fail('INVALID_GRAMMAR_PROMPT', details);
   const prompt = text(source.s, 'INVALID_GRAMMAR_PROMPT', details);
-  if (requireBlank && !prompt.includes('_____')) fail('INVALID_GRAMMAR_PROMPT', details);
+  const sentence = source.answerFormat === 'sentence';
+  if (source.answerFormat != null && (!sentence || !allowSentence)) fail('UNSUPPORTED_GRAMMAR_ANSWER_FORMAT', details);
+  if (sentence && prompt.includes('_____')) fail('INVALID_GRAMMAR_PROMPT', details);
+  if (requireBlank && !sentence && !prompt.includes('_____')) fail('INVALID_GRAMMAR_PROMPT', details);
   return {
     s: prompt,
     b: text(source.b, 'INVALID_GRAMMAR_BASE', details),
     ans: acceptedAnswers(source.ans, details),
     e: text(source.e, 'EMPTY_GRAMMAR_EXPLANATION', details),
+    ...(sentence ? {
+      answerFormat: 'sentence',
+      responseInstruction: text(source.responseInstruction, 'INVALID_GRAMMAR_RESPONSE_INSTRUCTION', details),
+    } : {}),
   };
 }
 
@@ -165,7 +205,7 @@ function choiceItem(source, context) {
   const id = source.id || context.id;
   const revision = normalizeRevision(source.revision, context.revision, id);
   const fields = choiceFields(source, id);
-  return {
+  const item = {
     ...source,
     id,
     revision,
@@ -175,6 +215,12 @@ function choiceItem(source, context) {
     ...choiceDiagnostics(source, fields.a, fields.o.length, id, context.requireActiveMetadata),
     voice: voicePointer(id, revision),
   };
+  // The identity is derived from the immutable item revision and authored
+  // option slot. Keep it outside serialized catalog content/fingerprints.
+  const optionIds = Object.freeze(fields.o.map((_, index) => `${id}@${revision}:option:${index + 1}`));
+  Object.defineProperty(item, 'optionIds', { value: optionIds });
+  Object.defineProperty(item, 'correctOptionId', { value: optionIds[fields.a] });
+  return item;
 }
 
 function inputItem(source, context) {
@@ -185,8 +231,9 @@ function inputItem(source, context) {
     id,
     revision,
     type: 'input',
-    ...inputFields(source, id),
+    ...inputFields(source, id, true, context.allowSentence),
     ...activeMetadata(source, id, context.requireActiveMetadata),
+    ...textDiagnosticFields(source, id),
     voice: voicePointer(id, revision),
   };
 }
@@ -203,6 +250,7 @@ function activeTextItem(source, context) {
     ans: acceptedAnswers(source.ans, id),
     e: text(source.e, 'EMPTY_GRAMMAR_EXPLANATION', id),
     ...activeMetadata(source, id, context.requireActiveMetadata),
+    ...textDiagnosticFields(source, id),
     voice: voicePointer(id, revision),
   };
 }
@@ -242,7 +290,7 @@ function normalizeBank(source, revision, topics, ids, catalogVersion, activeTopi
         registerId(ids, question.id || defaultId, defaultId);
         validateItemType(question, expectedType, defaultId);
         const item = kind === 'f'
-          ? inputItem(question, { id: defaultId, revision, requireActiveMetadata })
+          ? inputItem(question, { id: defaultId, revision, requireActiveMetadata, allowSentence: ['grammar-core-v4', 'grammar-core-v5'].includes(catalogVersion) })
           : kind === 'c' || kind === 'c2'
             ? choiceItem(question, { id: defaultId, revision, requireActiveMetadata })
             : activeTextItem(question, { id: defaultId, revision, type: kind, requireActiveMetadata });
@@ -288,6 +336,31 @@ function normalizeExams(source, revision, topics, ids) {
       }),
     };
   });
+}
+
+function assertCurrentInputResponseFormats(bank, catalogVersion) {
+  if (!['grammar-core-v4', 'grammar-core-v5'].includes(catalogVersion)) return;
+  for (const levels of Object.values(bank)) {
+    for (const question of levels.f) {
+      const blanks = (question.s.match(/_____/gu) || []).length;
+      if (blanks !== (question.answerFormat === 'sentence' ? 0 : 1)) {
+        fail('INVALID_GRAMMAR_INPUT_FORMAT', question.id);
+      }
+    }
+  }
+}
+
+function assertTextDiagnosticCoverage(bank, catalogVersion) {
+  if (catalogVersion !== 'grammar-core-v5') return;
+  for (const levels of Object.values(bank)) {
+    for (const kind of ['f', 'correction', 'transform']) {
+      for (const question of levels[kind] || []) {
+        if (question.diagnosticModel !== 'text-triage-v2') {
+          fail('INCOMPLETE_GRAMMAR_TEXT_DIAGNOSTICS', question.id);
+        }
+      }
+    }
+  }
 }
 
 function normalizeGroups(source, topics) {
@@ -430,6 +503,8 @@ export function createGrammarCatalog(input) {
   const groups = normalizeGroups(source.groups, topics);
   const ids = new Set();
   const bank = normalizeBank(source.bank, revision, topics, ids, version, activeTopicIds);
+  assertCurrentInputResponseFormats(bank, version);
+  assertTextDiagnosticCoverage(bank, version);
   if (Object.keys(bank).length !== Object.keys(topics).length) fail('INCOMPLETE_GRAMMAR_BANK');
   const exams = normalizeExams(source.exams, revision, topics, ids);
   assertUniqueContent(bank, exams);
@@ -572,10 +647,14 @@ export function validateGeneratedGrammarSupplement(operation, input) {
 
 export const GRAMMAR_CATALOG_V1 = createGrammarCatalog(GRAMMAR_CATALOG_V1_CONTENT);
 export const GRAMMAR_CATALOG_V2 = createGrammarCatalog(GRAMMAR_CATALOG_V2_CONTENT);
+export const GRAMMAR_CATALOG_V3 = createGrammarCatalog(GRAMMAR_CATALOG_V3_CONTENT);
+export const GRAMMAR_CATALOG_V4 = createGrammarCatalog(GRAMMAR_CATALOG_V4_CONTENT);
 export const GRAMMAR_CATALOG = createGrammarCatalog(GRAMMAR_CATALOG_CONTENT);
 export const GRAMMAR_CATALOG_REGISTRY = Object.freeze({
   [GRAMMAR_CATALOG_V1.version]: GRAMMAR_CATALOG_V1,
   [GRAMMAR_CATALOG_V2.version]: GRAMMAR_CATALOG_V2,
+  [GRAMMAR_CATALOG_V3.version]: GRAMMAR_CATALOG_V3,
+  [GRAMMAR_CATALOG_V4.version]: GRAMMAR_CATALOG_V4,
   [GRAMMAR_CATALOG.version]: GRAMMAR_CATALOG,
 });
 

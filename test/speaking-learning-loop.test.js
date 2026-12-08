@@ -19,6 +19,8 @@ import {
 } from '../speaking/fipi-scoring.js';
 import { buildAdaptiveLearningProfile } from '../adaptive-learning/profile.js';
 import { selectSpeakingTrainingAssignment } from '../speaking/training-session.js';
+import { speakingEstimateReviewFixture } from './support/speaking-estimate-fixture.js';
+import { SPEAKING_ESTIMATE_VERSION } from '../public/speaking-estimate-contract.js';
 
 function task2Semantic({ confidence = 0.94, allRelevant = false } = {}) {
   return {
@@ -340,6 +342,32 @@ test('adaptive profile receives distinct Speaking skill evidence but counts one 
   assert.equal(questions.independentEvidenceCount, 1);
   assert.equal(profile.independentEvidenceCount, 1);
   assert.equal(profile.modules.find((module) => module.id === 'speaking').independentEvidenceCount, 1);
+});
+
+test('mixed acoustic and preliminary history preserves mastery profile and acoustic trends exactly', () => {
+  const acoustic = buildSpeakingLearningAttempt(attempt());
+  const mixed = [acoustic, ...[false, true].map((uncertain, index) => {
+    const review = speakingEstimateReviewFixture(2, { uncertain });
+    return buildSpeakingLearningAttempt({
+      ...attempt(), id: 100 + index, transcript: review.transcript, review,
+      prompt_version: SPEAKING_ESTIMATE_VERSION,
+      evaluated_at: `2026-09-22T12:0${index}:00Z`,
+    });
+  })];
+  const options = { quota: { tier: 'premium' } };
+  const oldReport = buildSpeakingLearningReport([acoustic], options);
+  const mixedReport = buildSpeakingLearningReport(mixed, options);
+  assert.equal(mixedReport.currentAttempt.status, 'feedback_only');
+  assert.equal(mixedReport.attemptTimeline.length, 3);
+  assert.equal(mixedReport.attemptTimeline[1].score, 3);
+  for (const field of ['trend', 'comparison', 'criterionDynamics', 'wordDynamics', 'phonemeDynamics', 'fluencyDynamics']) {
+    assert.deepEqual(mixedReport.premium[field], oldReport.premium[field], field);
+  }
+  const oldEvidence = speakingAdaptiveEvidenceAttempts([acoustic]);
+  const mixedEvidence = speakingAdaptiveEvidenceAttempts(mixed);
+  assert.deepEqual(mixedEvidence, oldEvidence);
+  assert.deepEqual(buildAdaptiveLearningProfile({ attempts: mixedEvidence }),
+    buildAdaptiveLearningProfile({ attempts: oldEvidence }));
 });
 
 test('Base keeps the complete current analysis and 60-minute allowance while Premium adds longitudinal tools', () => {

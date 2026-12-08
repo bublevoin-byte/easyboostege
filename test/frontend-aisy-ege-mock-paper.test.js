@@ -58,7 +58,7 @@ test('strict EGE keeps canonical CTA anatomy, grouped answers and non-colour sta
 
 test('strict EGE guards delayed hub navigation and stale answer delivery', async () => {
   const hub = await fs.readFile(new URL('../public/screens/ege-hub.js', import.meta.url), 'utf8');
-  assert.match(hub, /const originRevision = loadRevision/u);
+  assert.match(hub, /const scope = \{ revision: \+\+loadRevision, owner \}/u);
   assert.match(hub, /strictMockIntentStillCurrent/u);
   assert.match(hub, /ownerKey/u);
   assert.match(hub, /Не удалось открыть пробник/u);

@@ -49,6 +49,7 @@ test('ordinary vocabulary attempt keeps objective, guided and self-reported resu
       guidedEvidence: 'guided',
       guidedAttempts: 1,
       guidedCorrect: 1,
+      assistedAttempts: 0, assistedCorrect: 0,
       selfReportedEvidence: 'self_reported',
       selfReportedAttempts: 1,
       selfReportedKnown: 1,
@@ -256,7 +257,8 @@ test('successful evidence advances a new word through every recall mode without 
       mode, outcome: mode === 'russian_reveal' ? 'knew' : 'correct', now: 6_000 + attempt,
     });
   }
-  assert.equal(deriveVocabularyState(progress), 'strong');
+  assert.notEqual(deriveVocabularyState(progress), 'strong',
+    'many same-day steps advance practice modes without proving delayed recall');
 });
 
 test('recognition options are stable, unique and include the accepted meaning', () => {
@@ -268,12 +270,11 @@ test('recognition options are stable, unique and include the accepted meaning', 
     { w: 'duplicate', tr: 'бета' },
   ];
 
-  assert.deepEqual(buildVocabularyRecognitionOptions(catalog, catalog[0]), [
+  const options = buildVocabularyRecognitionOptions(catalog, catalog[0]);
+  assert.deepEqual([...options].sort((left, right) => left.localeCompare(right, 'ru')), [
     'альфа', 'бета', 'гамма', 'дельта',
   ]);
-  assert.deepEqual(buildVocabularyRecognitionOptions(catalog, catalog[0]), [
-    'альфа', 'бета', 'гамма', 'дельта',
-  ]);
+  assert.deepEqual(buildVocabularyRecognitionOptions(catalog, catalog[0]), options);
 });
 
 test('session summary separates unique words from attempts and keeps difficult words actionable', () => {
@@ -372,7 +373,7 @@ test('legacy SRS progress migrates once into preliminary multidimensional master
   assert.deepEqual(migrateVocabularyProgress(migrated), migrated);
 });
 
-test('objective success updates only its dimension and a failure schedules a near retry', () => {
+test('objective success updates its dimension and a failure schedules tomorrow after an in-session retry', () => {
   const now = Date.parse('2026-08-04T10:00:00.000Z');
   const legacy = migrateVocabularyProgress({
     word: 'achieve', stage: 3, errorCount: 1, reviewCount: 4, dueAt: now,
@@ -386,7 +387,7 @@ test('objective success updates only its dimension and a failure schedules a nea
   assert.equal(successful.dimensions.spelling.evidence, 'objective');
   assert.equal(successful.dimensions.meaning.score, 45);
   assert.equal(successful.reviewCount, 5);
-  assert.equal(successful.dueAt, now + 3 * 86_400_000);
+  assert.equal(successful.dueAt, now + 86_400_000);
   assert.equal(deriveVocabularyState(successful), 'review');
 
   const failed = applyVocabularyOutcome(successful, {
@@ -396,7 +397,7 @@ test('objective success updates only its dimension and a failure schedules a nea
   assert.equal(failed.errorCount, 2);
   assert.equal(failed.reviewCount, 6);
   assert.equal(failed.stage, 2);
-  assert.equal(failed.dueAt, now + 1_000 + 10 * 60_000);
+  assert.equal(failed.dueAt, now + 1_000 + 86_400_000);
 });
 
 test('recognition and self-report cannot promote a word to strong', () => {
@@ -413,7 +414,7 @@ test('recognition and self-report cannot promote a word to strong', () => {
   assert.equal(deriveVocabularyState(progress), 'review');
 });
 
-test('queue keeps every due word first, then the weakest review, and reduces new work', () => {
+test('queue takes due words first and holds early reviews until their date', () => {
   const now = Date.parse('2026-08-04T10:00:00.000Z');
   const legacy = (word, stage, dueAt, reviewCount = 3) => ({
     word, stage, errorCount: 0, reviewCount, dueAt,
@@ -429,11 +430,11 @@ test('queue keeps every due word first, then the weakest review, and reduces new
   const queue = buildVocabularyQueue(records, { now, newWordBudget: 5, reviewLimit: 3 });
 
   assert.deepEqual(queue.due.map((item) => item.word), ['due oldest', 'due recent']);
-  assert.deepEqual(queue.weak.map((item) => item.word), ['weak later']);
-  assert.equal(queue.effectiveNewWordBudget, 2);
+  assert.deepEqual(queue.weak.map((item) => item.word), []);
+  assert.equal(queue.effectiveNewWordBudget, 3);
   assert.deepEqual(queue.new.map((item) => item.word), ['new alpha', 'new beta']);
   assert.deepEqual(queue.items.map((item) => item.word), [
-    'due oldest', 'due recent', 'weak later', 'new alpha', 'new beta',
+    'due oldest', 'due recent', 'new alpha', 'new beta',
   ]);
 });
 

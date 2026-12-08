@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
 import {
+  isSpeakingTextEstimateReview, isSpeakingTextEstimateScored,
+  SPEAKING_ESTIMATE_VERSION, SPEAKING_ESTIMATE_WARNING,
+} from '../public/speaking-estimate-contract.js';
+import {
   SPEAKING_ASSESSMENT_NOT_REQUESTED,
   speakingAssessmentNotRequested,
 } from '../public/speaking-assessment-contract.js';
@@ -12,6 +16,10 @@ import {
 } from '../public/speaking-catalog-contract.js';
 import { combineFullSpeakingScore, SPEAKING_SCORING_VERSION } from './fipi-scoring.js';
 import { AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT } from '../shared/automatic-assessment-contract.js';
+import {
+  validSpeakingTranscriptReview, SPEAKING_TRANSCRIPT_PROMPT_VERSION,
+  SPEAKING_TRANSCRIPT_WARNING,
+} from '../ai/speaking-transcript.js';
 import {
   EGE_MOCK_ORAL_MAXIMUM_SCORE,
   EGE_MOCK_ORAL_TASKS,
@@ -29,9 +37,9 @@ export const FULL_SPEAKING_FORMAT = Object.freeze({
   }))),
 });
 
-export function effectiveFullSpeakingAccentLocale(session) {
+export function effectiveFullSpeakingAccentLocale(session, { transcriptOnly = false } = {}) {
   if (['en-GB', 'en-US'].includes(session?.accent_locale)) return session.accent_locale;
-  return session?.selection_reason === 'ege_mock' ? 'en-GB' : null;
+  return transcriptOnly || session?.selection_reason === 'ege_mock' ? 'en-GB' : null;
 }
 
 const publicAssignments = Object.freeze({
@@ -423,6 +431,15 @@ function fullEvaluationInvalid() {
 }
 
 function safeReview(review) {
+  if (isSpeakingTextEstimateReview(review)) return structuredClone(review);
+  if (validSpeakingTranscriptReview(review)) return {
+    status: 'feedback_only', assessmentMode: 'transcript_only',
+    pronunciationAssessed: false, got: null, max: null, criteria: [],
+    verdict: review.verdict, good: [...review.good], fix: structuredClone(review.fix),
+    transcript: review.transcript.slice(0, 20_000),
+    limitations: ['pronunciation_not_assessed', 'ege_score_not_available'],
+    warning: SPEAKING_TRANSCRIPT_WARNING, scoringVersion: SPEAKING_TRANSCRIPT_PROMPT_VERSION,
+  };
   return {
     status: review.status,
     got: review.got ?? null,
@@ -457,7 +474,7 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
     ?.flatMap((item) => Number.isSafeInteger(Number(item.attemptId)) && Number(item.attemptId) > 0
       ? [Number(item.attemptId)] : []) || [];
   const requestedAttemptIds = attempts.map((attempt) => Number(attempt?.id)).sort((a, b) => a - b);
-  const alreadyEvaluated = ['scored', 'needs_retry']
+  const alreadyEvaluated = ['scored', 'needs_retry', 'feedback_only', 'preliminary']
     .includes(session.submission_response.assessment?.status);
   if (alreadyEvaluated) {
     const storedAttemptIds = [...currentAttemptIds].sort((a, b) => a - b);
@@ -475,6 +492,9 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
     attemptByTask.set(taskType, attempt);
   });
   const scored = [];
+  const hasTextEstimateReview = attempts.some((attempt) => isSpeakingTextEstimateReview(attempt?.review));
+  const hasTranscriptFeedback = hasTextEstimateReview
+    || attempts.some((attempt) => validSpeakingTranscriptReview(attempt?.review));
   const taskResults = session.responses.map((response, index) => {
     const assignment = session.assignments[index];
     const taskType = Number(response.taskType);
@@ -482,17 +502,25 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
     const attempt = attemptByTask.get(taskType);
     if (!allCompleted) {
       if (attempt) throw fullEvaluationInvalid();
+      const terminalMissing = hasTextEstimateReview && response.entries.every((entry) => (
+        ['completed', 'skipped', 'technical_issue'].includes(entry.status)
+      ));
       scored.push({
-        taskType, status: isEgeMock ? 'needs_retry' : 'scored',
-        score: isEgeMock ? null : 0, maxScore: assignment.max_score,
+        taskType, status: terminalMissing ? 'not_assessed'
+          : isEgeMock ? 'needs_retry' : (hasTranscriptFeedback ? 'feedback_only' : 'scored'),
+        score: isEgeMock || hasTranscriptFeedback ? null : 0, maxScore: assignment.max_score,
       });
       return {
         ...session.submission_response.taskResults[index],
-        earnedScore: isEgeMock ? null : 0, attemptId: null,
+        earnedScore: isEgeMock || hasTranscriptFeedback ? null : 0, attemptId: null,
         assessmentStatus: 'not_assessed', recordingQuality: 'unavailable', review: null,
       };
     }
     const review = attempt?.review;
+    const textEstimateReview = attempt?.status === 'completed' && isSpeakingTextEstimateReview(review);
+    const estimated = textEstimateReview && isSpeakingTextEstimateScored(review);
+    const feedbackOnly = attempt?.status === 'completed' && (validSpeakingTranscriptReview(review)
+      || (textEstimateReview && review.status === 'feedback_only'));
     if (!attempt || !Number.isSafeInteger(Number(attempt.id))
       || attempt.username !== session.username || Number(attempt.task_type) !== taskType
       || attempt.source_session_id !== session.id
@@ -501,15 +529,18 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
       || attempt.source_catalog_id !== assignment.catalog_id
       || Number(attempt.source_catalog_revision) !== Number(assignment.catalog_revision)
       || !['completed', 'needs_retry'].includes(attempt.status)
-      || !review || !['scored', 'needs_retry'].includes(review.status)
-      || Number(review.max) !== Number(assignment.max_score)
+      || !review || !['scored', 'needs_retry', 'feedback_only', 'estimated'].includes(review.status)
+      || (review.status === 'estimated' && !estimated)
+      || (textEstimateReview && review.taskType !== taskType)
+      || (review.status === 'feedback_only' && !feedbackOnly)
+      || (!feedbackOnly && Number(review.max) !== Number(assignment.max_score))
       || typeof review.scoringVersion !== 'string') throw fullEvaluationInvalid();
     const isScored = attempt.status === 'completed' && review.status === 'scored';
     if (isScored && (!Number.isInteger(review.got) || review.got < 0
       || review.got > assignment.max_score)) throw fullEvaluationInvalid();
-    if (!isScored && review.got != null) throw fullEvaluationInvalid();
+    if (!isScored && !estimated && review.got != null) throw fullEvaluationInvalid();
     scored.push({
-      taskType, status: isScored ? 'scored' : 'needs_retry',
+      taskType, status: estimated ? 'estimated' : feedbackOnly ? 'feedback_only' : (isScored ? 'scored' : 'needs_retry'),
       score: isScored ? review.got : null, maxScore: assignment.max_score,
     });
     return {
@@ -517,6 +548,9 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
       earnedScore: isScored ? review.got : null,
       attemptId: Number(attempt.id),
       assessmentStatus: review.status,
+      ...(feedbackOnly || estimated ? { assessmentMode: 'transcript_only' } : {}),
+      ...(textEstimateReview ? { pronunciationAssessed: false, methodicallyValidated: false,
+        masteryEligible: false, scoringVersion: review.scoringVersion } : {}),
       recordingQuality: review.acousticFacts?.signalQuality || 'unavailable',
       review: safeReview(review),
     };
@@ -525,35 +559,56 @@ export function applyFullSpeakingEvaluation(session, attempts, now = new Date())
     !session.responses.some((response) => Number(response.taskType) === Number(attempt.task_type))
   ))) throw fullEvaluationInvalid();
 
-  const combined = combineFullSpeakingScore(scored);
+  const estimatedTasks = taskResults.filter((item) => isSpeakingTextEstimateScored(item.review));
+  const preliminary = hasTextEstimateReview ? {
+    score: estimatedTasks.length ? estimatedTasks.reduce((sum, item) => sum + item.review.got, 0) : null,
+    maximum: 19,
+    assessedTaskTypes: estimatedTasks.map((item) => item.taskType).sort((a, b) => a - b),
+    complete: estimatedTasks.length === 3,
+    assessmentMode: 'transcript_only',
+  } : null;
+  const combined = hasTranscriptFeedback && !scored.some((item) => item.status === 'needs_retry')
+    ? { status: estimatedTasks.length ? 'preliminary' : 'feedback_only', score: null, maxScore: 20,
+      scoringVersion: hasTextEstimateReview ? SPEAKING_ESTIMATE_VERSION : SPEAKING_TRANSCRIPT_PROMPT_VERSION }
+    : combineFullSpeakingScore(scored);
   const scoringVersions = [...new Set(attempts.map((attempt) => attempt.review?.scoringVersion))];
   if (attempts.length > 0
-    && (scoringVersions.length !== 1 || scoringVersions[0] !== SPEAKING_SCORING_VERSION)) {
+    && (hasTranscriptFeedback
+      ? scoringVersions.some((version) => ![SPEAKING_SCORING_VERSION, SPEAKING_TRANSCRIPT_PROMPT_VERSION,
+        SPEAKING_ESTIMATE_VERSION].includes(version))
+      : (scoringVersions.length !== 1 || scoringVersions[0] !== SPEAKING_SCORING_VERSION))) {
     throw fullEvaluationInvalid();
   }
   const evaluatedAt = new Date(now);
   if (!Number.isFinite(evaluatedAt.getTime())) throw fullEvaluationInvalid();
   const scoredSuccessfully = combined.status === 'scored';
+  const preliminarySuccessfully = combined.status === 'preliminary';
+  const feedbackSuccessfully = combined.status === 'feedback_only' || preliminarySuccessfully;
   const snapshot = {
     ...session.submission_response,
     earnedScore: scoredSuccessfully ? combined.score : null,
+    ...(preliminary ? { preliminary } : {}),
     taskResults,
     assessment: {
-      available: scoredSuccessfully,
+      available: scoredSuccessfully || feedbackSuccessfully,
       status: combined.status,
-      mode: isEgeMock ? AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.mode : 'automatic_training',
-      scoreKind: AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.scoreKind,
+      mode: feedbackSuccessfully ? 'transcript_only'
+        : (isEgeMock ? AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.mode : 'automatic_training'),
+      scoreKind: feedbackSuccessfully && !preliminarySuccessfully ? 'none' : AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.scoreKind,
+      ...(feedbackSuccessfully ? { pronunciationAssessed: false, allowNumericScore: false } : {}),
+      ...(preliminary ? { preliminary, scoreUse: 'training_only', masteryEligible: false } : {}),
       methodicallyValidated: false,
       scoringVersion: combined.scoringVersion,
-      warning: isEgeMock ? AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.warning
-        : 'Автоматическая тренировочная оценка. Балл примерный и не является экспертным заключением или точным баллом ЕГЭ.',
-      ...(scoredSuccessfully ? {} : {
+      warning: hasTextEstimateReview ? SPEAKING_ESTIMATE_WARNING : feedbackSuccessfully ? SPEAKING_TRANSCRIPT_WARNING
+        : (isEgeMock ? AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT.warning
+          : 'Автоматическая тренировочная оценка. Балл примерный и не является экспертным заключением или точным баллом ЕГЭ.'),
+      ...(scoredSuccessfully || feedbackSuccessfully ? {} : {
         reason: 'evidence_needs_retry',
         message: 'Качества одной или нескольких записей недостаточно для надёжного общего балла.',
       }),
       evaluatedAt: evaluatedAt.toISOString(),
     },
-    improvementPlan: scoredSuccessfully ? {
+    improvementPlan: scoredSuccessfully || feedbackSuccessfully ? {
       available: true,
       items: improvementItems(attempts),
     } : {

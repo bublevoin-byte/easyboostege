@@ -71,7 +71,15 @@ export function createSpeakingFullBrowserFlow(options = {}) {
   const recordings = new Map();
   const localRecorder = createSpeakingLocalRecorder({
     ...options,
-    onRecordingReady(nextRecording) { recording = nextRecording; isRecording = false; },
+    onRecordingReady(nextRecording) {
+      localRecorder.revoke(recording);
+      recording = nextRecording;
+      isRecording = false;
+    },
+    onRecordingInterrupted(error) {
+      isRecording = false;
+      options.onRecordingInterrupted?.(error);
+    },
   });
 
   function resetAssetLoad() {
@@ -181,8 +189,6 @@ export function createSpeakingFullBrowserFlow(options = {}) {
       throw flowError('SPEAKING_TASK4_ASSET_NOT_READY', 'Wait for the photo pair to load');
     }
     activePosition = { ...session.current };
-    if (recording) localRecorder.revoke(recording);
-    recording = null;
     const limit = responseLimit(session.task);
     await localRecorder.start(limit);
     isRecording = true;
@@ -191,14 +197,8 @@ export function createSpeakingFullBrowserFlow(options = {}) {
   }
 
   async function stopRecording() {
-    try {
-      const stopped = await localRecorder.stop();
-      isRecording = false;
-      return stopped;
-    } catch (error) {
-      if (recording && error?.code === 'RECORDING_NOT_ACTIVE') return { ...recording };
-      throw error;
-    }
+    try { return await localRecorder.stop(); }
+    finally { isRecording = false; }
   }
 
   async function playRecording(taskType, responseNumber) {
@@ -231,7 +231,7 @@ export function createSpeakingFullBrowserFlow(options = {}) {
     let assessment = null;
     if (responseStatus === 'completed' && typeof prepareAssessmentRecording === 'function') {
       try {
-        const candidate = await prepareAssessmentRecording(recording);
+        const candidate = await prepareAssessmentRecording(recording, position.taskType);
         if (candidate?.blob && Number.isFinite(candidate.durationSeconds)
           && /^[0-9a-f]{64}$/u.test(candidate.sha256)) assessment = candidate;
       } catch {}
@@ -281,6 +281,6 @@ export function createSpeakingFullBrowserFlow(options = {}) {
   return Object.freeze({
     state, acceptSession, loadAssignment, restoreSession, checkMicrophone,
     prepareCurrentAssets, beginStage, startRecording, stopRecording, playRecording,
-    assessmentRecordings, completeResponse, submit, dispose,
+    assessmentRecordings, completeResponse, submit, dispose, interrupt: localRecorder.interrupt,
   });
 }

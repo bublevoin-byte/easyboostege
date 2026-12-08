@@ -1,4 +1,5 @@
 import { AUTOMATIC_ASSESSMENT_WARNING } from '../shared/automatic-assessment-contract.js';
+import { isSpeakingTextEstimateReview } from '../public/speaking-estimate-contract.js';
 import {
   EGE_MOCK_FORECAST_POLICY,
   EGE_MOCK_RESULT_HISTORY_LIMIT,
@@ -128,6 +129,15 @@ function subjectiveItems(row, form, writing, speaking) {
       criteriaRef: item.assessment.criteriaRef,
       criteriaFingerprint: item.assessment.criteriaFingerprint,
       contentRef: structuredClone(item.contentRef),
+      ...(['feedback_only', 'not_assessed'].includes(assessment?.status) ? {
+        assessmentMode: 'transcript_only', pronunciationAssessed: false,
+      } : {}),
+      ...(isSpeakingTextEstimateReview(assessment?.review) ? {
+        assessmentMode: 'transcript_only', pronunciationAssessed: false,
+        methodicallyValidated: false, masteryEligible: false, scoreUse: 'training_only',
+        scoringVersion: assessment.scoringVersion, warning: assessment.warning,
+        review: structuredClone(assessment.review),
+      } : {}),
       ...(assessment?.criteria
         ? { criteria: structuredClone(assessment.criteria) } : authoredSpeakingReview.criteria
           ? { criteria: structuredClone(authoredSpeakingReview.criteria) } : {}),
@@ -186,11 +196,15 @@ export function buildEgeMockCanonicalResult(row, form) {
     const complete = scored.length === matching.length;
     return {
       id,
-      score: scored.length ? scored.reduce((total, item) => total + item.score, 0) : null,
+      score: id === 'speaking' && speaking.preliminary ? null
+        : scored.length ? scored.reduce((total, item) => total + item.score, 0) : null,
       maximum: section.maxScore,
       scoreKind,
       status: complete ? 'completed'
         : id === 'writing' ? writing.status : id === 'speaking' ? speaking.status : 'completed',
+      ...(id === 'speaking' && speaking.preliminary ? {
+        preliminary: structuredClone(speaking.preliminary),
+      } : {}),
     };
   });
   const objectivePrimary = sections.filter(({ scoreKind }) => scoreKind === 'exact')

@@ -2,6 +2,9 @@ import { READING_TASK10_SETS } from '../public/content/reading/task10-v1.js';
 import { READING_TASK11_SETS } from '../public/content/reading/task11-v1.js';
 import { READING_TASK12_18_SETS } from '../public/content/reading/task12-18-v1.js';
 import { GRAMMAR_PRACTICE_MODES } from '../public/grammar-domain-contract.js';
+import { readingSavedWorkMetadata } from '../public/reading-catalog-contract.js';
+import { FULL_ATTEMPT_ID } from '../reading/report.js';
+import {vocabularySessionSummaryMetadataSchema} from '../validation/module-attempt.js';
 
 export const MODULE_ATTEMPT_EVIDENCE_QUALITIES = Object.freeze([
   'client_reported',
@@ -32,6 +35,10 @@ export function requireModuleAttemptEvidenceQuality(value) {
   return value;
 }
 
+export function isIncompleteReadingAttempt(module, metadata) {
+  return module === 'reading' && metadata?.readingIncomplete === true;
+}
+
 export function adaptiveAssistedMetadata(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.helpUsed !== true) return {};
   const result = { helpUsed: true };
@@ -41,6 +48,18 @@ export function adaptiveAssistedMetadata(value) {
     result.hintsUsed = value.hintsUsed;
   }
   return result;
+}
+
+export function adaptiveVocabularyMetadata(attempt,block){
+  const source=attempt?.metadata;
+  if(!source||!Object.hasOwn(source,'summaryVersion'))return adaptiveAssistedMetadata(source);
+  const parsed=vocabularySessionSummaryMetadataSchema.safeParse(source);
+  if(block?.module!=='vocabulary'||attempt.module!=='vocabulary'||attempt.activity!==block.activityId
+    ||!parsed.success||attempt.score!==parsed.data.objectiveCorrect
+    ||attempt.maxScore!==Math.max(1,parsed.data.objectiveAttempts)){
+    throw new Error('ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH');
+  }
+  return parsed.data;
 }
 
 export function adaptiveReadingMetadata(value, block) {
@@ -53,6 +72,8 @@ export function adaptiveReadingMetadata(value, block) {
   const slice = source.readingKind === 'task10' ? 'gist' : 'detail';
   const set = READING_SET_BY_ID.get(String(source.readingSetId || ''));
   if (block?.module !== 'reading' || block.activityId !== activity || block.contentRef !== source.readingContentRef
+    || Object.hasOwn(source, 'readingIncomplete') || (typeof source.readingAnswers === 'string' && source.readingAnswers.includes('-'))
+    || FULL_ATTEMPT_ID.test(String(source.readingAttemptId || ''))
     || source.mode !== mode || source.source !== 'catalog' || source.readingProvenance !== 'canonical'
     || match?.[1] !== source.readingKind || cefr !== source.readingCefr
     || !set || set.kind !== source.readingKind || set.cefr !== source.readingCefr
@@ -71,6 +92,7 @@ export function adaptiveReadingMetadata(value, block) {
     readingSetRevision: source.readingSetRevision, readingKind: source.readingKind,
     readingCefr: source.readingCefr, readingContentRef: source.readingContentRef,
     readingAttemptId: source.readingAttemptId, readingSlice: slice,
+    ...readingSavedWorkMetadata(source),
     ...(typeof source.readingIndependent === 'boolean'
       ? { readingIndependent: source.readingIndependent } : {}),
   };

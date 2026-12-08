@@ -1056,7 +1056,9 @@ test('validated writing reviews become a private replay-safe provisional result 
   }
 });
 
-test('server-owned writing dispatch requires acknowledgement before repeating unfinished paid work', async () => {
+test('server-owned writing dispatch requires acknowledgement before repeating unfinished paid work', async (t) => {
+  // Default repository reads must not reconcile this pinned attempt weeks later.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-14T09:11:00.000Z') });
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-ege-writing-service-'));
   const repository = createFileRepository(path.join(directory, 'data.json'));
   try {

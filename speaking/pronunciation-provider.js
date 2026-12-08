@@ -85,7 +85,7 @@ function providerErrorType(value) {
     .includes(normalized) ? normalized : 'unknown';
 }
 
-function validateAssessmentInput(input, { maxAudioBytes, maxDurationSeconds }) {
+export function validateAssessmentInput(input, { maxAudioBytes, maxDurationSeconds }) {
   const audio = Buffer.isBuffer(input?.audio) ? input.audio : null;
   if (!audio || audio.length === 0) throw new SpeakingPronunciationError('SPEAKING_AUDIO_REQUIRED');
   if (audio.length > maxAudioBytes) throw new SpeakingPronunciationError('SPEAKING_AUDIO_TOO_LARGE');

@@ -173,3 +173,77 @@ test('EGE mock speaking evaluation remains assisted and cannot grant mastery cre
   }, { taskType: 1, session });
   assert.equal(source.assistanceUsed, true);
 });
+
+function transcriptResult() {
+  return {
+    assessment: { status: 'feedback_only', assessmentMode: 'transcript_only' },
+    taskResults: [1, 4, 5, 10].map((maximumScore, index) => ({
+      taskType: index + 1, maximumScore, earnedScore: null, recordingStatus: 'completed',
+      assessmentStatus: 'feedback_only', assessmentMode: 'transcript_only',
+      review: { status: 'feedback_only', assessmentMode: 'transcript_only',
+        got: null, max: null, pronunciationAssessed: false, criteria: [],
+        verdict: 'Разбор содержания готов.', good: ['Ответ соответствует теме.'],
+        fix: [{ wrong: 'he go', right: 'he goes', note: 'Проверьте окончание глагола.' }],
+        limitations: ['Произношение не оценивалось.'],
+      },
+    })),
+  };
+}
+
+test('transcript-only mock feedback completes once without a fabricated score or repeated charge', () => {
+  const attempt = submittedAttempt();
+  const result = transcriptResult();
+  const existing = syncEgeMockFullSpeakingSession(null, {
+    username: 'owner', attempt, form: FORM,
+  });
+  applyEgeMockSpeakingBridgeEvaluation(attempt, result, new Date('2026-08-15T06:18:00.000Z'));
+  assert.equal(attempt.state, 'completed');
+  assert.equal(attempt.assessment_status, 'completed');
+  assert.equal(attempt.speaking_assessment.status, 'feedback_only');
+  assert.equal(attempt.speaking_assessment.retry_count, 0);
+  const dto = egeMockSpeakingAssessmentPublicDto(attempt);
+  assert.equal(dto.retryAllowed, false);
+  for (const item of Object.values(dto.items)) {
+    assert.equal(item.status, 'feedback_only');
+    assert.equal(item.score, null);
+    assert.equal(item.assessmentMode, 'transcript_only');
+    assert.equal(item.pronunciationAssessed, false);
+    assert.match(item.feedback.nextStep, /окончание/u);
+  }
+  const settled = structuredClone(attempt);
+  applyEgeMockSpeakingBridgeEvaluation(attempt, result, new Date('2026-08-15T06:19:00.000Z'));
+  assert.deepEqual(attempt, settled);
+  existing.submission_response = result;
+  assert.deepEqual(syncEgeMockFullSpeakingSession(existing, {
+    username: 'owner', attempt, form: FORM,
+  }).submission_response, result);
+});
+
+test('transcript-only mock completion requires actual bounded feedback and cannot smuggle a score', () => {
+  for (const mutate of [
+    (result) => { result.taskResults[0].earnedScore = 0; },
+    (result) => { result.taskResults[0].review.pronunciationAssessed = true; },
+    (result) => { result.taskResults[0].review = null; },
+    (result) => { result.taskResults[0].taskType = 2; result.taskResults[0].maximumScore = 4; },
+  ]) {
+    const result = transcriptResult();
+    mutate(result);
+    assert.throws(() => applyEgeMockSpeakingBridgeEvaluation(submittedAttempt(), result),
+      { code: 'EGE_MOCK_SPEAKING_BRIDGE_INVALID' });
+  }
+});
+
+test('partial transcript feedback preserves successful tasks while a missing recording remains unassessed', () => {
+  const attempt = submittedAttempt();
+  const result = transcriptResult();
+  result.assessment.status = 'needs_retry';
+  Object.assign(result.taskResults[3], {
+    recordingStatus: 'technical_issue', assessmentStatus: 'not_assessed', review: null,
+  });
+  applyEgeMockSpeakingBridgeEvaluation(attempt, result);
+  assert.equal(attempt.speaking_assessment.status, 'retryable');
+  assert.equal(attempt.state, 'assessment_pending');
+  assert.equal(attempt.speaking_assessment.items[39].status, 'feedback_only');
+  assert.equal(attempt.speaking_assessment.items[42].status, 'retryable');
+  assert.equal(attempt.speaking_assessment.items[42].score, null);
+});

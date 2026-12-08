@@ -1,0 +1,9 @@
+# Ticket 09 preliminary work — 2026-09-30
+
+Ticket 08 is being fully tested in the main checkout. This separate worktree contains its clean candidate plus an uncommitted ticket 09 experiment; do not commit the combined state. After ticket 08 commits, reset this worktree's HEAD/index to that commit without discarding working files, then extract only ticket 09's diff.
+
+A physical Playwright `page.mouse.dblclick` on Check reproduced A08 in the current browser. The first click reached `gSubmitChoice(2)` with `MouseEvent.detail=1`; the new Next button received the second click as `gAfterExplain()` with `detail=2`. Before the fix, runner index advanced from 1 to 2 and the explanation disappeared even though `done`/`outcomes` grew only once. This is recorded in `../08/preliminary-09-red.log` (failed E2E exit 1 by design).
+
+The narrow candidate passes the click event to `gAfterExplain(event)` and ignores `detail>1` only for mouse-like clicks. A second intentional touch tap can also have `detail=2`; the initial broad guard incorrectly blocked it. In Chromium the touch click exposes `pointerType='touch'` and `sourceCapabilities.firesTouchEvents=true`, so the final guard allows it. The complete `e2e/grammar-2-release.test.js` now passes with real mouse double-click, separate mouse click, Enter, Space, and a new `hasTouch:true` context that taps Check then Next. No timed button lock is used. Fresh worktree frontend build passed (590 assets there); final clean E2E log is `preliminary-final.log`. The worktree lacks the owner's other uncommitted app/review changes; repeat build, lint/check, E2E and full suite in the main checkout after ticket 08 integration.
+
+`npm run lint` and `npm run check` also passed after the final preliminary change in the isolated worktree (607 JavaScript files, 166 inline handlers). These counts are not the main checkout's counts.

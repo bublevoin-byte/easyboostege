@@ -95,14 +95,21 @@ test('the default and dedicated release gates build once and run one unique Aisy
   const files = [...inventorySource.matchAll(/'((?:e2e\/)[^']+\.test\.js)'/gu)]
     .map((match) => match[1]);
   assert.equal(files.length, new Set(files).size, 'expensive browser scenarios must not be duplicated');
+  assert.equal(files.length, 40, 'release inventory includes legacy recovery and concurrent offline vocabulary');
   for (const file of [
     'e2e/aisy-pwa-release.test.js', 'e2e/aisy-accessibility.test.js',
     'e2e/aisy-learner-release.test.js', 'e2e/aisy-practice.test.js',
     'e2e/grammar-2-release.test.js', 'e2e/vocabulary-library.test.js',
+    'e2e/english-help-across-sections.test.js',
+    'e2e/vocabulary-legacy-session-migration.test.js', 'e2e/vocabulary-release-recovery.test.js',
+    'e2e/vocabulary-reading-continuity.test.js',
+    'e2e/vocabulary-offline-two-tabs.test.js',
+    'e2e/vocabulary-lookup-continuity.test.js', 'e2e/reading-speaking-help-boundaries.test.js',
+    'e2e/vocabulary-session-recovery.test.js', 'e2e/asya-conversation.test.js',
     'e2e/reading-listening-paper.test.js', 'e2e/aisy-writing-paper.test.js',
     'e2e/aisy-writing-offline-cache.test.js', 'e2e/aisy-speaking-paper.test.js',
-    'e2e/aisy-ege-hub.test.js', 'e2e/ege-mock-release.test.js',
-    'e2e/aisy-progress-profile.test.js',
+    'e2e/aisy-ege-hub.test.js', 'e2e/ege-mock-release.test.js', 'e2e/ege-mock-transcript-result.test.js',
+    'e2e/aisy-progress-profile.test.js', 'e2e/aisy-tablet.test.js',
     'e2e/aisy-first-diagnostic.test.js', 'e2e/aisy-mobile-controls.test.js',
   ]) {
     assert.ok(files.includes(file), `${file} must remain in the release inventory`);
@@ -126,8 +133,10 @@ test('the default and dedicated release gates build once and run one unique Aisy
   assert.doesNotMatch(artifactUnitContract, /path\.resolve\(['"]dist\/public['"]\)/u,
     'source artifact unit contracts must stay fixture-only');
   assert.match(artifactPostbuildContract,
-    /assert\.equal\(result\.assets, 553\)[\s\S]*assert\.equal\(result\.files, 554\)/u,
-    'the explicit postbuild contour must retain the complete built inventory count');
+    /assert\.equal\(result\.assets, assetNames\.size\)[\s\S]*assert\.equal\(result\.files, assetNames\.size \+ 1/u,
+    'the explicit postbuild contour must verify the complete manifest inventory and the manifest itself');
+  assert.match(artifactPostbuildContract,/requiredAssets[\s\S]*assetNames\.has\(name\)/u,
+    'entry, shell, modules and lazy chunks must remain inside the verified artifact inventory');
   const ciCommands = [...ciWorkflow.matchAll(/^\s*run:\s*(npm run [^\r\n]+)$/gmu)]
     .map((match) => match[1]);
   assert.equal(ciCommands.filter((step) => step === 'npm run test:release:aisy').length, 1,

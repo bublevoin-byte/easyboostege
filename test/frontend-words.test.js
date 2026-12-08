@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createVocabularySessionView } from '../public/vocabulary-session-view.js';
 
 const source = await fs.readFile(new URL('../public/modules/words.js', import.meta.url), 'utf8');
-const screenSource = await fs.readFile(new URL('../public/screens/words.js', import.meta.url), 'utf8');
+const screenSource = await fs.readFile(new URL('../public/screens/words-runtime.js', import.meta.url), 'utf8');
 const appSource = await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const indexSource = await fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const wordsStyles = await fs.readFile(new URL('../public/words.css', import.meta.url), 'utf8').catch(() => '');
@@ -176,7 +176,7 @@ test('Words screen wires an accessible home, persistent library and read-only de
   assert.match(screenSource, /Следующие слова появятся здесь, когда подойдёт срок повторения/u);
   assert.match(wordsStyles, /\.vocab-empty-plan[\s\S]*?var\(--aisy-color-success-soft\)/u);
   assert.match(screenSource, /<h1 id="w_home_title" tabindex="-1">Сегодня<\/h1>/u);
-  assert.match(screenSource, /focusHome=W_VIEW==='library'\|\|W_VIEW==='practice'/u);
+  assert.match(screenSource, /focusHome=\['library','practice','topics'\]\.includes\(W_VIEW\)/u);
   assert.match(screenSource, /if\(focusHome\)requestAnimationFrame\(function\(\)\{var heading=document\.getElementById\('w_home_title'\);if\(heading\)heading\.focus\(\)\}\)/u);
 });
 
@@ -274,7 +274,7 @@ test('Words guards every task commit and async mutation with attempt and owner g
   assert.match(screenSource, /function wClaimAdvance\(token\)/u);
   assert.match(screenSource, /function wClaimReview\(token\)/u);
   assert.match(screenSource, /W_TASK_COMMITTED\.has\(Number\(token\)\)/u);
-  assert.match(screenSource, /reportGeneration===W_REPORT_GENERATION/u);
+  assert.match(screenSource, /S\?\.vocabularyRunner\?\.sessionId===sessionId/u);
   assert.match(screenSource, /wSameOwner\(owner,currentOwnerBinding\(\)\)/u);
   assert.match(screenSource, /requestGeneration!==W_TOPUP_GENERATION/u);
   assert.match(screenSource, /requestGeneration!==W_SCREEN_GENERATION/u);
@@ -284,7 +284,9 @@ test('Words guards every task commit and async mutation with attempt and owner g
 
 test('generated words stay scoped to the current owner state instead of mutating the shared catalog', () => {
   assert.match(appSource, /function wMergeAi\(\)\{return S&&Array\.isArray\(S\.aiWords\)\?S\.aiWords\.slice\(\):\[\]\}/u);
-  assert.match(screenSource, /function wOwnerCatalog\(\)\{var catalog=EGE_WORDS\.slice\(\);wordModule\.mergeGenerated\(catalog,wMergeAi\(\)\);return catalog\}/u);
+  assert.match(screenSource, /function wOwnerCatalog\(corrected=true\)\{var catalog=EGE_WORDS\.map/u);
+  assert.match(screenSource, /wordModule\.mergeGenerated\(catalog,wMergeAi\(\)\);return catalog/u);
+  assert.doesNotMatch(screenSource,/wordModule\.mergeGenerated\(EGE_WORDS/u);
   assert.doesNotMatch(screenSource, /EGE_WORDS\.push/u);
 });
 
@@ -293,14 +295,16 @@ test('ordinary vocabulary completion posts one stable bounded session summary', 
   assert.match(screenSource, /W_SESSION_ATTEMPT_ID/u);
   assert.match(screenSource, /W_MODULE_ATTEMPT_REPORTED/u);
   assert.match(screenSource, /syncModuleAttempt\(attempt,\{owner:owner\.username,ownerGeneration:owner\.generation\}\)/u);
-  assert.match(screenSource, /completeAdaptiveModuleActivity\(\{module:'vocabulary',activityId:W_ADAPTIVE_ACTIVITY,score:attempt\.score,maxScore:attempt\.maxScore/u);
+  assert.match(screenSource, /buildVocabularyModuleAttempt\(runner\.events,\{id:runner\.sessionId/u);
+  assert.match(screenSource, /completeAdaptiveModuleActivity\(\{module:'vocabulary',activityId:runner\.adaptiveActivity/u);
+  assert.match(screenSource, /attemptId:attempt\.id,metadata:attempt\.metadata/u);
 });
 
 test('adaptive vocabulary launch uses the full trainer for topic and evidence mode', () => {
   assert.match(screenSource, /english_production.*vocabulary_productive/su);
   assert.match(screenSource, /contextual_production.*vocabulary_context/su);
   assert.match(screenSource, /listening.*vocabulary_listening/su);
-  assert.match(screenSource, /composeVocabularySession\(items,\{progressByWord:progressByWord,forcedMode:forcedMode\}\)/u);
+  assert.match(screenSource, /composeVocabularySession\(items,\{progressByWord:progressByWord,forcedMode:forcedMode,\s*contextAvailable:function\(item\)\{return Boolean\(reviewedVocabularyContent\(item\.w\)\)\}\}\)/u);
   assert.doesNotMatch(screenSource, /mode!==['"]lexical_choice['"]\|\|!\[1,6\]\.includes\(topicId\)/u);
 });
 

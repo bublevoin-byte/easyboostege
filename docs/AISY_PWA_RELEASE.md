@@ -1,4 +1,37 @@
-# Aisy PWA — локальный release handoff Ticket 11
+# Aisy PWA — release compatibility
+
+## Обновление поверх опубликованного 909eee6 — 13 сентября 2026
+
+Текущий release pin — `909eee6bc24ebf6315cdaf18398430a39fc62ae0`, фактически опубликованная
+версия Aisy. Проверенный compatibility package находится в `pwa-compat/909eee6bc24ebf6315cdaf18398430a39fc62ae0/`.
+Он сохраняет 45 JS/CSS файлов по их исходным hashed URL, включая совместимость, уже входившую
+в опубликованный образ. Predecessor-only файлы по-прежнему не входят в текущий `APP_SHELL`.
+
+Источник байтов — существующий неизменяемый образ
+`sha256:1e6d5b13f54699a81f26383d25aaea10c8122ab746da869f0413c8846d01ab64`.
+Полный artifact verifier подтвердил 553 assets / 554 files / 210400436 bytes и aggregate
+`a3f0aa095e08991a25d1ed9129f1d084094f113195297b7d473f977448e2118e`, совпадающий с записью
+фактической публикации. Все 45 compatibility files повторно сравнены с исходными raw bytes.
+Их content digest — `994f34fa2d80458682cdd246b147ba3090dc103eef84beef5dbc4e46d69aba00`.
+
+Cache identity берётся из фактической policy worker, а не пересчитывается старой формулой:
+`easyboost-static-sha256-f26f826b2859c3bde1c18da923d69fd8ae561295f025499e7d784d19e7f3a15b`.
+Для современного worker генератор требует точное совпадение `RELEASE_VERSION` и поля
+`releaseVersion` в asset manifest. Legacy FNV-формула сохранена только для распознанной старой
+policy без content version; неизвестная policy или противоречие manifest/worker отклоняются.
+Hermetic Git archive использует `core.autocrlf=false` / `core.eol=lf`, как опубликованная сборка,
+чтобы Windows-настройки не меняли проверенные executable bytes.
+
+Проверки содержимого, ожидающий worker, согласие отдельных вкладок и отложенная очистка exact
+predecessor cache сохранены. Новый compatibility package предназначен для открытых вкладок 909eee6;
+он не означает принудительное обновление или очистку пользовательских черновиков. Тестовая генерация
+и проверка артефакта сами по себе не являются свидетельством выполненного deployment или браузерного
+upgrade-прохода. Старый пакет d367 оставлен для воспроизводимости исторической версии.
+
+## Исторический handoff Ticket 11
+
+Далее сохранён исходный отчёт Ticket 11. Его d367 pin, количества файлов и прежние browser receipts
+описывают ту историческую публикацию; текущий predecessor указан выше.
 
 ## Результат
 

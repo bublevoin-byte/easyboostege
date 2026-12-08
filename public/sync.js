@@ -2,14 +2,24 @@
   const LEGACY_STORAGE_KEY='easyboost_pending_modules_v2';
   const STORAGE_KEY='easyboost_pending_modules_v3';
   const ATTEMPT_STORAGE_KEY='easyboost_pending_module_attempts_v1';
+  // An older tab may still send ordinary outbox rows on its original route.
+  const READING_FULL_STORAGE_KEY='easyboost_pending_reading_full_submissions_v1';
   const GRAMMAR_EVENT_STORAGE_KEY='easyboost_pending_grammar_mastery_events_v1';
   const MAX_PENDING_ATTEMPTS=20;
   const MAX_PENDING_GRAMMAR_EVENTS=20;
   const MAX_ATTEMPT_BYTES=20_000;
+  const MAX_READING_RECEIPT_BYTES=128_000;
   const GRAMMAR_SYNC_CHANNEL='easyboost-grammar-mastery-sync-v1';
-  const NON_SYNC_PROGRESS_MODULES=new Set(['grammarMastery','grammarRunner','works','essays','writingAttemptIds']);
+  const NON_SYNC_PROGRESS_MODULES=new Set(['grammarMastery','grammarRunner','grammarLastResult','readingTrainingDraft','readingPilotDraft','readingFullProgress','listeningRunner','listeningReviewHistory','listeningWorkflow','listeningCompletionOutbox','vocabularyRunner','wordProgressOutbox','writingComparisons','works','essays','writingAttemptIds']);
+  if(global.EasyBoostAndroidRuntime){
+    NON_SYNC_PROGRESS_MODULES.add('drafts');
+    NON_SYNC_PROGRESS_MODULES.add('writingRevisions');
+  }
   let baseline={};
   const flushingByOwner=new Map();
+  const handingOffListening=new Map();
+  const sendingReadingFull=new Map();
+  let listeningHandoff=null;
   let owner=null;
   let ownerAuthGeneration=null;
   const grammarSyncListeners=new Set();
@@ -18,6 +28,12 @@
   let grammarSyncChannel=null;
 
   function clone(value){return JSON.parse(JSON.stringify(value==null?null:value))}
+  function progressFields(value){return value&&typeof value==='object'&&!Array.isArray(value)?value:null}
+  function mergeModules(previous,next){
+    const merged={...previous,...next};
+    if(progressFields(previous.prog)&&progressFields(next.prog))merged.prog={...previous.prog,...next.prog};
+    return merged;
+  }
   function synchronizedModules(value){const result=clone(value||{});NON_SYNC_PROGRESS_MODULES.forEach(function(key){delete result[key]});return result}
   function equal(left,right){try{return JSON.stringify(left)===JSON.stringify(right)}catch(_){return false}}
   function canonicalJson(value){
@@ -52,16 +68,23 @@
     if(!pending)return true;
     if(sentModules&&pending.modules&&typeof pending.modules==='object'){
       const remaining={...pending.modules};
-      Object.keys(sentModules).forEach(function(key){if(equal(remaining[key],sentModules[key]))delete remaining[key]});
+      for(const key of Object.keys(sentModules)){
+        if(equal(remaining[key],sentModules[key]))delete remaining[key];
+        else if(key==='prog'&&progressFields(remaining.prog)&&progressFields(sentModules.prog)){
+          const fields={...remaining.prog};
+          for(const [field,value] of Object.entries(sentModules.prog))if(equal(fields[field],value))delete fields[field];
+          if(Object.keys(fields).length)remaining.prog=fields;else delete remaining.prog;
+        }
+      }
       if(Object.keys(remaining).length)store.owners[ownerKey]={modules:remaining,queuedAt:pending.queuedAt||Date.now(),ownerGeneration:pending.ownerGeneration};
       else delete store.owners[ownerKey]
     }else delete store.owners[ownerKey];
     return writeModuleStore(store)
   }
   function normalizedOwner(value){const result=String(value||'').trim();return result&&result.length<=128?result:null}
-  function readAttemptStore(){
+  function readAttemptStore(storageKey=ATTEMPT_STORAGE_KEY){
     try{
-      const parsed=JSON.parse(localStorage.getItem(ATTEMPT_STORAGE_KEY)||'null');
+      const parsed=JSON.parse(localStorage.getItem(storageKey)||'null');
       return parsed&&parsed.version===1&&parsed.owners&&typeof parsed.owners==='object'?parsed:{version:1,owners:{}}
     }catch(_){return {version:1,owners:{}}}
   }
@@ -97,17 +120,19 @@
     })
   }
   function ownerGrammarEvents(store,ownerKey=owner){return ownerGrammarBatches(store,ownerKey).flatMap(function(batch){return batch.events})}
-  function writeAttemptStore(store){
+  function writeAttemptStore(store,storageKey=ATTEMPT_STORAGE_KEY){
     try{
       const owners=store&&store.owners&&typeof store.owners==='object'?store.owners:{};
-      if(!Object.keys(owners).length)localStorage.removeItem(ATTEMPT_STORAGE_KEY);
-      else localStorage.setItem(ATTEMPT_STORAGE_KEY,JSON.stringify({version:1,owners:owners}));
+      if(!Object.keys(owners).length)localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey,JSON.stringify({version:1,owners:owners}));
       return true
     }catch(_){return false}
   }
   function ownerAttempts(store,ownerKey=owner){return ownerKey&&Array.isArray(store.owners[ownerKey])?store.owners[ownerKey]:[]}
   function attemptGeneration(item){return Number.isSafeInteger(item&&item._ownerGeneration)?item._ownerGeneration:0}
   function publicAttempt(item){if(!item||typeof item!=='object')return item;const result={...item};delete result._ownerGeneration;return result}
+  function availableModuleAttemptSlots(ownerKey=owner){return Math.max(0,MAX_PENDING_ATTEMPTS
+    -ownerAttempts(readAttemptStore(),ownerKey).length-2*ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY),ownerKey).length)}
   function isOwnerDeleted(ownerKey){return incarnation.isDeleted(ownerKey)}
   function ownerAuthSnapshot(ownerKey=null){return incarnation.snapshot(ownerKey)}
   function markOwnerDeleted(ownerKey){return incarnation.markDeleted(ownerKey)}
@@ -123,14 +148,14 @@
       return deleted.every(Boolean)
     }catch(_){return false}
   }
-  async function purgeEgeMockOralMedia(ownerKey,ownerGeneration){
+  async function purgeOwnedRecordings(ownerKey,ownerGeneration,databaseName){
     const indexedDB=global.indexedDB;
     if(!indexedDB||typeof indexedDB.open!=='function')return true;
     return new Promise(function(resolve){
       let settled=false,created=false;
       const finish=function(value){if(settled)return;settled=true;resolve(Boolean(value))};
       let request;
-      try{request=indexedDB.open('easyboost-ege-mock-oral-media-v1',1)}catch(_){finish(false);return}
+      try{request=indexedDB.open(databaseName,1)}catch(_){finish(false);return}
       request.onupgradeneeded=function(){created=true;try{request.transaction&&request.transaction.abort()}catch(_){}};
       request.onerror=function(){finish(created)};
       request.onsuccess=function(){
@@ -155,14 +180,26 @@
   }
   async function purgeOwnerLocalData(ownerKey,ownerGeneration=0,ownerLockToken=null){
     const moduleStore=readModuleStore(),attemptStore=readAttemptStore(),grammarStore=readGrammarEventStore();
-    delete moduleStore.owners[ownerKey];delete attemptStore.owners[ownerKey];delete grammarStore.owners[ownerKey];
-    let snapshot=true;try{localStorage.removeItem('eb_data_'+ownerKey);localStorage.removeItem('eb_data_'+ownerKey+'_g'+ownerGeneration);
+    const readingStore=readAttemptStore(READING_FULL_STORAGE_KEY);
+    delete moduleStore.owners[ownerKey];delete attemptStore.owners[ownerKey];delete grammarStore.owners[ownerKey];delete readingStore.owners[ownerKey];
+    const readingDraftsCleared=global.EasyBoostStore?.clearReadingDrafts?.(ownerKey,ownerGeneration)!==false;
+    const listeningWorkflowCleared=global.EasyBoostStore?.clearListeningWorkflow?.(ownerKey,ownerGeneration)!==false;
+    const listeningReviewsCleared=global.EasyBoostStore?.clearListeningReviewHistory?.(ownerKey,ownerGeneration)!==false;
+    let snapshot=global.EasyBoostStore?.clearWordProgressJournal?.(ownerKey,ownerGeneration)!==false;try{localStorage.removeItem('eb_data_'+ownerKey);localStorage.removeItem('eb_data_'+ownerKey+'_g'+ownerGeneration);
+      localStorage.removeItem('easyboost.grammar-mission-outbox.v1:'+encodeURIComponent(ownerKey)+':g'+ownerGeneration);
       localStorage.removeItem('easyboost-ege-mock-written-v1:'+ownerKey+':'+ownerGeneration);
       localStorage.removeItem('easyboost-ege-mock-written-v1:'+ownerKey+':'+ownerGeneration+':invalidation');
       localStorage.removeItem('easyboost-ege-mock-oral-v1:'+ownerKey+':'+ownerGeneration);
-      localStorage.removeItem('easyboost.writing-evaluation.v1:'+encodeURIComponent(ownerKey)+':'+ownerGeneration)}catch(_){snapshot=false}
+      localStorage.removeItem('easyboost.writing-evaluation.v1:'+encodeURIComponent(ownerKey)+':'+ownerGeneration);
+      const writingOwner=encodeURIComponent(ownerKey)+':'+ownerGeneration;
+      localStorage.removeItem('easyboost.writing-recovery.v1:'+writingOwner);
+      localStorage.removeItem('easyboost.writing-preparation.v1:'+writingOwner);
+      localStorage.removeItem('easyboost.writing-practice.v1:'+writingOwner);
+      localStorage.removeItem('easyboost.writing-selfcheck.v1:'+writingOwner);
+      global.sessionStorage?.removeItem('easyboost.writing-recovery.v1:'+writingOwner+':selection')}catch(_){snapshot=false}
     const modulesCleared=writeModuleStore(moduleStore);
     const attemptsCleared=writeAttemptStore(attemptStore);
+    const readingCleared=writeAttemptStore(readingStore,READING_FULL_STORAGE_KEY);
     const grammarCleared=writeGrammarEventStore(grammarStore);
     let marker=true,runtime=true,overview=true;
     if(ownerLockToken){
@@ -179,9 +216,12 @@
       if(ownerGeneration===0)overview=incarnation.clearMatchingStorageLocked(ownerKey,'easyboost.adaptive.overview.v1',function(raw){try{const value=JSON.parse(raw);
         return value&&value.owner===ownerKey&&(value.version==='adaptive-overview-cache-v1'?0:value.ownerGeneration)===0}catch(_){return false}},ownerLockToken)&&overview
     }
-    const oralMedia=await purgeEgeMockOralMedia(ownerKey,ownerGeneration);
+    const [oralMedia,speakingDrafts]=await Promise.all([
+      purgeOwnedRecordings(ownerKey,ownerGeneration,'easyboost-ege-mock-oral-media-v1'),
+      purgeOwnedRecordings(ownerKey,ownerGeneration,'easyboost-speaking-recording-drafts-v1'),
+    ]);
     const egeCaches=await purgeEgeMockCaches();
-    return modulesCleared&&attemptsCleared&&grammarCleared&&snapshot&&marker&&runtime&&overview&&oralMedia&&egeCaches
+    return modulesCleared&&attemptsCleared&&readingCleared&&readingDraftsCleared&&listeningWorkflowCleared&&listeningReviewsCleared&&grammarCleared&&snapshot&&marker&&runtime&&overview&&oralMedia&&speakingDrafts&&egeCaches
   }
   function durableOwnerAuthorityMatches(ownerKey,generation){
     if(!ownerKey||!Number.isSafeInteger(generation))return false;
@@ -201,6 +241,8 @@
     if(nextOwner!==owner)baseline={};
     owner=nextOwner;ownerAuthGeneration=owner?ownerAuthSnapshot(owner).ownerGeneration:null;
     try{localStorage.removeItem(LEGACY_STORAGE_KEY)}catch(_){}
+    global.EasyBoostGrammarMissionOutbox?.ownerChanged?.();
+    if(owner)queueMicrotask(function(){if(owner===nextOwner)void global.EasyBoostGrammarMissionOutbox?.flushUntilIdle?.()});
     return owner
   }
   async function confirmOwner(value,authGuard={},callbacks={}){const nextOwner=normalizedOwner(value);if(!nextOwner)return null;
@@ -241,41 +283,106 @@
       return true
     },ownerKey)
   }
-  function shouldRetry(error){return !error||!error.status||error.status>=500}
-  function changedModules(progress){const modules={};Object.keys(progress||{}).forEach(function(key){if(!NON_SYNC_PROGRESS_MODULES.has(key)&&!equal(progress[key],baseline[key]))modules[key]=clone(progress[key])});return modules}
+  function changedModules(progress){
+    const modules={};
+    for(const [key,value] of Object.entries(progress||{})){
+      if(NON_SYNC_PROGRESS_MODULES.has(key)||equal(value,baseline[key]))continue;
+      if(key==='prog'&&progressFields(value)){
+        const fields=Object.entries(value).filter(([field,current])=>!equal(current,baseline.prog?.[field]));
+        if(fields.length)modules.prog=clone(Object.fromEntries(fields));
+      }else modules[key]=clone(value);
+    }
+    return modules;
+  }
+  function projectListeningModules(modules,ownerKey,generation){
+    if(!['lis','lisExam','listeningPilotHistory','prog'].some(key=>Object.hasOwn(modules,key)))return modules;
+    const listening=global.EasyBoostStore?.readListeningWorkflow?.({username:ownerKey,generation:generation});
+    if(listening?.revision){
+      for(const [key,value] of Object.entries(listening.progress))if(Object.hasOwn(modules,key))modules[key]=value;
+    }
+    const stats=modules.lis||(Object.hasOwn(modules.prog||{},'listen')&&listening?.progress.lis);
+    if(stats&&global.EasyBoostListening?.summary){
+      modules.prog={...progressFields(modules.prog),listen:global.EasyBoostListening.summary(stats).accuracy};
+    }
+    return modules;
+  }
   function queueModules(modules,ownerKey=owner){
     if(!ownerKey||isOwnerDeleted(ownerKey)||!ownerAuthorityCurrent(ownerKey))return false;
     modules=synchronizedModules(modules);
     const store=readModuleStore(),previous=readPending(ownerKey);
-    const merged={...synchronizedModules((pendingMatchesOwner(previous,ownerKey)&&previous.modules)||{}),...modules};
+    const merged=projectListeningModules(mergeModules(synchronizedModules((pendingMatchesOwner(previous,ownerKey)&&previous.modules)||{}),modules),
+      ownerKey,ownerAuthGeneration);
     if(isOwnerDeleted(ownerKey)||!ownerAuthorityCurrent(ownerKey))return false;
     store.owners[ownerKey]={modules:merged,queuedAt:Date.now(),ownerGeneration:ownerAuthGeneration};return writeModuleStore(store)
   }
-  function applyBaseline(modules){baseline={...baseline,...clone(modules)}}
+  function applyBaseline(modules){baseline=mergeModules(baseline,clone(modules))}
 
-  async function sendModules(modules,ownerKey=owner,expectedGeneration=ownerAuthGeneration){
-    modules=synchronizedModules(modules);
-    if(!Object.keys(modules).length)return true;
-    if(isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
-    try{
+  async function sendModules(ownerKey,expectedGeneration){
+    const locks=global.navigator?.locks;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||!locks||typeof locks.request!=='function')return false;
+    // Queue writes use the owner lock and can continue while one network request is outstanding.
+    // Serialize the absolute POSTs separately so an older value cannot reach the server last.
+    return locks.request('easyboost-progress-send:'+encodeURIComponent(ownerKey),{mode:'exclusive'},async function(lock){
+      if(!lock||!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
+      const queued=readPending(ownerKey);
+      const original=(pendingMatchesOwner(queued,ownerKey)&&queued.modules)||{};
+      const modules=projectListeningModules(synchronizedModules(original),ownerKey,expectedGeneration);
+      if(!Object.keys(modules).length)return true;
+      // The exact values are already durable. A failed transport must not put its stale
+      // snapshot back over a more recent value (or resurrect one that has been acknowledged).
       await EasyBoostApi.post('/api/v1/progress/modules',{owner:ownerKey,modules:modules},true);
       return withGrammarQueueLock(function(){
         if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
-        applyBaseline(modules);clearPending(ownerKey,modules);return true
+        if(!clearPending(ownerKey,original))return false;
+        applyBaseline(modules);return true
       },ownerKey)
-    }
-    catch(error){if(shouldRetry(error))await withGrammarQueueLock(function(){
-      return ownerAuthorityMatches(ownerKey,expectedGeneration)?queueModules(modules,ownerKey):false
-    },ownerKey);throw error}
+    });
+  }
+  function moduleAttemptQueueEntry(attempt,expectedGeneration){
+    if(!attempt||typeof attempt!=='object'||typeof attempt.id!=='string'||!attempt.id)return null;
+    try{
+      const candidate={...clone(attempt),_ownerGeneration:expectedGeneration};
+      return JSON.stringify(candidate).length<=MAX_ATTEMPT_BYTES?candidate:null
+    }catch(_){return null}
   }
   function queueModuleAttempt(attempt,ownerKey=owner,expectedGeneration=ownerAuthGeneration){
-    if(!ownerKey||isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration)||!attempt||typeof attempt!=='object'||typeof attempt.id!=='string'||!attempt.id)return false;
-    let candidate;try{candidate={...clone(attempt),_ownerGeneration:expectedGeneration}}catch(_){return false}
-    try{if(JSON.stringify(candidate).length>MAX_ATTEMPT_BYTES)return false}catch(_){return false}
+    if(!ownerKey||isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
+    const candidate=moduleAttemptQueueEntry(attempt,expectedGeneration);if(!candidate)return false;
     const store=readAttemptStore(),attempts=ownerAttempts(store,ownerKey).slice();
-    if(!attempts.some(function(item){return item&&item.id===attempt.id}))attempts.push(candidate);
+    if(!attempts.some(function(item){return item&&item.id===attempt.id})){
+      if(availableModuleAttemptSlots(ownerKey)<1)return{status:'queue_full',code:'MODULE_ATTEMPT_QUEUE_FULL'};
+      attempts.push(candidate);
+    }
     if(isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
-    store.owners[ownerKey]=attempts.slice(-MAX_PENDING_ATTEMPTS);return writeAttemptStore(store)
+    store.owners[ownerKey]=attempts;
+    return writeAttemptStore(store)?true:{status:'storage_unavailable',code:'MODULE_ATTEMPT_QUEUE_WRITE_FAILED'}
+  }
+  function readingSectionQueueError(code){return{queued:false,code}}
+  function queueReadingSection(attempts,guard={}){
+    const ownerKey=normalizedOwner(guard.owner),expectedGeneration=guard.ownerGeneration;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return Promise.resolve(readingSectionQueueError('OWNER_CHANGED'));
+    if(!Array.isArray(attempts)||attempts.length!==2){
+      return Promise.resolve(readingSectionQueueError('MODULE_ATTEMPT_INVALID'))
+    }
+    const candidates=Array.from(attempts,attempt=>attempt?.module==='reading'?moduleAttemptQueueEntry(attempt,expectedGeneration):null);
+    if(candidates.some(candidate=>!candidate)||candidates[0].id===candidates[1].id){
+      return Promise.resolve(readingSectionQueueError('MODULE_ATTEMPT_INVALID'))
+    }
+    return withGrammarQueueLock(function(){
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return readingSectionQueueError('OWNER_CHANGED');
+      const store=readAttemptStore(),pending=ownerAttempts(store,ownerKey).slice();
+      for(const candidate of candidates){
+        const existing=pending.find(item=>item?.id===candidate.id);
+        if(!existing){pending.push(candidate);continue}
+        if(attemptGeneration(existing)!==expectedGeneration||!canonicalEqual(publicAttempt(existing),publicAttempt(candidate))){
+          return readingSectionQueueError('MODULE_ATTEMPT_CONFLICT')
+        }
+      }
+      if(pending.length-ownerAttempts(store,ownerKey).length>availableModuleAttemptSlots(ownerKey))return readingSectionQueueError('MODULE_ATTEMPT_QUEUE_FULL');
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return readingSectionQueueError('OWNER_CHANGED');
+      store.owners[ownerKey]=pending;
+      return writeAttemptStore(store)?{queued:true}:readingSectionQueueError('MODULE_ATTEMPT_QUEUE_WRITE_FAILED')
+    },ownerKey)
   }
   function removeModuleAttempt(id,ownerKey=owner){
     if(!ownerKey)return;
@@ -284,13 +391,20 @@
   }
   async function sendModuleAttempt(attempt,ownerKey,expectedGeneration,ownerLockToken=null){
     if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||attemptGeneration(attempt)!==expectedGeneration)return{stop:true,ownerConflict:true};
+    if(attempt.module==='reading'&&attempt.metadata?.readingIncomplete===true
+      &&(global.__sub?.username!==ownerKey||global.__sub?.capabilities?.readingIncompleteHistory!==true)){
+      return{deferred:true,code:'READING_INCOMPLETE_HISTORY_UNAVAILABLE'}
+    }
     try{await EasyBoostApi.post('/api/v1/module-attempts',{...publicAttempt(attempt),owner:ownerKey});
       return withGrammarQueueLock(function(){
         if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return{stop:true,ownerConflict:true};
         removeModuleAttempt(attempt.id,ownerKey);return{sent:true}
       },ownerKey,ownerLockToken)}
-    catch(error){if(error&&error.status>=400&&error.status<500&&error.status!==401&&error.status!==403
-      &&error.code!=='OWNER_CHANGED')return withGrammarQueueLock(function(){
+    catch(error){
+      const rateLimitedReading=error?.status===429&&attempt.module==='reading'&&typeof attempt.metadata?.readingAttemptId==='string'
+        &&attempt.metadata.readingAttemptId.startsWith('reading-full-');
+      if(error&&error.status>=400&&error.status<500&&error.status!==401&&error.status!==403
+      &&error.code!=='OWNER_CHANGED'&&!rateLimitedReading)return withGrammarQueueLock(function(){
         if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return{stop:true,ownerConflict:true};
         removeModuleAttempt(attempt.id,ownerKey);return{discarded:true,code:error.code||'MODULE_ATTEMPT_REJECTED'}
       },ownerKey,ownerLockToken);
@@ -298,23 +412,133 @@
   }
   function ownerLockTokenMatches(token,ownerKey,expectedGeneration){
     return incarnation.tokenMatches(token,ownerKey)&&ownerAuthorityMatches(ownerKey,expectedGeneration)}
-  async function flushModuleAttempts(ownerKey=owner,targetAttemptId=null,expectedGeneration=ownerAuthGeneration,ownerLockToken=null){
+  async function flushModuleAttempts(ownerKey=owner,targetAttemptId=null,expectedGeneration=ownerAuthGeneration,ownerLockToken=null,onlyIds=null){
     const targeted=typeof targetAttemptId==='string'&&Boolean(targetAttemptId);
     const retryResult=function(code='NETWORK_ERROR'){return targeted?{status:'queued_retry',code:code}:false};
     if(!ownerKey||isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration))return targeted?{status:'owner_conflict',code:'OWNER_CHANGED'}:false;
     if(typeof navigator!=='undefined'&&navigator.onLine===false)return retryResult();
     const attempts=await withGrammarQueueLock(function(){return ownerAuthorityMatches(ownerKey,expectedGeneration)
-      ?clone(ownerAttempts(readAttemptStore(),ownerKey).filter(function(item){return attemptGeneration(item)===expectedGeneration})):[]},ownerKey,ownerLockToken);
+      ?clone(ownerAttempts(readAttemptStore(),ownerKey).filter(function(item){return attemptGeneration(item)===expectedGeneration
+        &&(!onlyIds||onlyIds.has(item.id))})):[]},ownerKey,ownerLockToken);
     if(!Array.isArray(attempts)||!attempts.length)return retryResult();
     let sent=false,targetResult=null;
     for(const attempt of attempts){
       const result=await sendModuleAttempt(attempt,ownerKey,expectedGeneration,ownerLockToken);
       if(result&&result.sent){sent=true;if(attempt.id===targetAttemptId)targetResult={status:'delivered',code:null};continue}
       if(result&&result.discarded){if(attempt.id===targetAttemptId)targetResult={status:'terminal_rejected',code:result.code};continue}
+      if(result&&result.deferred){if(attempt.id===targetAttemptId)targetResult=retryResult(result.code);continue}
       if(attempt.id===targetAttemptId)targetResult=result&&result.ownerConflict?{status:'owner_conflict',code:'OWNER_CHANGED'}:{status:'queued_retry',code:result&&result.code||'NETWORK_ERROR'};
       break
     }
     return targeted?targetResult||{status:'queued_retry',code:'NETWORK_ERROR'}:sent
+  }
+  async function flushReadingSection(ids,guard={}){
+    const ownerKey=normalizedOwner(guard.owner),expectedGeneration=guard.ownerGeneration;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||!Array.isArray(ids)||ids.length!==2
+      ||ids[0]===ids[1]||ids.some(id=>typeof id!=='string'||!id))return false;
+    return flushModuleAttempts(ownerKey,null,expectedGeneration,null,new Set(ids))
+  }
+  function queueReadingFullSubmission(attempts,guard={}){
+    const ownerKey=normalizedOwner(guard.owner),expectedGeneration=guard.ownerGeneration;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return Promise.resolve(readingSectionQueueError('OWNER_CHANGED'));
+    const id=attempts?.[0]?.metadata?.readingAttemptId;
+    if(!Array.isArray(attempts)||attempts.length!==2||typeof id!=='string'||!/^reading-full-[A-Za-z0-9._:-]{1,140}$/u.test(id)
+      ||attempts[0]?.activity!=='reading_headings'||attempts[1]?.activity!=='reading_detail'
+      ||attempts[0]?.id===attempts[1]?.id||attempts.some(row=>row?.module!=='reading'||row?.metadata?.readingAttemptId!==id)){
+      return Promise.resolve(readingSectionQueueError('MODULE_ATTEMPT_INVALID'))
+    }
+    const entry=moduleAttemptQueueEntry({id,attempts},expectedGeneration);
+    if(!entry)return Promise.resolve(readingSectionQueueError('MODULE_ATTEMPT_INVALID'));
+    return withGrammarQueueLock(function(){
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return readingSectionQueueError('OWNER_CHANGED');
+      const store=readAttemptStore(READING_FULL_STORAGE_KEY),pending=ownerAttempts(store,ownerKey);
+      const existing=pending.find(item=>item?.id===id);
+      if(existing){
+        if(attemptGeneration(existing)!==expectedGeneration)return readingSectionQueueError('OWNER_CHANGED');
+        return{queued:true,localConflict:!canonicalEqual(existing.attempts,entry.attempts)}
+      }
+      if(availableModuleAttemptSlots(ownerKey)<2)return readingSectionQueueError('MODULE_ATTEMPT_QUEUE_FULL');
+      store.owners[ownerKey]=[...pending,entry];
+      return writeAttemptStore(store,READING_FULL_STORAGE_KEY)?{queued:true}:readingSectionQueueError('MODULE_ATTEMPT_QUEUE_WRITE_FAILED')
+    },ownerKey)
+  }
+  function readingFullOwnerConflict(){return{status:'owner_conflict',code:'OWNER_CHANGED'}}
+  function readingFullRetry(code='NETWORK_ERROR'){return{status:'queued_retry',code}}
+  function readingFullConfirmed(receipt){return{status:'confirmed',receipt}}
+  function readingFullEntry(id,ownerKey,expectedGeneration){
+    return ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY),ownerKey).find(item=>item?.id===id&&attemptGeneration(item)===expectedGeneration)
+  }
+  function validReadingFullReceipt(receipt,id){
+    const work=receipt?.work,progress=receipt?.readingFullProgress;
+    return work?.attemptId===id&&Array.isArray(work.sets)&&work.sets.length===3&&typeof receipt.incomplete==='boolean'
+      &&typeof receipt.duplicate==='boolean'&&typeof receipt.conflict==='boolean'&&progress?.version===1
+      &&Number.isSafeInteger(progress.completedSections)&&progress.completedSections>=0
+  }
+  async function sendReadingFullSubmission(entry,ownerKey,expectedGeneration){
+    let receipt;
+    try{
+      receipt=await EasyBoostApi.post('/api/v1/reading/full-submissions',{attempts:entry.attempts},{'X-EasyBoost-Expected-Owner':ownerKey});
+    }catch(error){
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||error?.code==='OWNER_CHANGED'||error?.status===401)return readingFullOwnerConflict();
+      return readingFullRetry(error?.status===404?'READING_FULL_COMMIT_UNAVAILABLE':error?.code)
+    }
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||EasyBoostApi.responseOwner?.(receipt)!==ownerKey)return readingFullOwnerConflict();
+    if(!validReadingFullReceipt(receipt,entry.id)||JSON.stringify(receipt).length>MAX_READING_RECEIPT_BYTES){
+      return readingFullRetry('READING_FULL_RECEIPT_INVALID')
+    }
+    const result=await withGrammarQueueLock(function(){
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return readingFullOwnerConflict();
+      const store=readAttemptStore(READING_FULL_STORAGE_KEY),pending=ownerAttempts(store,ownerKey);
+      const index=pending.findIndex(item=>item?.id===entry.id&&attemptGeneration(item)===expectedGeneration);
+      if(index<0)return readingFullConfirmed(receipt);
+      const current=pending[index];
+      if(current.receipt)return readingFullConfirmed(current.receipt);
+      pending[index]={...current,receipt};
+      return writeAttemptStore(store,READING_FULL_STORAGE_KEY)?readingFullConfirmed(receipt):readingFullRetry('MODULE_ATTEMPT_QUEUE_WRITE_FAILED')
+    },ownerKey);
+    return result?.status?result:readingFullRetry(result?.code)
+  }
+  async function flushReadingFullSubmission(id,guard={}){
+    const ownerKey=normalizedOwner(guard.owner),expectedGeneration=guard.ownerGeneration;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return readingFullOwnerConflict();
+    const entry=readingFullEntry(id,ownerKey,expectedGeneration);
+    if(!entry)return{status:'not_staged',code:'READING_FULL_NOT_STAGED'};
+    if(entry.receipt)return readingFullConfirmed(entry.receipt);
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return readingFullRetry();
+    if(global.__sub?.username!==ownerKey||global.__sub?.capabilities?.readingFullCommit!==true){
+      return readingFullRetry('READING_FULL_COMMIT_UNAVAILABLE')
+    }
+    const key=JSON.stringify([ownerKey,expectedGeneration,id]);
+    if(sendingReadingFull.has(key))return sendingReadingFull.get(key);
+    const pending=sendReadingFullSubmission(entry,ownerKey,expectedGeneration).finally(()=>sendingReadingFull.delete(key));
+    sendingReadingFull.set(key,pending);
+    return pending
+  }
+  async function flushQueuedReadingFull(ownerKey,expectedGeneration){
+    const queued=ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY),ownerKey)
+      .filter(item=>item&&!item.receipt&&attemptGeneration(item)===expectedGeneration);
+    let confirmed=false;
+    for(const entry of queued){
+      const result=await flushReadingFullSubmission(entry.id,{owner:ownerKey,ownerGeneration:expectedGeneration});
+      if(result.status==='confirmed')confirmed=true;
+      else if(result.status==='owner_conflict'||result.code==='READING_FULL_COMMIT_UNAVAILABLE'||result.code==='NETWORK_ERROR')break;
+    }
+    return confirmed
+  }
+  async function ackReadingFullSubmission(id,guard={}){
+    const ownerKey=normalizedOwner(guard.owner),expectedGeneration=guard.ownerGeneration;
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
+    const cleared=await withGrammarQueueLock(function(){
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration))return false;
+      const store=readAttemptStore(READING_FULL_STORAGE_KEY),pending=ownerAttempts(store,ownerKey);
+      const index=pending.findIndex(item=>item?.id===id&&attemptGeneration(item)===expectedGeneration);
+      if(index<0)return true;
+      if(!pending[index].receipt)return false;
+      pending.splice(index,1);
+      if(!pending.length)delete store.owners[ownerKey];
+      return writeAttemptStore(store,READING_FULL_STORAGE_KEY)
+    },ownerKey);
+    return cleared===true
   }
   function grammarQueueError(code,message){return{queued:false,code:code,message:message}}
   function deliverGrammarMasterySync(update){
@@ -505,20 +729,21 @@
     if(!ownerKey||isOwnerDeleted(ownerKey)||!ownerAuthorityMatches(ownerKey,expectedGeneration)||typeof navigator!=='undefined'&&navigator.onLine===false)return false;
     return flushGrammarMasteryEventsUnlocked(ownerKey,null,expectedGeneration)
   }
-  async function flush(){
-    const requestedOwner=owner;
-    if(!ownerAuthorityCurrent(requestedOwner))return false;
-    if(flushingByOwner.has(requestedOwner))return flushingByOwner.get(requestedOwner);
-    const ownerKey=owner,expectedGeneration=ownerAuthGeneration,pending=readPending(ownerKey);
+  function flushSharedQueues(ownerKey,expectedGeneration){
+    if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||global.navigator?.onLine===false)return false;
+    if(flushingByOwner.has(ownerKey))return flushingByOwner.get(ownerKey);
+    const pending=readPending(ownerKey);
     const modules=synchronizedModules((pendingMatchesOwner(pending,ownerKey)&&pending.modules)||{});
     const hasModules=Boolean(modules&&Object.keys(modules).length);
     const hasAttempts=ownerAttempts(readAttemptStore(),ownerKey).some(function(item){return attemptGeneration(item)===expectedGeneration});
+    const hasReadingFull=ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY),ownerKey).some(item=>item&&!item.receipt&&attemptGeneration(item)===expectedGeneration);
     const hasGrammarEvents=Boolean(ownerGrammarBatches(readGrammarEventStore(),ownerKey).length);
-    if(!hasModules&&!hasAttempts&&!hasGrammarEvents)return false;
+    if(!hasModules&&!hasAttempts&&!hasGrammarEvents&&!hasReadingFull)return false;
     const current=Promise.all([
-      hasModules?sendModules(modules,ownerKey,expectedGeneration).catch(function(){return false}):false,
+      hasModules?sendModules(ownerKey,expectedGeneration).catch(function(){return false}):false,
       hasAttempts?flushModuleAttempts(ownerKey,null,expectedGeneration):false,
       hasGrammarEvents?flushGrammarMasteryEvents(ownerKey,expectedGeneration):false,
+      hasReadingFull?flushQueuedReadingFull(ownerKey,expectedGeneration):false,
     ]).then(function(results){return results.some(function(result){
       return result===true||Boolean(result&&Array.isArray(result.results)&&result.results.some(function(item){return item&&(item.applied||item.replay)}))
     })}).finally(function(){
@@ -527,26 +752,57 @@
     flushingByOwner.set(ownerKey,current);
     return current;
   }
-  function progressModules(progress){
-    const pending=readPending();
-    return {...((pendingMatchesOwner(pending)&&pending.modules)||{}),...changedModules(progress)}
+  function configureListeningHandoff(handoff){listeningHandoff=handoff}
+  function handoffListening(ownerBinding){
+    const store=global.EasyBoostStore;
+    if(!listeningHandoff||!store?.readListeningWorkflow(ownerBinding)?.pending.length)return null;
+    const key=JSON.stringify(ownerBinding);
+    if(!handingOffListening.has(key)){
+      const current=listeningHandoff(ownerBinding,store).catch(()=>false).finally(()=>handingOffListening.delete(key));
+      handingOffListening.set(key,current);
+    }
+    return handingOffListening.get(key);
   }
-  async function queueProgress(progress){
-    const modules=progressModules(progress);
+  async function flush(){
+    const binding=currentOwnerBinding();if(!binding)return false;
+    const {username,generation}=binding;
+    const listening=handoffListening(binding);
+    if(!listening)return flushSharedQueues(username,generation);
+    const staged=await listening;
+    // A flush already in flight may have read the queue before Listening handed off.
+    if(staged)await flushingByOwner.get(username);
+    const synced=await flushSharedQueues(username,generation);
+    // A full shared queue can reject a handoff. Allow another pass once sending frees space.
+    if(synced&&global.navigator?.onLine!==false){
+      const retry=handoffListening(binding);
+      if(retry&&await retry)await flushSharedQueues(username,generation);
+    }
+    return synced;
+  }
+  async function queueProgress(progress,options={}){
+    const ownerKey=owner,expectedGeneration=ownerAuthGeneration;
+    if(Object.hasOwn(options,'ownerBinding')&&(options.ownerBinding?.username!==ownerKey
+      ||options.ownerBinding?.generation!==expectedGeneration||!ownerAuthorityMatches(ownerKey,expectedGeneration)))return false;
+    const modules=changedModules(progress);
+    // Workflows that retire a local draft or outbox require the absolute state to be durable.
+    for(const key of ['srs','vocabularyHistory','wordLookups','readingPilot','personalWords','personalWordTombstones','wstatus',
+      'lis','lisExam','listeningPilotHistory']){
+      if(Array.isArray(options.forceModules)&&options.forceModules.includes(key)&&Object.hasOwn(progress||{},key))modules[key]=clone(progress[key]);
+    }
     if(!Object.keys(modules).length)return false;
-    const ownerKey=owner;
-    return withGrammarQueueLock(function(){return owner===ownerKey?queueModules(modules,ownerKey):false},ownerKey)
+    return withGrammarQueueLock(function(){return ownerAuthorityMatches(ownerKey,expectedGeneration)?queueModules(modules,ownerKey):false},
+      ownerKey,options.ownerLockToken)
   }
   async function saveProgress(progress){
-    const modules=progressModules(progress);
-    if(!Object.keys(modules).length)return true;
+    const modules=changedModules(progress),hasChanges=Object.keys(modules).length>0;
+    if(!hasChanges&&!Object.keys(pendingModules()).length)return true;
     const ownerKey=owner,expectedGeneration=ownerAuthGeneration;
     const queued=await withGrammarQueueLock(function(){
-      if(owner!==ownerKey||queueModules(modules,ownerKey)!==true)return false;
+      if(!ownerAuthorityMatches(ownerKey,expectedGeneration)||(hasChanges&&queueModules(modules,ownerKey)!==true))return false;
       return true
     },ownerKey);
     if(queued!==true||typeof navigator!=='undefined'&&navigator.onLine===false)return false;
-    return sendModules(modules,ownerKey,expectedGeneration).catch(function(){return false})
+    return sendModules(ownerKey,expectedGeneration).catch(function(){return false})
   }
   async function saveModuleAttempt(attempt,guard={}){
     const ownerKey=owner,guarded=Object.hasOwn(guard,'owner');
@@ -580,13 +836,11 @@
   if(typeof window!=='undefined')window.addEventListener('online',flush);
   function pendingModules(){
     const pending=readPending();
-    const modules=pendingMatchesOwner(pending)?pending.modules||{}:{};
-    if(!Object.keys(modules).some(function(key){return NON_SYNC_PROGRESS_MODULES.has(key)}))return modules;
-    const sanitized=clone(modules);
-    NON_SYNC_PROGRESS_MODULES.forEach(function(key){delete sanitized[key]});
-    return sanitized
+    return projectListeningModules(synchronizedModules((pendingMatchesOwner(pending)&&pending.modules)||{}),owner,ownerAuthGeneration)
   }
   function pendingModuleAttempts(){return clone(ownerAttempts(readAttemptStore()).filter(function(item){return attemptGeneration(item)===ownerAuthGeneration}).map(publicAttempt))}
+  function pendingReadingFullSubmissions(){return clone(ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY))
+    .filter(item=>item&&attemptGeneration(item)===ownerAuthGeneration).map(publicAttempt))}
   function pendingGrammarMasteryEvents(){return clone(ownerGrammarEvents(readGrammarEventStore()))}
   function canQueueGrammarMasteryEvent(required=1){
     const slots=Math.max(1,Math.min(MAX_PENDING_GRAMMAR_EVENTS,Math.floor(Number(required)||1)));
@@ -594,10 +848,13 @@
     return Boolean(owner)&&!isOwnerDeleted(owner)&&ownerAuthorityCurrent(owner)&&retryable.length+slots<=MAX_PENDING_GRAMMAR_EVENTS
   }
   global.EasyBoostSync=Object.freeze({
-    queueProgress:queueProgress,saveProgress:saveProgress,saveModuleAttempt:saveModuleAttempt,saveGrammarMasteryEvent:saveGrammarMasteryEvent,saveGrammarMasteryEvents:saveGrammarMasteryEvents,setBaseline:setBaseline,setOwner:setOwner,confirmOwner:confirmOwner,adoptOwner:adoptOwner,clearOwner:clearOwner,deleteOwner:deleteOwner,isOwnerDeleted:isOwnerDeleted,ownerAuthSnapshot:ownerAuthSnapshot,ownerBoundGeneration:ownerBoundGeneration,currentOwnerBinding:currentOwnerBinding,withOwnerIncarnationLock:withOwnerIncarnationLock,withDurableOwnerIncarnationLock:withDurableOwnerIncarnationLock,
-    flush:flush,pendingModules:pendingModules,pendingModuleAttempts:pendingModuleAttempts,pendingGrammarMasteryEvents:pendingGrammarMasteryEvents,canQueueGrammarMasteryEvent:canQueueGrammarMasteryEvent,onGrammarMasterySync:onGrammarMasterySync,onOwnerDeleted:onOwnerDeleted,
+    queueProgress:queueProgress,saveProgress:saveProgress,saveModuleAttempt:saveModuleAttempt,queueReadingSection,flushReadingSection,saveGrammarMasteryEvent:saveGrammarMasteryEvent,saveGrammarMasteryEvents:saveGrammarMasteryEvents,setBaseline:setBaseline,setOwner:setOwner,confirmOwner:confirmOwner,adoptOwner:adoptOwner,clearOwner:clearOwner,deleteOwner:deleteOwner,isOwnerDeleted:isOwnerDeleted,ownerAuthSnapshot:ownerAuthSnapshot,ownerBoundGeneration:ownerBoundGeneration,currentOwnerBinding:currentOwnerBinding,withOwnerIncarnationLock:withOwnerIncarnationLock,withDurableOwnerIncarnationLock:withDurableOwnerIncarnationLock,
+    queueReadingFullSubmission,flushReadingFullSubmission,ackReadingFullSubmission,pendingReadingFullSubmissions,availableModuleAttemptSlots,
+    flush:flush,configureListeningHandoff,pendingModules:pendingModules,pendingModuleAttempts:pendingModuleAttempts,pendingGrammarMasteryEvents:pendingGrammarMasteryEvents,canQueueGrammarMasteryEvent:canQueueGrammarMasteryEvent,onGrammarMasterySync:onGrammarMasterySync,onOwnerDeleted:onOwnerDeleted,
     hasPending:function(){return Object.keys(pendingModules()).length>0
+      ||Boolean(global.EasyBoostStore?.readListeningWorkflow?.(currentOwnerBinding())?.pending.length)
       ||ownerAttempts(readAttemptStore()).some(function(item){return attemptGeneration(item)===ownerAuthGeneration})
+      ||ownerAttempts(readAttemptStore(READING_FULL_STORAGE_KEY)).some(item=>item&&!item.receipt&&attemptGeneration(item)===ownerAuthGeneration)
       ||Boolean(ownerGrammarEvents(readGrammarEventStore()).length)},
   });
 })(window);

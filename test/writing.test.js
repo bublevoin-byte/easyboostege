@@ -591,7 +591,7 @@ test('task 38 published-source overlap above 30 percent deterministically forces
   const review = parseAndValidateWritingReview(JSON.stringify(candidate), input);
   assert.equal(review.overall_got, 0);
   assert.deepEqual(review.criteria.map(({ got }) => got), [0, 0, 0, 0, 0]);
-  assert.equal(review.errors.some(({ title }) => /source|РёСЃС‚РѕС‡РЅРёРє/iu.test(title)), true);
+  assert.equal(review.errors.some(({ note }) => /источник/u.test(note)), true);
   assert.match(buildWritingPrompt(input).user, /10[^\n]*30\s*%|30\s*%[^\n]*10/u);
 
   const archived = parseStoredWritingReview(candidate, input, 'writing-v7');

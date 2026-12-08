@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { projectToday } from '../public/modules/today.js';
 import * as todayModule from '../public/modules/today.js';
@@ -48,7 +49,7 @@ const READY_OVERVIEW = Object.freeze({
   access: { tier: 'base', capabilities: { adaptivePlan: true }, usage: {}, limits: {} },
 });
 
-test('Today publishes one stable Direction A paper hero and one route action slot', async () => {
+test('Today publishes one B2 action with an open Asya composition and whole-page scrolling', async () => {
   const [markup, css] = await Promise.all([
     fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
     fs.readFile(new URL('../public/today.css', import.meta.url), 'utf8'),
@@ -59,15 +60,16 @@ test('Today publishes one stable Direction A paper hero and one route action slo
   assert.match(todayMarkup, /id="today-route"[\s\S]*id="today-route-steps"/u);
   assert.equal((todayMarkup.match(/id="today-primary"/gu) || []).length, 1,
     'Today retains one prominent route action');
-  assert.equal((todayMarkup.match(/<button\b/gu) || []).length, 3,
-    'the primary action and explicit secondary diagnostic defer/return controls are the only static buttons');
+  assert.equal((todayMarkup.match(/id="today-choose-practice"/gu) || []).length, 1,
+    'the secondary action keeps free choice reachable beside the recommended route');
   for (const id of ['today-diagnostic-defer', 'today-diagnostic-return']) {
     assert.match(todayMarkup, new RegExp(`id="${id}"[^>]*hidden`, 'u'));
   }
-  assert.match(css, /\.today-hero\s*\{[^}]*min-block-size:\s*var\(--today-hero-min-block-size\)/su);
-  assert.match(css, /\.today-hero::before[\s\S]*\.today-hero::after/u);
-  assert.match(css, /@keyframes\s+today-paper-settle/u);
-  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.today-hero[^{]*\{[^}]*animation-name:\s*today-paper-fade[^}]*transform:\s*none/su);
+  assert.match(todayMarkup, /class="today-asya"[\s\S]*\/assets\/asya\/neutral-320\.webp/u);
+  assert.match(todayMarkup, /id="today-route-guidance"/u);
+  assert.match(css, /\.today-content\s*\{[^}]*overflow:\s*visible/su,
+    'long route content uses the page scroller instead of a nested fixed-height viewport');
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation:\s*none/su);
 });
 
 function readyInput(selectedMinutes) {
@@ -130,7 +132,7 @@ test('a neutral no-allocation fallback keeps the selected duration honest', () =
   assert.equal(view.recommendation.action.kind, 'quick-practice');
   assert.equal(view.duration.selected, 45);
   assert.equal(view.recommendation.estimatedMinutes, 45);
-  assert.match(view.route.label, /45 минут/u);
+  assert.match(view.route.guidance, /45 минут/u);
 });
 
 test('Today projects one evidence-led recommendation and an honest diagnostic deferral', () => {
@@ -141,7 +143,9 @@ test('Today projects one evidence-led recommendation and an honest diagnostic de
   assert.doesNotMatch(view.greeting, /learner_internal_01/u,
     'the owner key is not learner-facing identity copy');
   assert.match(view.context, /20 августа/u);
-  assert.match(view.recommendation.title, /Грамматик/u);
+  assert.equal(view.recommendation.title, 'Подбираем занятие');
+  assert.match(view.recommendation.reason, /Грамматика в фокусе недельного плана/u);
+  assert.equal(view.recommendation.action.destination, null);
   assert.match(view.recommendation.reason, /пробел/u);
   assert.equal(view.recommendation.ctaLabel, 'Начать занятие');
   assert.equal(view.rhythm.todayMinutes, 12);
@@ -177,7 +181,8 @@ test('a first learner gets one primary diagnostic action with honest start, resu
     assert.equal(view.recommendation.action.kind, 'open-diagnostic');
     assert.equal(view.recommendation.ctaLabel, label);
     assert.equal(view.recommendation.estimatedMinutes, 15);
-    assert.equal(view.route.steps[0].label, 'Короткая диагностика');
+    assert.deepEqual(view.route.steps, []);
+    assert.match(view.route.guidance, /короткой диагностики/u);
     assert.match(view.duration.help, /15 минут/u);
     const deferred = projectToday({ ...input, diagnosticDeferred: true, diagnostic: status ? { diagnostic: { id: 'owned-diagnostic', status } } : null });
     assert.equal(deferred.recommendation.action.kind, 'quick-practice');
@@ -248,7 +253,9 @@ test('Today explains the highest-allocation focus and what completion changes', 
   };
 
   const view = projectToday(input);
-  assert.match(view.recommendation.title, /Грамматик/u);
+  assert.equal(view.recommendation.title, 'Подбираем занятие');
+  assert.match(view.recommendation.reason, /Грамматика в фокусе недельного плана/u);
+  assert.equal(view.recommendation.action.destination, null);
   assert.match(view.recommendation.reason, /пробел/u);
   assert.match(view.recommendation.outcome, /план/u);
 });
@@ -264,10 +271,8 @@ test('Today never fabricates a personalized focus when the plan has no usable al
   assert.equal(view.recommendation.action.kind, 'quick-practice');
   assert.match(view.recommendation.reason, /не назвал следующий учебный блок/u);
   assert.doesNotMatch(JSON.stringify(view), /персональн/iu);
-  assert.deepEqual(view.route.steps.map((step) => step.label), [
-    'Повторение слов',
-    'Сохранение результата',
-  ]);
+  assert.deepEqual(view.route.steps, []);
+  assert.match(view.route.guidance, /Начните со слов/u);
 });
 
 test('Today turns the server-owned plan and active session into one truthful route', () => {
@@ -281,11 +286,8 @@ test('Today turns the server-owned plan and active session into one truthful rou
     ] } },
   };
   const planned = projectToday(plannedInput);
-  assert.deepEqual(planned.route.steps, [
-    { position: 1, label: 'Грамматика', detail: '60% недельного плана', state: 'current' },
-    { position: 2, label: 'Чтение', detail: '35% недельного плана', state: 'next' },
-    { position: 3, label: 'Итог занятия', detail: 'Прогресс обновит следующий шаг', state: 'next' },
-  ]);
+  assert.deepEqual(planned.route.steps, [], 'weekly allocation does not prove the composition or order of a future session');
+  assert.match(planned.route.guidance, /Проверяем, какую работу включить первой/u);
 
   const resumedInput = readyInput(45);
   resumedInput.session = {
@@ -345,9 +347,11 @@ test('Today keeps a scheduled re-diagnostic optional while the existing plan sta
 
   const view = projectToday(input);
   assert.equal(view.diagnostic.state, 'recommended');
-  assert.equal(view.recommendation.action.kind, 'adaptive-session');
-  assert.equal(view.recommendation.action.adaptiveMinutes, 30);
-  assert.doesNotMatch(view.recommendation.reason, /предварител/u);
+  assert.equal(view.recommendation.action.kind, 'open-diagnostic');
+  const deferred = projectToday({ ...input, diagnosticDeferred: true });
+  assert.equal(deferred.recommendation.action.kind, 'adaptive-session');
+  assert.equal(deferred.recommendation.action.adaptiveMinutes, 30);
+  assert.doesNotMatch(deferred.recommendation.reason, /предварител/u);
 });
 
 test('Today uses the learner calendar day and distinguishes an exam date that has passed', () => {
@@ -357,7 +361,7 @@ test('Today uses the learner calendar day and distinguishes an exam date that ha
   const today = projectToday(examDay);
   assert.match(today.context, /1 июня/u);
   assert.equal(today.countdown.days, 0);
-  assert.equal(today.countdown.label, 'ЕГЭ сегодня');
+  assert.equal(today.countdown.label, 'Выбранная дата — сегодня');
 
   const expired = readyInput(20);
   expired.now = Date.parse('2027-06-02T08:00:00.000Z');
@@ -401,4 +405,64 @@ test('Today exposes recoverable loading, empty, offline, access and error states
     assert.ok(view.state.recovery.label);
     assert.ok(['retry', 'quick-practice', 'open-plan', 'open-profile'].includes(view.state.recovery.kind));
   }
+});
+
+test('Today recommends the preview destination rather than the largest weekly share', () => {
+  const block = {
+    id: 'asb_0123456789abcdef_01', kind: 'learning', module: 'reading',
+    activityId: 'reading_short_details_b1', contentRef: 'builtin:reading:details:b1:v1',
+    activityLabel: 'Чтение: детали', reasonCodes: ['high_ege_impact'], plannedMinutes: 20,
+  };
+  const input = {
+    ...readyInput(20),
+    preview: { durationMinutes: 20, previewFingerprint: 'a'.repeat(64), blocks: [block] },
+  };
+
+  const recommendation = projectToday(input).recommendation;
+  assert.equal(recommendation.title, 'Чтение: детали');
+  assert.match(recommendation.reason, /Эдинбург/u);
+  assert.deepEqual(recommendation.action.destination, {
+    module: block.module, activityId: block.activityId, contentRef: block.contentRef,
+  });
+});
+
+test('Today asks the returning learner to refresh and preserves their plan after deferral', () => {
+  const input = readyInput(20);
+  input.overview = { ...READY_OVERVIEW, retention: { rediagnostic: { due: true } } };
+  const returning = projectToday(input);
+  assert.equal(returning.recommendation.action.kind, 'open-diagnostic');
+  assert.match(returning.recommendation.title, /Уточним/u);
+  const deferred = projectToday({ ...input, diagnosticDeferred: true });
+  assert.equal(deferred.recommendation.action.kind, 'adaptive-session');
+  assert.match(deferred.diagnostic.copy, /План остаётся доступен/u);
+});
+
+test('Today opens the current block after replay confirms completion of an older writing block', async () => {
+  const source = await fs.readFile(new URL('../public/screens/today.js', import.meta.url), 'utf8');
+  const session = { id: 'existing', blocks: [
+    { id: 'finished-writing', kind: 'learning' },
+    { id: 'next-grammar', kind: 'learning' },
+  ] };
+  const old = { currentBlockId: 'finished-writing', revision: 1 };
+  const next = { currentBlockId: 'next-grammar', revision: 2 };
+  const launches = [];
+  const authority = { owner: 'learner' };
+  const todayData = { session, execution: old };
+  const sandbox = { session, old, authority, todayData, todayAuthorityCurrent: value => value === authority,
+    resumeAdaptiveExecution: async () => ({ session, execution: next }),
+    ownedGet: async (...args) => {
+      assert.equal(args[0], '/api/v1/adaptive-learning/sessions/current');
+      assert.equal(args[1], authority);
+      return { session, execution: next };
+    },
+    beginAdaptiveBlock(_session, block, execution) {
+      launches.push([block.id, execution.revision]);
+      return true;
+    },
+  };
+  const open = source.slice(source.indexOf('async function launchCurrentSession('),
+    source.indexOf('async function launchAdaptive('));
+  assert.equal(await vm.runInNewContext(open+'\nlaunchCurrentSession(session,old,authority)', sandbox), true);
+  assert.deepEqual(launches, [['next-grammar', 2]]);
+  assert.equal(todayData.execution, next);
 });

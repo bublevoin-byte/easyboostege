@@ -45,7 +45,6 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
   let session = null;
   let phase = 'idle';
   let recording = null;
-  let localPlayback = false;
   let assetStatus = 'idle';
   let assetPromise = null;
   let assetGeneration = 0;
@@ -54,8 +53,13 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
   const localRecorder = createSpeakingLocalRecorder({
     ...options,
     onRecordingReady(nextRecording) {
+      releaseRecording();
       recording = nextRecording;
       phase = 'review';
+    },
+    onRecordingInterrupted(error) {
+      phase = recording ? 'review' : 'assigned';
+      options.onRecordingInterrupted?.(error);
     },
   });
 
@@ -66,7 +70,7 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
       status: session?.status || null, assetStatus,
       micCheck: mic.status, micLevel: mic.level,
       recording: recording ? { url: recording.url, durationSeconds: recording.durationSeconds } : null,
-      localPlayback,
+      localPlayback: recording?.localPlayback === true,
       assessment: session?.assessment || speakingAssessmentNotRequested(
         'Automatic assessment is not available yet.',
       ),
@@ -139,31 +143,31 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
   function releaseRecording() {
     localRecorder.revoke(recording);
     recording = null;
-    localPlayback = false;
   }
 
-  async function startRecording() {
+  async function startRecording(missingPosition = null) {
     if (!session) throw flowError('SPEAKING_ASSIGNMENT_REQUIRED', 'Load an assignment first');
-    if (session.status === 'completed') throw flowError('SPEAKING_TASK4_COMPLETED', 'This session is complete');
+    const recovering = missingPosition === 1 && !recording && !session.adaptiveAssessmentAttemptId;
+    if (session.status === 'completed' && !recovering) throw flowError('SPEAKING_TASK4_COMPLETED', 'This session is complete');
     if (assetStatus !== 'ready') throw flowError('SPEAKING_TASK4_ASSET_NOT_READY', 'Wait for the photo pair to load');
-    releaseRecording();
     await localRecorder.start(session.task.responseSeconds);
     phase = 'recording';
     return state();
   }
 
-  async function stopRecording() {
-    try {
-      return await localRecorder.stop();
-    } catch (error) {
-      if (recording && error?.code === 'RECORDING_NOT_ACTIVE') return { ...recording };
-      throw error;
+  const stopRecording = () => localRecorder.stop();
+
+  function restoreRecordings(saved) {
+    if (saved.has(1)) {
+      releaseRecording();
+      recording = localRecorder.restoreRecording(saved.get(1));
+      if (phase !== 'completed') phase = 'review';
     }
+    return recording;
   }
 
   async function playRecording() {
     await localRecorder.play(recording);
-    localPlayback = true;
     return true;
   }
 
@@ -171,8 +175,8 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
     if (!session || !recording) throw flowError('LOCAL_RECORDING_UNAVAILABLE', 'Record an answer first');
     session = acceptTask4Session(await api.post(`/api/v1/speaking/task-4/sessions/${session.id}/complete`, {
       recordingDurationSeconds: recording.durationSeconds,
-      micCheck: localRecorder.microphoneState().status,
-      localPlayback,
+      micCheck: recording.micCheck,
+      localPlayback: recording.localPlayback,
       selfRating,
     }));
     phase = 'completed';
@@ -200,6 +204,7 @@ export function createSpeakingTask4BrowserFlow(options = {}) {
 
   return Object.freeze({
     state, loadAssignment, restoreSession, prepareAssets, checkMicrophone,
-    startRecording, stopRecording, playRecording, complete, dispose,
+    startRecording, stopRecording, playRecording, complete, restoreRecordings, releaseRecording,
+    interrupt: localRecorder.interrupt, dispose,
   });
 }

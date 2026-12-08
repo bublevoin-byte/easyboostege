@@ -125,7 +125,7 @@ export function voiceTutorBillableSeconds(session, now, confirmedBillableSeconds
     }
     return confirmed;
   }
-  const requiresActivation = Boolean(session.capsule_id || session.capsule);
+  const requiresActivation = Boolean(session.capsule_id || session.capsule || session.session_kind === 'conversation');
   if (requiresActivation && !session.voice_activated_at) return 0;
   const billingStartedAt = session.voice_activated_at || session.started_at;
   const elapsedSeconds = Math.ceil(Math.max(0, new Date(now).getTime() - new Date(billingStartedAt).getTime()) / 1000);

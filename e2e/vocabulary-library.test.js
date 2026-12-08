@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { chromium } from 'playwright';
 import { availablePort, chromeExecutable, createActiveSubscriptionPage, openPracticeSkill, stopProcess, waitForReady } from './browser-server-harness.js';
+import { createReleaseServerEnvironment } from './aisy-learner-release-safety.js';
+import { installLocalTtsFixture } from './local-audio-fixture.js';
 
 const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
 const serverPath = fileURLToPath(new URL('../server.js', import.meta.url));
@@ -66,8 +68,8 @@ try {
   const output = [];
   child = spawn(process.execPath, [serverPath], {
     cwd: projectDirectory,
-    env: {
-      ...process.env,
+    windowsHide: true,
+    env: createReleaseServerEnvironment({
       NODE_ENV: 'test',
       PORT: String(port),
       APP_URL: baseUrl,
@@ -79,7 +81,7 @@ try {
       XAI_ENABLED: 'false',
       VOICE_TUTOR_ENABLED: 'false',
       ADAPTIVE_LEARNING_ENABLED: 'false',
-    },
+    }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (chunk) => output.push(chunk.toString()));
@@ -92,6 +94,7 @@ try {
     contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'},
   });
   const context=activeHarness.context;
+  await installLocalTtsFixture(context, baseUrl);
   const page=activeHarness.page;
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -142,8 +145,17 @@ try {
   await volunteerInReading.press('Enter');
   await commitReadingWordAction(page, 'know');
 
+  const firstAnswers = page.locator('#r_area [data-reading-answer]');
+  await firstAnswers.first().selectOption('0');
   await page.getByRole('button', { name: 'К каталогу' }).press('Enter');
-  await page.getByRole('button', { name: 'Начать Task 10' }).press('Enter');
+  await page.getByRole('button', { name: 'Продолжить тренировку' }).press('Enter');
+  await volunteerInReading.waitFor();
+  assert.equal(await firstAnswers.first().inputValue(), '0');
+  for (let index = 1; index < await firstAnswers.count(); index += 1) {
+    await firstAnswers.nth(index).selectOption(String(index));
+  }
+  await page.getByRole('button', { name: 'Проверить ответы', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Следующий комплект', exact: true }).press('Enter');
   const manyInReading = page.locator('#r_area button[data-w="many"]').first();
   await manyInReading.press('Enter');
   await page.locator('#r_tr').getByText(/many|многие/u).waitFor();
@@ -219,7 +231,7 @@ try {
   assert.match(await page.locator('.vocab-source-personal').filter({ hasText: 'known only' }).innerText(), /Изучаю/u);
 
   await page.getByText('Фильтры', { exact: true }).click();
-  for (const label of ['Образование', 'Наука и технологии', 'Новое', 'Проверенная база']) {
+  for (const label of ['Образование', 'Наука и технологии', 'Новое', 'Словарь Aisy']) {
     await page.getByLabel(label).focus();
     await page.keyboard.press('Space');
   }
@@ -243,10 +255,21 @@ try {
   await page.getByRole('button', { name: 'Озвучить пример 1' }).press('Enter');
   await page.getByRole('button', { name: 'Озвучить слово achievement' }).press('Enter');
   assert.equal(await page.evaluate(() => JSON.stringify(window.S.srs)), masteryBefore);
-  assert.equal(await page.evaluate(() => {
+  const detailGeometry = await page.evaluate(() => {
     const area = document.getElementById('w_area');
-    return area.scrollWidth <= area.clientWidth;
-  }), true);
+    return { width: area.clientWidth, scrollWidth: area.scrollWidth,
+      overflow: [...area.querySelectorAll('*')].map((node) => ({
+        tag: node.tagName, className: node.className, text: node.textContent.trim().slice(0, 70),
+        left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right,
+      })).filter((node) => node.left < -1 || node.right > innerWidth + 1).slice(0, 12) };
+  });
+  if (detailGeometry.scrollWidth > detailGeometry.width) {
+    const artifacts = path.join(projectDirectory, '.scratch/aisy-completion-implementation-20260915/words');
+    await fs.mkdir(artifacts, { recursive: true });
+    await page.screenshot({ path: path.join(artifacts, 'library-detail-overflow.png') });
+  }
+  assert.ok(detailGeometry.scrollWidth <= detailGeometry.width,
+    `word detail must not overflow: ${JSON.stringify(detailGeometry)}`);
 
   await page.keyboard.press('Escape');
   await page.getByRole('heading', { name: 'Библиотека' }).waitFor();
@@ -256,7 +279,7 @@ try {
   assert.equal(await page.getByLabel('Образование').isChecked(), true);
   assert.equal(await page.getByLabel('Наука и технологии').isChecked(), true);
   assert.equal(await page.getByLabel('Новое').isChecked(), true);
-  assert.equal(await page.getByLabel('Проверенная база').isChecked(), true);
+  assert.equal(await page.getByLabel('Словарь Aisy').isChecked(), true);
   assert.equal(await page.locator('#w_library_status').getAttribute('aria-live'), 'polite');
 
   await page.evaluate(() => window.wClearLibraryFilters());
@@ -269,6 +292,13 @@ try {
   assert.equal(await page.locator('.vocab-example p[lang="en"]', {
     hasText: 'At first many pupils fear making mistakes; after several calls, they speak more freely and ask better follow-up questions.',
   }).count(), 1);
+  const textHelp = page.getByRole('button', { name: 'Помощь с текстом', exact: true });
+  assert.equal(await textHelp.count(), 1, 'long examples expose one keyboard entry instead of a Tab stop per word');
+  await textHelp.press('Enter');
+  assert.equal(await textHelp.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Перевести At');
+  assert.equal(await page.locator('.vocab-tappable-text').innerText(),
+    'At first many pupils fear making mistakes; after several calls, they speak more freely and ask better follow-up questions.');
   assert.equal(await page.getByRole('button', { name: 'Удалить личную карточку' }).count(), 1);
   const progressBeforeManyDelete = await page.evaluate(() => JSON.stringify(window.S.srs.many));
   page.once('dialog', (dialog) => dialog.dismiss());
@@ -301,8 +331,11 @@ try {
   await page.evaluate(() => {
     const coreVolunteer = window.EGE_WORDS.find((item) => window.wBase(item.w) === 'volunteer'
       && Number(item.t) >= 1);
+    window.S.vocabularyRunner=null; // This fixture starts a new independent scenario.
     window.EGE_WORDS.splice(0, window.EGE_WORDS.length, coreVolunteer);
     window.S.srs = { volunteer: window.S.srs.volunteer };
+    window.S.srs.volunteer.dueAt = Date.now() - 1;
+    window.S.srs.volunteer.due = window.S.srs.volunteer.dueAt;
     window.S.personalWords = [];
     window.S.wstatus = {};
     window.wShowHome();
@@ -328,18 +361,19 @@ try {
   assert.equal(layout.fits, true);
 
   await search.fill('no-such-vocabulary-item');
-  await page.locator('#w_library_results').getByText('Пока пусто').waitFor();
+  await page.locator('#w_library_results').getByText('Ничего не нашлось').waitFor();
   await page.evaluate(() => window.wShowWord(encodeURIComponent('missing detail')));
   await page.getByRole('alert').waitFor();
   assert.match(await page.getByRole('alert').innerText(), /Карточка не найдена/u);
 
   await page.evaluate(() => {
     const now = Date.now() - 1_000;
+    window.S.vocabularyRunner=null; // This fixture starts a new independent scenario.
     window.EGE_WORDS.splice(0, window.EGE_WORDS.length,
       { w: 'new word', p: 'n', t: 2, tr: 'новое слово', ex: 'A new word appears.' },
       { w: 'meaning', p: 'n', t: 2, tr: 'смысл', ex: 'The meaning is clear.' },
       { w: 'spelling', p: 'n', t: 2, tr: 'написание', ex: 'Check the spelling.' },
-      { w: 'context', p: 'n', t: 2, tr: 'контекст', ex: 'Use context to learn.' },
+      { w: 'repair', p: 'v', t: 2, tr: 'ремонтировать', ex: 'I repair my bike.' },
       { w: 'listening', p: 'n', t: 2, tr: 'аудирование', ex: 'Listening takes practice.' });
     const dimension = (score = 0, evidence = 'none', attempts = 0) => ({
       score, attempts, independentSuccesses: evidence === 'objective' ? attempts : 0,
@@ -358,7 +392,7 @@ try {
           meaning: dimension(30, 'self_reported', 2), spelling: dimension(), context: dimension(), listening: dimension(),
         },
       },
-      context: {
+      repair: {
         stage: 3, lastMode: 'english_production', lastOutcome: 'correct',
         dimensions: {
           meaning: dimension(30, 'self_reported', 2), spelling: dimension(35, 'objective', 1),
@@ -408,7 +442,7 @@ try {
   assert.deepEqual(await page.locator('#w_card').evaluate(card=>{
     const style=getComputedStyle(card);return{name:style.animationName,duration:style.animationDuration,transform:style.transform};
   }),{name:'vocab-paper-fade',duration:'0.1s',transform:'none'});
-  await page.waitForFunction(() => document.activeElement?.id === 'w_session_input');
+  await page.waitForFunction(() => document.activeElement?.id === 'w_session_title');
   await page.getByLabel('Твой вариант значения по-русски').fill('значение');
   await page.getByRole('button', { name: 'Показать ответ' }).press('Enter');
   await page.getByText('смысл', { exact: true }).waitFor();
@@ -422,28 +456,33 @@ try {
   await page.getByRole('button', { name: 'Дальше' }).press('Enter');
 
   await page.getByRole('heading', { name: 'Напиши слово' }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === 'w_session_input');
+  await page.waitForFunction(() => document.activeElement?.id === 'w_session_title');
   await page.getByLabel('Ответ по-английски').fill('speling');
   await page.getByRole('button', { name: 'Проверить' }).press('Enter');
   await page.getByText('Почти — небольшая опечатка').waitFor();
-  await page.getByText('spelling', { exact: true }).waitFor();
+  await page.locator('#w_card .vocab-feedback-answer strong').filter({ hasText: /^spelling$/u }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Озвучить слово spelling' }).count(), 1);
   await page.getByRole('button', { name: 'Дальше' }).press('Enter');
 
-  await page.getByRole('heading', { name: 'Заполни пропуск' }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === 'w_session_input');
-  await page.getByLabel('Ответ по-английски').fill('context');
+  await page.getByRole('heading', { name: 'Вспомни слово по смыслу' }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'w_session_title');
+  assert.match(await page.locator('.vocab-context-cue').innerText(), /ремонтировать/u);
+  assert.match(await page.locator('.vocab-context-prompt').innerText(), /I learned how to _____ my bike/u);
+  await page.locator('.vocab-sentence-help summary').click();
+  await page.getByLabel('Одно слово по-английски').fill('repair');
   await page.getByRole('button', { name: 'Проверить' }).press('Enter');
   await page.getByRole('button', { name: 'Дальше' }).press('Enter');
   await page.getByRole('heading', { name: 'Напиши на слух' }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === 'w_session_input');
-  await page.getByRole('button', { name: 'Прослушать ещё раз' }).press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'w_session_title');
+  const listeningWordPlayer = page.getByRole('button', { name: 'Прослушать слово', exact: true });
+  assert.equal(await listeningWordPlayer.count(), 1, 'listening recall exposes one explicit audio action');
+  await listeningWordPlayer.press('Enter');
   await page.getByLabel('Ответ по-английски').fill('listening');
   await page.getByRole('button', { name: 'Проверить' }).press('Enter');
   await page.getByRole('button', { name: 'Дальше' }).press('Enter');
 
   await page.getByRole('heading', { name: 'Напиши слово' }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === 'w_session_input');
+  await page.waitForFunction(() => document.activeElement?.id === 'w_session_title');
   await page.getByLabel('Ответ по-английски').fill('spelling');
   await page.getByRole('button', { name: 'Проверить' }).press('Enter');
   await page.getByRole('button', { name: 'Дальше' }).press('Enter');
@@ -507,8 +546,8 @@ try {
   assert.match(await sessionSummary.innerText(), /7\s+попыток/u);
   assert.match(await sessionSummary.innerText(), /1\s+знакомство/u);
   assert.match(await sessionSummary.innerText(), /4\s+повторено/u);
-  assert.match(await sessionSummary.innerText(), /3\s+самостоятельно/u);
-  assert.match(await sessionSummary.innerText(), /2\s+с подсказкой/u);
+  assert.match(await sessionSummary.innerText(), /2\s+самостоятельно/u);
+  assert.match(await sessionSummary.innerText(), /3\s+с подсказкой/u);
   assert.match(await sessionSummary.innerText(), /2\s+ошибки/u);
   assert.match(await page.getByLabel('Сложные слова').innerText(), /spelling/u);
   assert.match(await page.getByLabel('Сложные слова').innerText(), /new word/u);
@@ -540,6 +579,7 @@ try {
     contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'},
   });
   const authenticatedContext=authenticatedHarness.context;
+  await installLocalTtsFixture(authenticatedContext, baseUrl);
   const authenticatedPage=authenticatedHarness.page;
   await authenticatedPage.goto(baseUrl, { waitUntil: 'networkidle' });
   await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
@@ -551,6 +591,7 @@ try {
       score, attempts, independentSuccesses: evidence === 'objective' ? attempts : 0,
       evidence, lastPracticedAt: attempts ? now : null,
     });
+    window.S.vocabularyRunner=null; // This fixture starts a new independent scenario.
     window.EGE_WORDS.splice(0, window.EGE_WORDS.length, {
       w: 'syncword', p: 'n', t: 2, tr: 'слово для синхронизации', ex: 'Type the syncword now.',
     });
@@ -575,7 +616,7 @@ try {
   await authenticatedContext.setOffline(true);
   await authenticatedPage.getByRole('button', { name: /^Начать ·/u }).press('Enter');
   await authenticatedPage.getByRole('heading', { name: 'Напиши слово' }).waitFor();
-  await authenticatedPage.waitForFunction(() => document.activeElement?.id === 'w_session_input');
+  await authenticatedPage.waitForFunction(() => document.activeElement?.id === 'w_session_title');
   await authenticatedPage.getByLabel('Ответ по-английски').fill('syncword');
   await authenticatedPage.getByRole('button', { name: 'Проверить' }).press('Enter');
   await authenticatedPage.getByRole('button', { name: 'Дальше' }).press('Enter');

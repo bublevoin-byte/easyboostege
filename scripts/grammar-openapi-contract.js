@@ -179,6 +179,18 @@ const nullIndependentErrorBranches = nullIndependentErrorItems.flatMap((item) =>
     },
   }));
 });
+const unclassifiedTextBranch = {
+  title: 'Unclassified active typed answer with no error attribution',
+  required: ['id', 'correct', 'diagnosticId', 'errorCode', 'confusionPair', 'transferStatus'],
+  properties: {
+    id: { type: 'string', enum: activeTextItems.filter((item) => item.diagnosticModel === 'text-triage-v2').map((item) => item.id) },
+    correct: { type: 'boolean', enum: [false] },
+    diagnosticId: exactNullableString(null),
+    errorCode: exactNullableString(null),
+    confusionPair: exactNullableString(null),
+    transferStatus: exactNullableString(null),
+  },
+};
 const ownershipSchema = schema('GrammarActiveItemDiagnosticOwnership', [
   'type: object',
   'description: Catalog-generated exact item, selected-option diagnostic, weakness and confusion tuple shared by submitted outcomes and independent errors.',
@@ -194,6 +206,7 @@ const ownershipSchema = schema('GrammarActiveItemDiagnosticOwnership', [
   '      confusionPair: { nullable: true, enum: [null] }',
   ...diagnosticBranches.map((branch) => `  - ${JSON.stringify(branch)}`),
   ...activeTextSessionBranches.map((branch) => `  - ${JSON.stringify(branch)}`),
+  `  - ${JSON.stringify(unclassifiedTextBranch)}`,
   ...nullIndependentErrorBranches.map((branch) => `  - ${JSON.stringify(branch)}`),
 ]);
 
@@ -345,7 +358,7 @@ const activePracticeSessionSchema = schema('GrammarActivePracticeSession', [
   '    minItems: 16',
   '    maxItems: 32',
   '    uniqueItems: true',
-  '    description: Ordered completed item outcomes with exactly four non-transfer originals of every practice type plus at most sixteen distinct authored transfers. Every wrong original is immediately followed by its unique paired transfer, and a wrong transfer ends with due_next_session.',
+  '    description: Ordered completed item outcomes with exactly four non-transfer originals of every practice type plus at most sixteen distinct authored transfers. Every classified wrong original is immediately followed by its unique paired transfer, and a classified wrong transfer ends with due_next_session. An unclassified text outcome has null diagnostic fields and cannot create a transfer or a due weakness.',
   '    items:',
   '      allOf:',
   "        - $ref: '#/components/schemas/GrammarBuiltinPracticeSessionItem'",

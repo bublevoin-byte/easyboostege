@@ -134,8 +134,8 @@ const predecessorProvenance = await verifyPredecessorArtifactAgainstFixture({
   artifactDirectory: compatibilityArtifactDirectory(projectDirectory, PREDECESSOR_COMMIT),
   expectedCommit: PREDECESSOR_COMMIT,
 });
-assert.equal(predecessorProvenance.filesCompared, 26);
-assert.equal(predecessorProvenance.rawBytesCompared, 26);
+assert.equal(predecessorProvenance.filesCompared, 45);
+assert.equal(predecessorProvenance.rawBytesCompared, 45);
 assert.equal(predecessorProvenance.cacheName, predecessorCompatibility.cacheName);
 assert.equal(predecessorProvenance.contentSha256, predecessorCompatibility.contentSha256);
 assert.deepEqual(candidateAssetManifest.predecessorCompatibility, predecessorCompatibility,
@@ -147,32 +147,20 @@ const candidateEmittedPaths = new Set(
 const predecessorShellOverlap = predecessorCompatibility.files
   .filter((file) => candidateAssetManifest.shell.includes(file.path))
   .map(({ path: webPath, bytes, sha256: digest }) => ({ path: webPath, bytes, sha256: digest }));
-assert.deepEqual(predecessorShellOverlap, [
-  {
-    path: '/assets/asya-assistant-1Lybndln.js',
-    bytes: 14642,
-    sha256: 'f2a2e4371e15daa72b46777eb4fe61b4a694a7f3bf573f8a6603947db380d176',
-  },
-  {
-    path: '/assets/reading-catalog-contract-HSvgPmNc.js',
-    bytes: 13036,
-    sha256: '518cc358031b6c9b8a61b615a03515395effe4e5001b6cd6a999280bfcbb8414',
-  },
-], 'only the two digest-identical current emissions may overlap the predecessor graph and APP_SHELL');
-assert.equal(predecessorShellOverlap.every((file) => candidateEmittedPaths.has(file.path)), true,
-  'every safe APP_SHELL overlap must be emitted by the current build');
-for (const file of predecessorShellOverlap) {
+assert.deepEqual(predecessorShellOverlap, [],
+  'the current clean-install cache must not contain any predecessor executable');
+for (const file of predecessorCompatibility.files) {
   assert.deepEqual(candidateAssetManifest.assets[file.path.slice(1)], {
     bytes: file.bytes, sha256: file.sha256,
   }, `${file.path} must be byte-identical in the candidate asset manifest`);
 }
 const compatibilityOutsideShell = predecessorCompatibility.files
   .filter((file) => !candidateAssetManifest.shell.includes(file.path));
-assert.equal(compatibilityOutsideShell.length, 24,
-  'all compatibility entries except the exact two current shell overlaps must stay outside APP_SHELL');
+assert.equal(compatibilityOutsideShell.length, 45,
+  'all predecessor executables must stay outside the current APP_SHELL');
 const predecessorOnlyFiles = predecessorCompatibility.files
   .filter((file) => !candidateEmittedPaths.has(file.path));
-assert.equal(predecessorOnlyFiles.length, 16);
+assert.equal(predecessorOnlyFiles.length, 41);
 assert.equal(predecessorOnlyFiles.every((file) => !candidateAssetManifest.shell.includes(file.path)), true,
   'no predecessor-only executable may enter the current clean-install APP_SHELL');
 
@@ -225,6 +213,10 @@ server = http.createServer(async (request, response) => {
       features: { adaptive_learning: false }, entitlements: { voice_tutor: false },
     }, { owner: true });
     if (route === '/api/v1/progress') return sendJson(response, 200, {}, { owner: true });
+    if (route === '/api/v1/speaking/pronunciation-assessments/status') return sendJson(response, 200, {
+      provider: { available: false, provider: 'azure-speech', reason: 'provider_not_configured' },
+      quota: { tier: 'base', periodStart: null, limitSeconds: 3_600, usedSeconds: 0, heldSeconds: 0, remainingSeconds: 3_600 },
+    }, { owner: true });
     if (route === '/api/v1/speaking/accent-profile') return sendJson(response, 200, {
       profile: { locale: 'en-GB' }, calibration: null,
     }, { owner: true });
@@ -410,8 +402,9 @@ async function assertUpdateDoesNotCoverCta(page, cta, label) {
       },
       frame: {
         top: frameRect.top, right: frameRect.right,
-        bottom: frameRect.bottom, left: frameRect.left, width: frameRect.width,
+        bottom: frameRect.bottom, left: frameRect.left, width: frameRect.width, height: frameRect.height,
       },
+      viewport: { width: innerWidth, height: innerHeight },
       noticeInsideFrame: noticeRect.top >= frameRect.top - 0.5
         && noticeRect.right <= frameRect.right + 0.5
         && noticeRect.bottom <= frameRect.bottom + 0.5
@@ -439,11 +432,13 @@ async function assertUpdateDoesNotCoverCta(page, cta, label) {
     label + ': update Apply visually duplicates the solid deep-task CTA '
       + JSON.stringify(geometry.updateApply));
   assert.equal(geometry.noticeInsideFrame, true,
-    `${label}: waiting-update notice escaped the portrait frame ${JSON.stringify(geometry)}`);
+    `${label}: waiting-update notice escaped the learner frame ${JSON.stringify(geometry)}`);
   assert.equal(geometry.frameCentered, true,
-    `${label}: portrait frame is not centered ${JSON.stringify(geometry.frame)}`);
-  assert.ok(geometry.frame.width <= 390.5,
-    `${label}: portrait frame exceeds its approved width ${JSON.stringify(geometry.frame)}`);
+    `${label}: learner frame is not centered ${JSON.stringify(geometry.frame)}`);
+  assert.equal(Math.round(geometry.frame.width), Math.min(geometry.viewport.width, 1280),
+    `${label}: learner frame uses the responsive width ${JSON.stringify(geometry.frame)}`);
+  assert.equal(Math.round(geometry.frame.height), geometry.viewport.height,
+    `${label}: learner frame fills the viewport height ${JSON.stringify(geometry.frame)}`);
 }
 
 await new Promise((resolve, reject) => {
@@ -486,7 +481,7 @@ await new Promise((resolve, reject) => {
   generation = 'candidate';
   await applyingPage.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
   await applyingPage.waitForFunction(() => window.__pwaUpdateEvents > 0, null, { timeout: 40_000 });
-  await applyingPage.getByText('Доступна новая версия Aisy.space. Обновите страницу.', { exact: true })
+  await applyingPage.getByRole('button', { name: 'Обновить после задания', exact: true })
     .waitFor({ state: 'visible', timeout: 10_000 });
   await waitForCandidateWorker(applyingPage, 'waiting');
   assert.equal(await applyingPage.evaluate(() => window.__pwaReleaseLoads), 1,
@@ -724,6 +719,21 @@ await new Promise((resolve, reject) => {
       fetched: candidateStableDigests[webPath], installed: candidateStableDigests[webPath],
     }, `${webPath} must expose candidate bytes through both HTTP-cache-bypassing fetch and install cache`);
   }
+  const wordsRenderer = `/${candidateAssetManifest.modules['screens/words-runtime.js']}`;
+  assert.ok(candidateAssetManifest.shell.includes(wordsRenderer), 'the installed shell contains the lazy Words renderer');
+  assert.equal(await installPage.evaluate((modulePath) => performance.getEntriesByType('resource').some((entry) =>
+    new URL(entry.name).pathname === modulePath), wordsRenderer), false, 'Words renderer is not requested by Today');
+  await context.setOffline(true);
+  try {
+    await installPage.getByRole('navigation', { name: 'Основные разделы' })
+      .getByRole('button', { name: 'Практика', exact: true }).press('Enter');
+    await installPage.locator('#aisy-practice.on .practice-row[data-skill="vocabulary"] button').press('Enter');
+    await installPage.locator('#scr2.on #w_home_title').waitFor({ state: 'visible' });
+    await installPage.getByRole('button', { name: 'Открыть библиотеку слов', exact: true }).press('Enter');
+    await installPage.locator('#scr2.on #w_library_title').waitFor({ state: 'visible' });
+  } finally {
+    await context.setOffline(false);
+  }
   const candidateSpeakingDigest = sha256(candidateSpeakingBytes);
   await installPage.evaluate(async ({ assetPath, currentCacheName }) => {
     const current = await caches.open(currentCacheName);
@@ -892,7 +902,7 @@ await new Promise((resolve, reject) => {
   generation = 'candidate';
   await closeApplyingPage.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
   await closeApplyingPage.waitForFunction(() => window.__pwaUpdateEvents > 0, null, { timeout: 40_000 });
-  await closeApplyingPage.getByText('Доступна новая версия Aisy.space. Обновите страницу.', { exact: true })
+  await closeApplyingPage.getByRole('button', { name: 'Обновить после задания', exact: true })
     .waitFor({ state: 'visible', timeout: 10_000 });
   await waitForCandidateWorker(closeApplyingPage, 'waiting');
   const closeApplyingButton = await reloadIntoCandidateUpdateUi(closeApplyingPage, 'A close-quorum');
@@ -969,7 +979,7 @@ await new Promise((resolve, reject) => {
   installabilityProfile = null;
 
   console.log(`PWA exact predecessor ${PREDECESSOR_COMMIT.slice(0, 8)} / ${predecessorSpeakingName}`
-    + ` -> ${candidateRelease.slice(0, 18)}…: consent+close quorum, offline current-cache boot, 26-file provenance, private bypass and Aisy-only prune GREEN.`);
+    + ` -> ${candidateRelease.slice(0, 18)}…: consent+close quorum, offline current-cache boot, 45-file provenance, private bypass and Aisy-only prune GREEN.`);
 } catch (error) {
   primaryFailure = error;
 } finally {

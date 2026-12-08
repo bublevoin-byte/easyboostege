@@ -3,15 +3,30 @@ import { createFileRepository } from './storage/file-repository.js';
 import { createPostgresRepository } from './storage/postgres-repository.js';
 
 const repository = config.database.provider === 'postgres'
-  ? createPostgresRepository(config.database.url)
-  : createFileRepository(config.database.file);
+  ? createPostgresRepository(config.database.url, {
+    writingDeferredEnabled: config.writingDeferred.enabled, grammarMissionDigestKey: config.jwtSecret,
+  })
+  : createFileRepository(config.database.file, { grammarMissionDigestKey: config.jwtSecret });
 
 export const getUser = (...args) => repository.getUser(...args);
 export const createUser = (...args) => repository.createUser(...args);
 export const findOrCreateProviderUser = (...args) => repository.findOrCreateProviderUser(...args);
+export const getAisyPasswordCredential = (...args) => repository.getAisyPasswordCredential(...args);
+export const hasAisyPasswordCredential = (...args) => repository.hasAisyPasswordCredential(...args);
+export const registerAisyPasswordUser = (...args) => repository.registerAisyPasswordUser(...args);
+export const linkAisyPasswordCredential = (...args) => repository.linkAisyPasswordCredential(...args);
+export const createAndroidAisySession = (...args) => repository.createAndroidAisySession(...args);
 export const createOAuthTransaction = (...args) => repository.createOAuthTransaction(...args);
 export const consumeOAuthTransaction = (...args) => repository.consumeOAuthTransaction(...args);
 export const purgeOAuthTransactions = (...args) => repository.purgeOAuthTransactions(...args);
+export const createAndroidAuthFlow = (...args) => repository.createAndroidAuthFlow(...args);
+export const claimAndroidBrowserLaunch = (...args) => repository.claimAndroidBrowserLaunch(...args);
+export const getAndroidAuthFlowByState = (...args) => repository.getAndroidAuthFlowByState(...args);
+export const completeAndroidAuthFlow = (...args) => repository.completeAndroidAuthFlow(...args);
+export const redeemAndroidAuthFlow = (...args) => repository.redeemAndroidAuthFlow(...args);
+export const cancelAndroidAuthFlow = (...args) => repository.cancelAndroidAuthFlow(...args);
+export const purgeAndroidAuthFlows = (...args) => repository.purgeAndroidAuthFlows(...args);
+export const getAndroidSession = (...args) => repository.getAndroidSession(...args);
 export const getProgress = (...args) => repository.getProgress(...args);
 export const saveProgress = (...args) => repository.saveProgress(...args);
 export const mergeProgress = (...args) => repository.mergeProgress(...args);
@@ -66,18 +81,35 @@ export const setPrivacyConsent = (...args) => repository.setPrivacyConsent(...ar
 export const createTelegramAuthCode = (...args) => repository.createTelegramAuthCode(...args);
 export const confirmTelegramAuthCode = (...args) => repository.confirmTelegramAuthCode(...args);
 export const consumeTelegramAuthCode = (...args) => repository.consumeTelegramAuthCode(...args);
+export const initializeWritingDeferred = (...args) => {
+  if (typeof repository.initializeWritingDeferred !== 'function') {
+    if (config.writingDeferred.enabled) throw new Error('WRITING_DEFERRED_STORAGE_UNSUPPORTED');
+    return null;
+  }
+  return repository.initializeWritingDeferred(...args);
+};
+export const getWritingDeferredPhase = (...args) => repository.getWritingDeferredPhase?.(...args) ?? null;
 export const createWritingAttempt = (...args) => repository.createWritingAttempt(...args);
 export const claimWritingEvaluation = (...args) => repository.claimWritingEvaluation(...args);
 export const getWritingEvaluationClaim = (...args) => repository.getWritingEvaluationClaim(...args);
 export const markWritingEvaluationAmbiguous = (...args) => repository.markWritingEvaluationAmbiguous(...args);
 export const finishWritingAttempt = (...args) => repository.finishWritingAttempt(...args);
 export const getWritingAttempt = (...args) => repository.getWritingAttempt(...args);
+export const getWritingLearningSession = (...args) => repository.getWritingLearningSession(...args);
+export const getWritingLearningSourceSession = (...args) => repository.getWritingLearningSourceSession(...args);
+export const getWritingLearningCreationReplay = (...args) => repository.getWritingLearningCreationReplay(...args);
+export const getWritingLearningEvidence = (...args) => repository.getWritingLearningEvidence(...args);
+export const createWritingLearningSession = (...args) => repository.createWritingLearningSession(...args);
+export const mutateWritingLearningSession = (...args) => repository.mutateWritingLearningSession(...args);
+export const getWritingCompletedAttempts = (...args) => repository.getWritingCompletedAttempts(...args);
 export const getWritingProgressSummary = (...args) => repository.getWritingProgressSummary(...args);
 export const createSpeakingAttempt = (...args) => repository.createSpeakingAttempt(...args);
 export const claimSpeakingEvaluation = (...args) => repository.claimSpeakingEvaluation(...args);
 export const getSpeakingEvaluationClaim = (...args) => repository.getSpeakingEvaluationClaim(...args);
 export const finishSpeakingAttempt = (...args) => repository.finishSpeakingAttempt(...args);
 export const getSpeakingAttempt = (...args) => repository.getSpeakingAttempt(...args);
+export const getSpeakingLearningReportSnapshot = (...args) => repository.getSpeakingLearningReportSnapshot(...args);
+export const markSpeakingSessionAssisted = (...args) => repository.markSpeakingSessionAssisted(...args);
 export const getSpeakingAccentProfile = (...args) => repository.getSpeakingAccentProfile(...args);
 export const getSpeakingAccentHistory = (...args) => repository.getSpeakingAccentHistory(...args);
 export const setSpeakingAccentProfile = (...args) => repository.setSpeakingAccentProfile(...args);
@@ -148,6 +180,11 @@ export const startAdaptiveLearningSessionBlock = (...args) => repository.startAd
 export const getAdaptiveLearningSessionExecution = (...args) => repository.getAdaptiveLearningSessionExecution(...args);
 export const getAdaptiveLearningSessionAdvanceContext = (...args) => repository.getAdaptiveLearningSessionAdvanceContext(...args);
 export const advanceAdaptiveLearningSession = (...args) => repository.advanceAdaptiveLearningSession(...args);
+export const bindGrammarMissionPlan = (...args) => repository.bindGrammarMissionPlan(...args);
+export const getGrammarMissionPlanStatus = (...args) => repository.getGrammarMissionPlanStatus(...args);
+export const getGrammarMissionPlanForBlock = (...args) => repository.getGrammarMissionPlanForBlock(...args);
+export const listPendingGrammarMissionPlanIntents = (...args) => repository.listPendingGrammarMissionPlanIntents(...args);
+export const settleGrammarMissionPlanIntent = (...args) => repository.settleGrammarMissionPlanIntent(...args);
 export const getAdaptiveLearningSessionFinishContext = (...args) => repository.getAdaptiveLearningSessionFinishContext(...args);
 export const finishAdaptiveLearningSession = (...args) => repository.finishAdaptiveLearningSession(...args);
 export const getAdaptiveLearningWeekUsage = (...args) => repository.getAdaptiveLearningWeekUsage(...args);
@@ -159,6 +196,8 @@ export const getAdaptiveDiagnosticStartClaim = (...args) => repository.getAdapti
 export const getCurrentAdaptiveDiagnostic = (...args) => repository.getCurrentAdaptiveDiagnostic(...args);
 export const getAdaptiveDiagnostic = (...args) => repository.getAdaptiveDiagnostic(...args);
 export const getAdaptiveDiagnosticCompletionReplay = (...args) => repository.getAdaptiveDiagnosticCompletionReplay(...args);
+export const getAdaptiveDiagnosticHistory = (...args) => repository.getAdaptiveDiagnosticHistory(...args);
+export const getAdaptiveDiagnosticResult = (...args) => repository.getAdaptiveDiagnosticResult(...args);
 export const answerAdaptiveDiagnostic = (...args) => repository.answerAdaptiveDiagnostic(...args);
 export const completeAdaptiveDiagnostic = (...args) => repository.completeAdaptiveDiagnostic(...args);
 export const startEgeMockAttempt = (...args) => repository.startEgeMockAttempt(...args);
@@ -183,10 +222,26 @@ export const getEgeMockHistory = (...args) => repository.getEgeMockHistory(...ar
 export const markEgeMockAssessmentRetryable = (...args) => repository.markEgeMockAssessmentRetryable(...args);
 export const retryEgeMockAssessment = (...args) => repository.retryEgeMockAssessment(...args);
 export const recordModuleAttempt = (...args) => repository.recordModuleAttempt(...args);
+export const issueGrammarMission = (...args) => repository.issueGrammarMission(...args);
+export const completeGrammarMission = (...args) => repository.completeGrammarMission(...args);
+export const abandonGrammarMission = (...args) => repository.abandonGrammarMission(...args);
+export const getGrammarMission = (...args) => repository.getGrammarMission(...args);
+export const getActiveGrammarMission = (...args) => repository.getActiveGrammarMission(...args);
+export const getGrammarMissionReceipt = (...args) => repository.getGrammarMissionReceipt(...args);
+export const getGrammarMissionHistory = (...args) => repository.getGrammarMissionHistory(...args);
+export const getGrammarMissionDetail = (...args) => repository.getGrammarMissionDetail(...args);
+export const getGrammarMissionObjective = (...args) => repository.getGrammarMissionObjective(...args);
+export const getGrammarMissionFacts = (...args) => repository.getGrammarMissionFacts(...args);
+export const getGrammarMissionExposure = (...args) => repository.getGrammarMissionExposure(...args);
+export const purgeExpiredGrammarMissionDetails = (...args) => repository.purgeExpiredGrammarMissionDetails(...args);
 export const recordModuleAttemptWithAdaptiveClaim = (...args) => repository.recordModuleAttemptWithAdaptiveClaim(...args);
 export const bindAdaptiveLearningServerAttempt = (...args) => repository.bindAdaptiveLearningServerAttempt(...args);
 export const getModuleAttempt = (...args) => repository.getModuleAttempt(...args);
 export const getReadingCompletedAttempts = (...args) => repository.getReadingCompletedAttempts(...args);
+export const commitFullReadingSubmission = (...args) => repository.commitFullReadingSubmission(...args);
+export const getVocabularySessionAttempts = (...args) => repository.getVocabularySessionAttempts(...args);
+export const getLearningRewardFacts = (...args) => repository.getLearningRewardFacts(...args);
+export const getLearningRewardChecks = (...args) => repository.getLearningRewardChecks(...args);
 export const upsertWordProgress = (...args) => repository.upsertWordProgress(...args);
 export const getWordProgress = (...args) => repository.getWordProgress(...args);
 export const upsertErrorBank = (...args) => repository.upsertErrorBank(...args);

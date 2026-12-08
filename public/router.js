@@ -5,6 +5,8 @@ const api=window.EasyBoostApi;
 /* Код предметного экрана приезжает чанком; источник подключает screens.js. */
 let SCREEN_SOURCE=null;
 let BACK_ADAPTER=null;
+let BACK_INTERCEPTOR=null;
+let BACK_TO_PREVIOUS=null;
 let NAVIGATION_REVISION=0;
 let NAVIGATION_SCREEN_STATE_REVISION=null;
 /* Сколько ждём чанк молча. На быстром соединении он приходит раньше, и ученик не видит ничего
@@ -12,12 +14,13 @@ let NAVIGATION_SCREEN_STATE_REVISION=null;
 const SCREEN_STATE_DELAY=100;
 
 function cur(){const active=document.querySelector('.screen.on');return active?active.id:'scr5'}
+function captureNavigation(){const revision=NAVIGATION_REVISION;return ()=>NAVIGATION_REVISION===revision}
 /*
  * Подготовленный экран перестаёт быть подготовленным при любом переключении: дальше он либо станет
  * активным, либо снова уйдёт из отрисовки, и в обоих случаях недостижимая копия в дереве не нужна.
  */
 function unprepare(screen){if(!screen.classList.contains('prep'))return;screen.classList.remove('prep');screen.removeAttribute('aria-hidden');screen.inert=false}
-function showScreen(id){const target=document.getElementById(id);if(!target)return;document.querySelectorAll('.screen').forEach(function(screen){screen.classList.remove('on');unprepare(screen)});target.classList.add('on');target.scrollTop=0;var menu=document.getElementById('navmenu');if(menu)menu.classList.remove('open')}
+function showScreen(id){const target=document.getElementById(id);if(!target)return;if(id!==cur())BACK_TO_PREVIOUS=null;document.querySelectorAll('.screen').forEach(function(screen){screen.classList.remove('on');unprepare(screen)});target.classList.add('on');target.scrollTop=0;var menu=document.getElementById('navmenu');if(menu)menu.classList.remove('open')}
 /*
  * Первый показ экрана — самая дорогая его отрисовка: браузер впервые считает стили и layout всего
  * поддерева и впервые растрирует его тени, градиенты и кольца. Внутри клика вся эта работа попадает
@@ -47,12 +50,20 @@ function clearNavigationScreenState(revision=null){if(NAVIGATION_SCREEN_STATE_RE
   NAVIGATION_SCREEN_STATE_REVISION=null;ui.clearScreenState();return true}
 function showNavigationScreenState(revision,state){if(revision!==NAVIGATION_REVISION)return false;
   clearNavigationScreenState();NAVIGATION_SCREEN_STATE_REVISION=revision;ui.screenState(state);return true}
-function show(id){NAVIGATION_REVISION+=1;clearNavigationScreenState();return showScreen(id)}
+function grammarRestrictedRoute(id){return document.body?.dataset.learningAccess!=='grammar-only'||id==='scr3'}
+function show(id){if(!grammarRestrictedRoute(id))return false;NAVIGATION_REVISION+=1;clearNavigationScreenState();return showScreen(id)}
 function registerBackAdapter(adapter){BACK_ADAPTER=typeof adapter==='function'?adapter:null}
+function registerBackInterceptor(interceptor){BACK_INTERCEPTOR=interceptor}
 function registerRouteHook(hook){ROUTE_HOOKS.push(hook)}
 function registerScreenSource(source){SCREEN_SOURCE=source}
-function enter(id,previous,options={}){if(options.resetHistory)HIST.length=0;
-  else if(id!==previous&&previous!=='scr5'&&previous!=='scr6')HIST.push(previous);showScreen(id)}
+function enter(id,previous,options={}){
+  const nested=!options.resetHistory&&id!==previous&&previous!=='scr5'&&previous!=='scr6';
+  if(options.resetHistory){HIST.length=0;BACK_TO_PREVIOUS=null}
+  else if(nested)HIST.push(previous);
+  showScreen(id);
+  if(nested&&options.backToPreviousLabel)BACK_TO_PREVIOUS={screen:id,label:options.backToPreviousLabel};
+}
+function backToPreviousLabel(screen=cur()){return BACK_TO_PREVIOUS?.screen===screen?BACK_TO_PREVIOUS.label:null}
 /* Экранам маршрутизатор ничего не должен: подготовку экрана делает хук, который регистрирует
    сам экран, — свои хуки чанк регистрирует, пока грузится, и они срабатывают на этом же переходе. */
 function runRouteHooks(id,previous){ROUTE_HOOKS.forEach(function(hook){try{hook(id,previous)}catch(e){console.error('Route hook failed',e)}})}
@@ -63,9 +74,11 @@ function runRouteHooks(id,previous){ROUTE_HOOKS.forEach(function(hook){try{hook(
 function screenFailed(id,after,options,navigationRevision){
   showNavigationScreenState(navigationRevision,{kind:'error',title:'Экран не загрузился',
     description:api.messageFor({code:navigator.onLine===false?'NETWORK_ERROR':'REQUEST_FAILED',status:navigator.onLine===false?0:500},'request'),
-    actionLabel:'Повторить',onAction:function(){clearNavigationScreenState(navigationRevision);tab(id,after,options)}});
+    actionLabel:'Повторить',onAction:function(){clearNavigationScreenState(navigationRevision);
+      if(options.onRetry)options.onRetry();else tab(id,after,options)}});
 }
 function tab(id,after,options={}){
+  if(!grammarRestrictedRoute(id))return false;
   const navigationRevision=++NAVIGATION_REVISION;
   clearNavigationScreenState();
   const previous=cur();
@@ -94,18 +107,19 @@ function tab(id,after,options={}){
     clearNavigationScreenState(navigationRevision);
     console.error('Screen chunk failed',error);
     screenFailed(id,after,options,navigationRevision);
+    options.onFailure?.(error);
   });
   return{cancel:cancelNavigation,isCurrent:canCommit}
 }
 function nav(id,after,options){return tab(id,after,options)}
 function navigateTopLevel(id){return tab(id,null,{resetHistory:true})}
-function back(){NAVIGATION_REVISION+=1;clearNavigationScreenState();const previous=cur();
+function back(){if(!grammarRestrictedRoute('scr1'))return false;if(BACK_INTERCEPTOR?.())return;NAVIGATION_REVISION+=1;clearNavigationScreenState();const previous=cur();
   let fallback=null;try{fallback=BACK_ADAPTER?BACK_ADAPTER(previous):null}catch(error){console.error('Back adapter failed',error)}
   let id=HIST.pop()||fallback||'scr1';if(id==='scr5'||id==='scr6')id='scr1';showScreen(id);runRouteHooks(id,previous)}
-function backToHub(){NAVIGATION_REVISION+=1;clearNavigationScreenState();const previous=cur();
+function backToHub(){if(!grammarRestrictedRoute('scr1'))return false;if(backToPreviousLabel())return back();if(BACK_INTERCEPTOR?.())return;NAVIGATION_REVISION+=1;clearNavigationScreenState();const previous=cur();
   let id=null;try{id=BACK_ADAPTER?BACK_ADAPTER(previous):null}catch(error){console.error('Back adapter failed',error)}
   if(!id)return back();HIST.length=0;showScreen(id);runRouteHooks(id,previous)}
 
 (function buildDebugNavigation(){const menu=document.getElementById('navmenu');document.querySelectorAll('.screen').forEach(function(screen){const button=document.createElement('button');button.type='button';button.textContent=screen.id.replace('scr','')+' · '+screen.dataset.name;button.setAttribute('aria-label','Открыть экран '+(screen.dataset.name||screen.id));button.onclick=function(){HIST.length=0;tab(screen.id)};menu.appendChild(button)})})();
 
-export {HIST,back,backToHub,cur,nav,navigateTopLevel,prepareScreen,registerBackAdapter,registerRouteHook,registerScreenSource,show,showScreen,tab};
+export {HIST,back,backToHub,backToPreviousLabel,captureNavigation,cur,nav,navigateTopLevel,prepareScreen,registerBackAdapter,registerBackInterceptor,registerRouteHook,registerScreenSource,show,showScreen,tab};

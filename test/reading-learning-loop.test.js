@@ -63,6 +63,22 @@ test('canonical Reading evidence carries exact set provenance and full-section s
     task10: correctAnswers(SETS.task10), task11: [], task12_18: [],
   }, { submitted: true, durationMs: 321, attemptId, source: 'catalog' });
   assert.deepEqual(incomplete.evidenceSlices, [], 'an incomplete full section publishes no adaptive evidence');
+  assert.equal(incomplete.complete, false);
+  assert.equal(incomplete.review.length, 20);
+  assert.deepEqual(incomplete.historySlices.map(({ slice, score, maxScore, independent }) => (
+    { slice, score, maxScore, independent }
+  )), [
+    { slice: 'gist', score: 7, maxScore: 7, independent: false },
+    { slice: 'detail', score: 0, maxScore: 13, independent: false },
+  ]);
+  assert.equal(incomplete.historySlices.reduce((sum, slice) => sum + slice.durationMs, 0), 321);
+
+  const ownerId = 'reading-participation-owner';
+  const initial = reading.normalizeHistory(ownerId);
+  const submitted = reading.submitFullAttempt(ownerId, initial, { id: attemptId, ownerId, section: { sets: SETS } }, {
+    task10: correctAnswers(SETS.task10), task11: [], task12_18: [],
+  });
+  assert.deepEqual(submitted.history, initial, 'a submission with blanks does not advance local rotation');
 
   const completed = reading.scoreFullSection({ sets: SETS }, {
     task10: correctAnswers(SETS.task10),
@@ -97,6 +113,32 @@ test('adaptive Reading definitions launch an exact allowlisted kind and CEFR', (
   assert.equal(readingCatalog.parseReadingAdaptiveContentRef('browser:reading:task10:b1'), null);
 });
 
+test('confirmed full work projects onto legacy reading without changing the writable snapshot', () => {
+  const ownerId = 'reading-projection-owner';
+  const set = SETS.task10;
+  const base = reading.migrateLegacyState(ownerId);
+  base.completedSets = 1;
+  base.totals.task10 = { correct: 5, total: 7 };
+  base.history = reading.recordAttempt(ownerId, base.history, set, {
+    attemptId: 'original-lesson', score: 5, maxScore: 7, attemptedAt: 100, durationMs: 200,
+  });
+  const full = {
+    version: 1, completedSections: 1,
+    totals: { task10: { correct: 7, total: 7 }, task11: { correct: 6, total: 6 }, task12_18: { correct: 7, total: 7 } },
+    sets: [{ id: set.id, revision: set.revision, kind: set.kind, score: 7, maxScore: 7,
+      firstAttemptAt: 200, lastAttemptAt: 200, attempts: 1, durationMs: 300 }],
+  };
+  const project = () => reading.projectReadingProgress(ownerId, base, full);
+  const result = project();
+  assert.equal(result.completedSets, 4);
+  assert.deepEqual(result.totals.task10, { correct: 12, total: 14 });
+  assert.equal(result.history.items[0].attempts, 2);
+  assert.equal(result.history.items[0].durationMs, 500);
+  assert.deepEqual(project(), result);
+  assert.equal(base.completedSets, 1);
+  assert.equal(base.history.items[0].score, 5);
+});
+
 test('server adaptive binding accepts only canonical Reading metadata for the exact planned content', () => {
   const block = {
     module: 'reading', activityId: 'reading_gaps', contentRef: 'builtin:reading:task11:b1:v1',
@@ -108,6 +150,10 @@ test('server adaptive binding accepts only canonical Reading metadata for the ex
     readingContentRef: block.contentRef, readingAttemptId: 'reading-training-01', readingSlice: 'detail',
   };
   assert.deepEqual(adaptiveReadingMetadata(metadata, block), metadata);
+  const savedWork = { readingCatalogRevision: 1, readingAnswers: SETS.task11.task.answers.join('') };
+  assert.deepEqual(adaptiveReadingMetadata({ ...metadata, ...savedWork }, block), { ...metadata, ...savedWork });
+  assert.deepEqual(adaptiveReadingMetadata({ ...metadata, ...savedWork, readingCatalogRevision: '1' }, block), metadata);
+  assert.deepEqual(adaptiveReadingMetadata({ ...metadata, ...savedWork, readingAnswers: '12345\n' }, block), metadata);
   assert.throws(
     () => adaptiveReadingMetadata({ ...metadata, readingContentRef: 'builtin:reading:task11:b2:v1' }, block),
     /ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH/u,

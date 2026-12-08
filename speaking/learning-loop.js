@@ -5,6 +5,10 @@ import { SPEAKING_TASK2_CATALOG } from '../public/content/speaking/task2-v1.js';
 import { SPEAKING_TASK3_CATALOG } from '../public/content/speaking/task3-v1.js';
 import { SPEAKING_TASK4_CATALOG } from '../public/content/speaking/task4-v1.js';
 import { adaptiveSpeakingContentRef } from '../public/adaptive-speaking-tasks.js';
+import { validSpeakingTranscriptReview, SPEAKING_TRANSCRIPT_WARNING } from '../ai/speaking-transcript.js';
+import {
+  SPEAKING_ESTIMATE_VERSION, SPEAKING_ESTIMATE_WARNING, isSpeakingTextEstimateReview,
+} from '../public/speaking-estimate-contract.js';
 
 export const SPEAKING_LEARNING_EVIDENCE_VERSION = 'speaking-learning-evidence-v1';
 export const SPEAKING_LEARNING_CONFIDENCE_THRESHOLD = 0.8;
@@ -291,6 +295,7 @@ function safeTechnicalEvidence(attempt, taskType) {
     version: SPEAKING_LEARNING_EVIDENCE_VERSION,
     attemptId: Number(attempt?.id),
     taskType,
+    promptVersion: bounded(attempt?.prompt_version, 80) || null,
     taskRef: bounded(attempt?.source_task_ref, 160) || null,
     sessionId: bounded(attempt?.source_session_id, 80) || null,
     taskRevision: Number.isInteger(Number(attempt?.source_task_revision))
@@ -379,6 +384,42 @@ export function buildSpeakingLearningAttempt(attempt) {
   const taskType = Number(attempt?.task_type);
   if (!Number.isInteger(taskType) || !TASK_MAXIMA[taskType] || !Number.isSafeInteger(Number(attempt?.id))) {
     return null;
+  }
+  if (attempt.status === 'completed' && attempt.prompt_version === SPEAKING_ESTIMATE_VERSION
+    && isSpeakingTextEstimateReview(attempt.review) && attempt.review.taskType === taskType
+    && attempt.transcript === attempt.review.transcript) {
+    const evidence = safeTechnicalEvidence(attempt, taskType);
+    const review = attempt.review;
+    return {
+      ...evidence, status: review.status, assessmentMode: 'transcript_only',
+      pronunciationAssessed: false, methodicallyValidated: false, masteryEligible: false,
+      score: review.got, maxScore: review.max, scoringVersion: review.scoringVersion,
+      promptVersion: attempt.prompt_version, review: structuredClone(review),
+      transcript: review.transcript, verdict: review.verdict,
+      criteria: review.criteria.map((criterion, index) => ({
+        id: `task${taskType}.criterion.${index + 1}`, skillIds: [],
+        ...criterion, masteryEligible: false,
+      })),
+      good: [...review.good], fix: structuredClone(review.fix),
+      strengths: [...review.good], improvements: structuredClone(review.fix),
+      limitations: ['pronunciation_not_assessed', 'not_an_exam_score'],
+      warning: SPEAKING_ESTIMATE_WARNING,
+      ...(review.reason ? { reason: review.reason } : {}),
+      signal: { ...evidence.signal, quality: 'unavailable' },
+    };
+  }
+  if (attempt.status === 'completed' && validSpeakingTranscriptReview(attempt.review)) {
+    const evidence = safeTechnicalEvidence(attempt, taskType);
+    return {
+      ...evidence, status: 'feedback_only', assessmentMode: 'transcript_only',
+      pronunciationAssessed: false, score: null, maxScore: null,
+      good: [...attempt.review.good], fix: structuredClone(attempt.review.fix),
+      limitations: ['pronunciation_not_assessed', 'ege_score_not_available'],
+      warning: SPEAKING_TRANSCRIPT_WARNING,
+      signal: { ...evidence.signal, quality: 'unavailable' },
+      // A useful completed exercise is not independent evidence of an exam score.
+      masteryEligible: false,
+    };
   }
   if (attempt.status !== 'completed' || attempt.review?.status !== 'scored') {
     return safeTechnicalEvidence(attempt, taskType);
@@ -971,6 +1012,12 @@ function pronunciationDynamicsItems(attempt, kind) {
 }
 
 function safeNextStepWithoutTarget(current) {
+  if (current?.status === 'feedback_only' || current?.status === 'estimated') return {
+    skillId: null, label: current.taskType === 1
+      ? 'Сравните расшифровку с текстом и прослушайте свою запись.'
+      : 'Разберите замечания к тексту ответа и попробуйте ответить ещё раз.',
+    taskType: current.taskType, focus: null, reason: 'practice_from_transcript_feedback',
+  };
   if (!current || current.provenance?.officialSession !== true) return {
     skillId: null,
     label: 'Начните с официальной тренировки без подсказок.',
@@ -1058,12 +1105,27 @@ export function buildSpeakingLearningReport(evidenceAttempts, {
     attemptId: item.attemptId, taskType: item.taskType, status: item.status,
     score: item.score, maxScore: item.maxScore, masteryEligible: item.masteryEligible,
     observedAt: item.observedAt,
+    ...(item.scoringVersion === SPEAKING_ESTIMATE_VERSION ? {
+      assessmentMode: item.assessmentMode, pronunciationAssessed: false,
+      methodicallyValidated: false, promptVersion: item.promptVersion,
+      scoringVersion: item.scoringVersion, warning: item.warning,
+      criteria: structuredClone(item.criteria), provenance: { ...item.provenance },
+      review: structuredClone(item.review),
+    } : {}),
   }));
   const report = {
     version: 'speaking-learning-report-v1',
     reportRevision,
     activeAccentLocale: normalizedActiveAccentLocale,
-    assessment: { mode: 'automatic_training', approximate: true, methodicallyValidated: false },
+    assessment: current?.scoringVersion === SPEAKING_ESTIMATE_VERSION
+      ? { mode: 'transcript_only', scoreKind: current.status === 'estimated' ? 'approximate' : 'none',
+        scoreUse: 'training_only', allowNumericScore: current.status === 'estimated',
+        pronunciationAssessed: false, methodicallyValidated: false, masteryEligible: false,
+        scoringVersion: current.scoringVersion, warning: SPEAKING_ESTIMATE_WARNING }
+      : current?.status === 'feedback_only'
+      ? { mode: 'transcript_only', scoreKind: 'none', pronunciationAssessed: false,
+        warning: SPEAKING_TRANSCRIPT_WARNING, methodicallyValidated: false }
+      : { mode: 'automatic_training', approximate: true, methodicallyValidated: false },
     access: {
       tier,
       limitSeconds: tier === 'premium' ? 14_400 : 3_600,

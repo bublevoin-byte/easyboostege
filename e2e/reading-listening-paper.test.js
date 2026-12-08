@@ -60,7 +60,7 @@ async function paperMetrics(page,screenId,prefix){
       route:{width:routeRect.width,height:routeRect.height,rows:getComputedStyle(route).gridTemplateRows},
       area:{height:areaRect.height,bottom:areaRect.bottom,scrollHeight:area.scrollHeight},
       dock:{top:dockRect.top,bottom:dockRect.bottom,height:dockRect.height},
-      cta:{count:dock.querySelectorAll('.learning-primary').length,height:ctaRect.height,radius:cta.borderRadius,paddingLeft:cta.paddingLeft,paddingRight:cta.paddingRight,affordanceWidth:affordance.width,affordanceHeight:affordance.height},
+      cta:{count:dock.querySelectorAll('.learning-primary').length,height:ctaRect.height,minHeight:cta.minHeight,radius:cta.borderRadius,paddingLeft:cta.paddingLeft,paddingRight:cta.paddingRight,affordanceDisplay:affordance.display,chevronDisplay:getComputedStyle(primary,'::before').display},
       progress:{value:Number(progress.getAttribute('aria-valuenow')),label:progress.getAttribute('aria-label')},
       backVisible:document.querySelectorAll('#aisy-shell-back:not([hidden])').length,
       nav:{hidden:document.getElementById('aisy-shell-nav').hidden,inert:document.getElementById('aisy-shell-nav').inert},
@@ -86,9 +86,9 @@ async function paperMetrics(page,screenId,prefix){
 function assertPaperLayout(metrics,label){
   assert.ok(metrics.documentWidth<=metrics.viewport.width,`${label}: document overflow ${JSON.stringify(metrics)}`);
   assert.ok(metrics.documentHeight<=metrics.viewport.height,`${label}: document is taller than the viewport ${JSON.stringify(metrics)}`);
-  assert.ok(metrics.frame.width<=390.5,`${label}: learner UI widened beyond phone canvas`);
-  const expectedFrameHeight=Math.min(844,metrics.viewport.height);
-  assert.equal(Math.round(metrics.frame.height),expectedFrameHeight,`${label}: frame must consume the current dynamic viewport height up to the 844px phone cap`);
+  assert.equal(Math.round(metrics.frame.width),Math.min(metrics.viewport.width,1280),`${label}: learner frame uses the responsive width`);
+  const expectedFrameHeight=metrics.viewport.height;
+  assert.equal(Math.round(metrics.frame.height),expectedFrameHeight,`${label}: frame must consume the full dynamic viewport height`);
   assert.equal(Math.round(Number.parseFloat(metrics.frame.computedHeight)),expectedFrameHeight,`${label}: computed height must resolve the final dvh override`);
   assert.equal(Math.round(Number.parseFloat(metrics.frame.computedBlockSize)),expectedFrameHeight,`${label}: computed block-size must resolve the final dvh override`);
   assert.ok(metrics.screen.scrollWidth<=metrics.screen.clientWidth+1,`${label}: screen overflow`);
@@ -99,12 +99,13 @@ function assertPaperLayout(metrics,label){
   assert.equal(metrics.cta.count,1,`${label}: expected one primary in the dock`);
   assert.equal(Number.isFinite(metrics.progress.value)&&metrics.progress.value>=0&&metrics.progress.value<=100,true,`${label}: invalid semantic progress`);
   assert.ok(metrics.progress.label,`${label}: progress needs an accessible name`);
-  assert.equal(Math.round(metrics.cta.height),58,`${label}: CTA height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.radius)),28,`${label}: CTA radius`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingLeft)),26,`${label}: CTA left padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingRight)),10,`${label}: CTA right padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.affordanceWidth)),38,`${label}: CTA affordance width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.affordanceHeight)),38,`${label}: CTA affordance height`);
+  assert.equal(Number.parseFloat(metrics.cta.minHeight),58,`${label}: CTA minimum height`);
+  assert.ok(metrics.cta.height>=58,`${label}: CTA height`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.radius)),15,`${label}: CTA radius`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingLeft)),20,`${label}: CTA left padding`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingRight)),20,`${label}: CTA right padding`);
+  assert.equal(metrics.cta.affordanceDisplay,'none',`${label}: CTA has no affordance circle`);
+  assert.equal(metrics.cta.chevronDisplay,'none',`${label}: CTA has no arrow`);
   assert.equal(metrics.backVisible,1,`${label}: canonical Back count`);
   assert.deepEqual(metrics.nav,{hidden:true,inert:true},`${label}: deep-route nav must be hidden and inert`);
   assert.equal(metrics.localNavVisible,false,`${label}: local navigation must stay absent`);
@@ -116,7 +117,7 @@ async function assertResponsiveMatrix(page,screenId,prefix,state,{dialog=false}=
   for(const viewport of viewports){
     await page.setViewportSize({width:viewport.width,height:viewport.height});
     await page.waitForFunction(expected=>Math.abs(document.getElementById('frame').getBoundingClientRect().height-expected)<1,
-      Math.min(844,viewport.height),{timeout:2_000});
+      viewport.height,{timeout:2_000});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const label=`${state} · ${viewport.label}`;
     assertPaperLayout(await paperMetrics(page,screenId,prefix),label);
@@ -224,12 +225,16 @@ try{
   const popoverA11y=await wordPopover.evaluate(node=>({
     tag:node.tagName,open:node.open,role:node.getAttribute('role'),modal:node.getAttribute('aria-modal'),labelledby:node.getAttribute('aria-labelledby'),
     describedby:node.getAttribute('aria-describedby'),active:document.activeElement?.id,
-    controls:[...node.querySelectorAll('button')].map(control=>{const rect=control.getBoundingClientRect();return{name:control.getAttribute('aria-label')||control.textContent.trim(),width:rect.width,height:rect.height}}),
+    controls:[...node.querySelectorAll('button:not([hidden])')].map(control=>{const rect=control.getBoundingClientRect();return{name:control.getAttribute('aria-label')||control.textContent.trim(),width:rect.width,height:rect.height}}),
   }));
   assert.deepEqual({tag:popoverA11y.tag,open:popoverA11y.open,role:popoverA11y.role,modal:popoverA11y.modal,labelledby:popoverA11y.labelledby,describedby:popoverA11y.describedby,active:popoverA11y.active},
     {tag:'DIALOG',open:true,role:'dialog',modal:'true',labelledby:'r_word',describedby:'r_tr',active:'r_pop'},'word lookup must announce and receive focus as one native modal dialog');
   assert.deepEqual(popoverA11y.controls.filter(control=>control.width<44||control.height<44),[],
     `word popover controls below 44px: ${JSON.stringify(popoverA11y.controls)}`);
+  await page.waitForFunction(()=>['online','builtin'].includes(document.querySelector('#r_pop')?.dataset.lookupState)
+    &&document.querySelector('#r_pop .reading-word-popover__action--learn')?.disabled===false
+    &&document.querySelector('#r_pop .reading-word-popover__action--known')?.disabled===false,
+    null,{timeout:10_000});
   const darkPopover=await wordPopover.evaluate(node=>{
     const resolve=token=>{const probe=document.createElement('span');probe.style.color=`var(${token})`;document.body.append(probe);const value=getComputedStyle(probe).color;probe.remove();return value};
     const style=getComputedStyle(node),word=getComputedStyle(node.querySelector('#r_word')),
@@ -256,12 +261,32 @@ try{
   await wordTrigger.evaluate(node=>node.focus());
   assert.equal(await page.evaluate(()=>document.activeElement?.closest('#r_pop')!==null),true,
     'showModal keeps the Reading route inert while the word dialog is open');
+  const meanings=wordPopover.locator('#r_meanings');
+  const meaningsSummary=meanings.locator('summary');
+  const sourceLink=meanings.locator('#r_source');
+  const firstWordControl=wordPopover.getByRole('button',{name:'Озвучить слово'});
+  await meaningsSummary.waitFor({state:'visible'});
+  assert.equal(await meanings.evaluate(node=>node.open),false,'dictionary meanings start collapsed');
+  assert.equal(await sourceLink.isVisible(),false,'collapsed meanings keep the attribution out of the focus cycle');
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.evaluate(()=>{
-    const controls=[...document.querySelectorAll('#r_pop button:not([disabled])')].filter(control=>control.getClientRects().length>0);
-    return document.activeElement===controls.at(-1);
-  }),true,
-    'reverse Tab from the dialog entry must stay on the last enabled control');
+  assert.equal(await meaningsSummary.evaluate(node=>document.activeElement===node),true,
+    'reverse Tab from the dialog entry lands on the collapsed meanings summary');
+  await page.keyboard.press('Tab');
+  assert.equal(await firstWordControl.evaluate(node=>document.activeElement===node),true,
+    'Tab wraps from the summary to the first dialog control');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await meaningsSummary.evaluate(node=>document.activeElement===node),true,
+    'reverse Tab wraps from the first control back to the collapsed summary');
+  await page.keyboard.press('Enter');
+  await sourceLink.waitFor({state:'visible'});
+  assert.equal(await meanings.evaluate(node=>node.open),true,'Enter expands the meanings from the keyboard');
+  await firstWordControl.focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await sourceLink.evaluate(node=>document.activeElement===node),true,
+    'reverse Tab includes the attribution after expanding meanings');
+  await page.keyboard.press('Tab');
+  assert.equal(await firstWordControl.evaluate(node=>document.activeElement===node),true,
+    'Tab wraps from the expanded attribution to the first dialog control');
   await page.keyboard.press('Escape');
   await wordPopover.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(word=>document.activeElement?.dataset.w===word,triggerWord),true,
@@ -270,9 +295,17 @@ try{
   const submitTraining=page.locator('#r_action_dock [data-reading-action="submit-training"]');
   assert.equal(await submitTraining.isDisabled(),true,'Reading submit stays truly disabled before a complete selection');
   await page.locator('[data-reading-kind="task10"] [data-reading-answer]').first().selectOption('0');
+  await page.waitForFunction(()=>document.activeElement?.dataset.kind==='task10'
+    &&document.activeElement?.dataset.position==='0'
+    &&document.querySelector('#scr7 .learning-route__progress')?.getAttribute('aria-valuenow')==='14',
+    null,{timeout:10_000});
   assert.deepEqual(await page.evaluate(()=>({kind:document.activeElement?.dataset.kind,position:document.activeElement?.dataset.position})),{kind:'task10',position:'0'},'Reading restores focus for answer index 0');
   assert.equal(await page.locator('#scr7 .learning-route__progress').getAttribute('aria-valuenow'),'14');
-  await fillReadingTask10(page);assert.equal(await page.locator('#scr7 .learning-route__progress').getAttribute('aria-valuenow'),'100');assert.equal(await submitTraining.isDisabled(),false);
+  await fillReadingTask10(page);
+  await page.waitForFunction(()=>document.querySelector('#scr7 .learning-route__progress')?.getAttribute('aria-valuenow')==='100',
+    null,{timeout:10_000});
+  assert.equal(await page.locator('#scr7 .learning-route__progress').getAttribute('aria-valuenow'),'100');
+  assert.equal(await submitTraining.isDisabled(),false);
   await page.emulateMedia({reducedMotion:'no-preference'});await submitTraining.press('Enter');
   await page.locator('[data-reading-review-row]').first().waitFor({state:'visible',timeout:8_000});
   assert.equal(await page.locator('#scr7 .reading-result').evaluate(node=>getComputedStyle(node).animationName),'learning-paper-enter','Reading review transition uses the approved paper motion');
@@ -292,10 +325,16 @@ try{
   await page.locator('#r_action_dock [data-reading-action="full-kind"][data-kind="task11"]').press('Enter');
   await page.locator('#r_action_dock [data-reading-action="full-kind"][data-kind="task12_18"]').press('Enter');
   const longPassageTypography=await page.locator('#scr7 .reading-passage.reading-text').evaluate(node=>{
-    const words=[...node.querySelectorAll('.reading-word')],rows=new Set(words.map(word=>Math.round(word.getBoundingClientRect().top)));const style=getComputedStyle(words[0]);
+    if(node.querySelector('.reading-word'))throw new Error('Dictionary must stay unavailable until full-exam submission');
+    const words=[],walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);let text;
+    while((text=walker.nextNode()))for(const match of text.textContent.matchAll(/\S+/gu)){
+      const range=document.createRange();range.setStart(text,match.index);range.setEnd(text,match.index+match[0].length);
+      words.push(range.getBoundingClientRect());
+    }
+    const rows=new Set(words.map(word=>Math.round(word.top))),style=getComputedStyle(node);
     return{paddingInlineStart:style.paddingInlineStart,paddingInlineEnd:style.paddingInlineEnd,words:words.length,rows:rows.size,overflow:node.scrollWidth>node.clientWidth+1};
   });
-  assert.deepEqual({start:longPassageTypography.paddingInlineStart,end:longPassageTypography.paddingInlineEnd,overflow:longPassageTypography.overflow},{start:'0px',end:'0px',overflow:false},'long Reading passage keeps natural word spacing and no horizontal overflow');
+  assert.equal(longPassageTypography.overflow,false,'plain exam text has no horizontal overflow; dictionary buttons are forbidden above');
   assert.ok(longPassageTypography.words/longPassageTypography.rows>=2.5,`long Reading passage became too sparse: ${JSON.stringify(longPassageTypography)}`);
   await assertResponsiveMatrix(page,'scr7','r','Reading full-section long task');
   await page.setViewportSize({width:320,height:720});
@@ -317,6 +356,7 @@ try{
   assert.equal(await page.locator('#scr7 .learning-route > [inert]').count(),0,'route-away clears modal inert state before re-entry');
 
   const nonFirstFullAnswer=page.locator('[data-reading-kind="task12_18"] [data-reading-answer][data-position="0"]').nth(2);await nonFirstFullAnswer.focus();await nonFirstFullAnswer.press('Space');
+  await page.waitForFunction(()=>window.RE?.attempt?.answers?.task12_18?.[0]===2,null,{timeout:10_000});
   assert.deepEqual(await page.evaluate(()=>({value:document.activeElement?.value,checked:document.activeElement?.checked})),{value:'2',checked:true},'Reading rerender restores the selected non-first radio');
   const fullBefore=await page.evaluate(()=>({id:window.RE.attempt.id,kind:window.RE.attempt.currentKind,position:window.RE.attempt.currentPosition,answers:structuredClone(window.RE.attempt.answers)}));
   await page.getByRole('button',{name:'Назад в раздел Практика',exact:true}).press('Enter');await page.waitForTimeout(300);
@@ -335,6 +375,7 @@ try{
   await page.evaluate(()=>window.AisyTheme.set('light'));
 
   const startListening=page.getByRole('button',{name:/^Соответствия/u});await startListening.focus();await page.locator('#l_area').evaluate(node=>{node.scrollTop=node.scrollHeight});await page.keyboard.press('Enter');
+  await page.locator('#lmt_row_0').waitFor({state:'visible',timeout:8_000});
   assert.equal(await page.locator('#scr4 .listening-view').evaluate(node=>getComputedStyle(node).animationName),'learning-paper-fade','Listening task transition respects reduced motion');
   assert.equal(await page.evaluate(()=>document.activeElement?.closest('#scr4 .listening-view')!==null),true,'Listening task transition moves keyboard focus into the new view');
   assert.equal(await page.evaluate(()=>{const area=document.getElementById('l_area'),heading=area.querySelector('.learning-view-title'),a=area.getBoundingClientRect(),h=heading.getBoundingClientRect();return area.scrollTop===0&&h.top>=a.top-1&&h.bottom<=a.bottom+1}),true,'Listening task heading is visible after launching from a scrolled hub');
@@ -343,10 +384,12 @@ try{
   const submitListening=page.locator('#l_action_dock .learning-primary');assert.equal(await submitListening.isDisabled(),true);
   assert.equal(await page.locator('#scr4 .listening-audio').evaluate(node=>{const controls=[...node.querySelectorAll('.listening-audio__stop,.listening-audio__pause,.listening-audio__slow')].map(control=>control.getBoundingClientRect());return controls.every((rect,index)=>rect.width>=44&&rect.height>=44&&(index===0||rect.left>=controls[index-1].right-1))}),true,'320px audio controls keep three non-overlapping 44px transport columns');
   {const group=page.locator('.listening-choice-list[role="radiogroup"]').first(),radios=group.getByRole('radio');await radios.nth(0).focus();await radios.nth(0).press('ArrowRight');
+    await page.waitForFunction(()=>window.S?.listeningRunner?.answers?.[0]?.[0]===1);
     assert.equal(await radios.nth(1).getAttribute('aria-checked'),'true');
     assert.equal(await radios.nth(1).evaluate(node=>document.activeElement===node),true,'ArrowRight moves focus with selection');
     assert.equal(await group.locator('[role="radio"]:not(:disabled)[tabindex="0"]').count(),1,'radiogroup has one roving tab stop');}
   for(let index=0;index<6;index+=1){const choice=page.getByRole('radio',{name:`Говорящий ${String.fromCharCode(65+index)}, утверждение ${index+1}`});await choice.focus();await choice.press('Space')}
+  await page.waitForFunction(()=>window.S?.listeningRunner?.answers?.[0]?.every(Number.isInteger));
   assert.equal(await page.locator('#scr4 .learning-route__progress').getAttribute('aria-valuenow'),'100');
   assert.equal(await submitListening.isDisabled(),false);await submitListening.press('Enter');
   await page.locator('.listening-answer-state').first().waitFor({state:'visible'});
@@ -360,15 +403,23 @@ try{
   assert.equal(await page.locator('#l_action_dock .learning-primary').innerText(),'Следующий комплект');
   await page.getByRole('button',{name:'К каталогу',exact:true}).press('Enter');
 
+  assert.equal(await page.locator('#l_action_dock .learning-primary').count(),1,'a saved review never creates a competing primary catalog action');
+  assert.equal(await page.locator('#l_action_dock .aisy-button--secondary').innerText(),'Открыть последний разбор');
+  await assertResponsiveMatrix(page,'scr4','l','Listening hub with saved review');
+  await page.setViewportSize({width:320,height:720});
   await page.locator('#l_action_dock .learning-primary').press('Enter');await page.getByRole('heading',{name:'Раздел «Аудирование» целиком'}).waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement?.closest('#scr4 .listening-view')!==null),true,'Listening exam intro owns focus after the catalog CTA');
   await page.locator('#l_action_dock .learning-primary').press('Enter');
+  await page.locator('[data-exam-field=selM-0-0]').waitFor({state:'visible',timeout:8_000});
   assert.equal(await page.evaluate(()=>document.activeElement?.closest('#scr4 .listening-view')!==null),true,'Listening exam start owns focus after replacing its CTA');
   assert.deepEqual(await page.locator('#l_today').evaluate(node=>({role:node.getAttribute('role'),live:node.getAttribute('aria-live')})),{role:'timer',live:'off'},'running exam timer is non-live');
   for(let index=0;index<6;index+=1){const choice=page.getByRole('radio',{name:`Говорящий ${String.fromCharCode(65+index)}, утверждение ${index+1}`});await choice.focus();await choice.press('Space')}
+  await page.waitForFunction(()=>window.S?.listeningRunner?.answers?.[0]?.every(Number.isInteger));
   const examStageNext=page.locator('#l_action_dock .learning-primary');assert.equal(await examStageNext.innerText(),'Дальше: этап 2');assert.equal(await examStageNext.isDisabled(),false);await examStageNext.press('Enter');
+  await page.locator('[data-exam-field=selT-0-0]').waitFor({state:'visible',timeout:8_000});
   assert.equal(await page.evaluate(()=>document.activeElement?.closest('#scr4 .listening-view')!==null),true,'Listening stage Next moves focus into the replacement stage');
   {const choice=page.locator('#scr4 .listening-choice-list[role="radiogroup"]').first().getByRole('radio').first();await choice.focus();await choice.press('Space')}
+  await page.waitForFunction(()=>window.S?.listeningRunner?.answers?.[1]?.[0]===0);
   assert.equal(await page.locator('#scr4 .learning-route__progress').getAttribute('aria-valuenow'),'38');
   const listeningBefore=await page.evaluate(()=>({stage:window.LE.stage,selections:window.LE.selM.slice(),trueFalse:window.LE.selT.slice(),startedAt:window.LE.t0,plays:window.LE.plays.slice()}));
   await page.getByRole('button',{name:'Назад в раздел Практика',exact:true}).press('Enter');await page.waitForTimeout(300);

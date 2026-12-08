@@ -40,6 +40,7 @@ test('oral media returns an automatically stopped recording exactly once', async
   };
   const media = createEgeMockOralMedia({
     indexedDB: {}, Image: class FakeImage {},
+    URL: { revokeObjectURL(url) { calls.push(['revoke', url]); } },
     createRecorder(options) {
       recordingReady = options.onRecordingReady;
       return recorder;
@@ -51,39 +52,47 @@ test('oral media returns an automatically stopped recording exactly once', async
   });
 
   await media.startRecording(20);
-  recordingReady({ blob: new Blob(['source']), durationSeconds: 20 });
+  recordingReady({ blob: new Blob(['source']), url: 'blob:source', durationSeconds: 20 });
   const result = await media.stopRecording();
 
   assert.equal(result.durationSeconds, 20);
   assert.match(result.sha256, /^[a-f0-9]{64}$/u);
   assert.match(result.recordingId, /^[0-9a-f-]{36}$/u);
-  assert.deepEqual(calls, [['start', 20], ['convert', 'source']]);
+  assert.deepEqual(calls, [['start', 20], ['convert', 'source'], ['revoke', 'blob:source']]);
 });
 
-test('oral media can discard a capture without converting or reusing it for another response', async () => {
+test('oral media revokes a late raw recording on cancellation without converting it', async () => {
   const calls = [];
+  let notifyReady;
   const media = createEgeMockOralMedia({
     indexedDB: {}, Image: class FakeImage {},
-    createRecorder: () => ({
-      async checkMicrophone() { return { status: 'passed', level: 0.5 }; },
-      async start(limit) { calls.push(['start', limit]); },
-      async stop() {
-        calls.push(['stop']);
-        return { blob: new Blob(['discarded']), durationSeconds: 4 };
-      },
-      dispose() {},
-    }),
-    async convertRecording() {
-      calls.push(['convert']);
-      return { blob: new Blob(['wav']), durationSeconds: 4 };
+    URL: { revokeObjectURL(url) { calls.push(['revoke', url]); } },
+    createRecorder(options) {
+      notifyReady = options.onRecordingReady;
+      return {
+        async checkMicrophone() { return { status: 'passed', level: 0.5 }; },
+        async start(limit) { calls.push(['start', limit]); },
+        async stop() {
+          calls.push(['stop']);
+          const raw = { blob: new Blob(['discarded']), url: 'blob:discarded', durationSeconds: 4 };
+          notifyReady(raw);
+          return raw;
+        },
+        dispose() {},
+      };
     },
+    async convertRecording() { assert.fail('an interrupted recording cannot be converted'); },
   });
 
   await media.startRecording(20);
   await media.cancelRecording();
   await media.startRecording(15);
+  media.dispose();
+  notifyReady({ blob: new Blob(['closed']), url: 'blob:closed' });
 
-  assert.deepEqual(calls, [['start', 20], ['stop'], ['start', 15]]);
+  assert.deepEqual(calls, [
+    ['start', 20], ['stop'], ['revoke', 'blob:discarded'], ['start', 15], ['revoke', 'blob:closed'],
+  ]);
 });
 
 test('one cross-tab recording lease owns microphone capture and transfers after release', async () => {

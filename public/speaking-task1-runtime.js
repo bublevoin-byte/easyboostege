@@ -11,12 +11,16 @@ export function createSpeakingTask1BrowserFlow(options = {}) {
   let session = null;
   let phase = 'idle';
   let recording = null;
-  let localPlayback = false;
   const localRecorder = createSpeakingLocalRecorder({
     ...options,
     onRecordingReady(nextRecording) {
+      releaseRecording();
       recording = nextRecording;
       phase = 'review';
+    },
+    onRecordingInterrupted(error) {
+      phase = recording ? 'review' : 'assigned';
+      options.onRecordingInterrupted?.(error);
     },
   });
 
@@ -29,7 +33,7 @@ export function createSpeakingTask1BrowserFlow(options = {}) {
       micCheck: mic.status,
       micLevel: mic.level,
       recording: recording ? { url: recording.url, durationSeconds: recording.durationSeconds } : null,
-      localPlayback,
+      localPlayback: recording?.localPlayback === true,
       pronunciationAssessment: session?.pronunciationAssessment || {
         available: false,
         reason: 'provider_not_connected',
@@ -45,34 +49,40 @@ export function createSpeakingTask1BrowserFlow(options = {}) {
     return session;
   }
 
+  async function restoreSession(sessionId) {
+    if (!api || typeof api.get !== 'function') throw flowError('SPEAKING_API_UNAVAILABLE', 'Speaking API is unavailable');
+    session = await api.get('/api/v1/speaking/task-1/sessions/' + sessionId);
+    phase = session.status === 'completed' ? 'completed' : 'assigned';
+    return session;
+  }
+
   const checkMicrophone = () => localRecorder.checkMicrophone();
 
   function releaseRecording() {
     localRecorder.revoke(recording);
     recording = null;
-    localPlayback = false;
   }
 
   async function startRecording() {
     if (!session) throw flowError('SPEAKING_ASSIGNMENT_REQUIRED', 'Load an assignment first');
-    releaseRecording();
     await localRecorder.start(session.task.responseSeconds);
     phase = 'recording';
     return state();
   }
 
-  async function stopRecording() {
-    try {
-      return await localRecorder.stop();
-    } catch (error) {
-      if (recording && error?.code === 'RECORDING_NOT_ACTIVE') return { ...recording };
-      throw error;
+  const stopRecording = () => localRecorder.stop();
+
+  function restoreRecordings(saved) {
+    if (saved.has(1)) {
+      releaseRecording();
+      recording = localRecorder.restoreRecording(saved.get(1));
+      if (phase !== 'completed') phase = 'review';
     }
+    return recording;
   }
 
   async function playRecording() {
     await localRecorder.play(recording);
-    localPlayback = true;
     return true;
   }
 
@@ -80,8 +90,8 @@ export function createSpeakingTask1BrowserFlow(options = {}) {
     if (!session || !recording) throw flowError('LOCAL_RECORDING_UNAVAILABLE', 'Record an answer first');
     session = await api.post(`/api/v1/speaking/task-1/sessions/${session.id}/complete`, {
       recordingDurationSeconds: recording.durationSeconds,
-      micCheck: localRecorder.microphoneState().status,
-      localPlayback,
+      micCheck: recording.micCheck,
+      localPlayback: recording.localPlayback,
       selfRating,
     });
     phase = 'completed';
@@ -96,7 +106,8 @@ export function createSpeakingTask1BrowserFlow(options = {}) {
   }
 
   return Object.freeze({
-    state, loadAssignment, checkMicrophone, startRecording,
-    stopRecording, playRecording, complete, dispose,
+    state, loadAssignment, restoreSession, checkMicrophone, startRecording,
+    stopRecording, playRecording, complete, restoreRecordings, releaseRecording,
+    interrupt: localRecorder.interrupt, dispose,
   });
 }

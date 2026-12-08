@@ -166,6 +166,19 @@ test('speaking module normalizes pronunciation availability and quota without tr
   });
 });
 
+test('speaking accepts the explicit xAI transcript capability without treating it as acoustic scoring', () => {
+  const speaking = createSpeakingModule();
+  const payload = {
+    provider: { available: true, provider: 'xai-stt', evidenceType: 'transcript_only', mode: 'xai_transcript' },
+    quota: { tier: 'premium', remainingSeconds: 3600, limitSeconds: 3600 },
+  };
+  const view = speaking.pronunciationStatusView(payload);
+  assert.equal(view.available, true);
+  assert.equal(view.assessmentMode, 'transcript_only');
+  assert.equal(view.provider, 'xai-stt');
+  assert.equal(speaking.pronunciationStatusView({ ...payload, provider: { available: true, provider: 'xai-stt' } }).available, false);
+});
+
 test('speaking module accepts only the server-owned public task 1 assignment shape', () => {
   const speaking = createSpeakingModule();
   const session = {

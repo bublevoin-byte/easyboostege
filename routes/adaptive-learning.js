@@ -409,6 +409,149 @@ export function createAdaptiveLearningRoutes({
     });
   }
 
+  async function advanceSessionBlock(username, sessionId, data, idempotencyKey) {
+    const requestHash = adaptiveExecutionRequestHash(data);
+    const stored = await db.getAdaptiveLearningSessionExecution(username, sessionId);
+    if (!stored) throw new Error('ADAPTIVE_SESSION_NOT_FOUND');
+    const requestedBlock = stored.session.blocks.find((item) => item.id === data.blockId);
+    if (!requestedBlock) throw new Error('ADAPTIVE_SESSION_BLOCK_NOT_FOUND');
+    await requireStoredSessionAccess(username, stored.session, { block: requestedBlock });
+    await requireCurrentPremiumDepth(username, requestedBlock);
+    const readReplay = () => db.getAdaptiveLearningSessionMutationReplay(username, {
+      operation: 'advance', sessionId, blockId: requestedBlock.id, attempt: data.attempt,
+      idempotencyKey, requestHash, now: now(),
+    });
+    const replay = await readReplay();
+    if (replay) return replay;
+    const instant = now();
+    let context;
+    try {
+      context = await db.getAdaptiveLearningSessionAdvanceContext(username, {
+        sessionId, ...data, now: instant,
+      });
+    } catch (error) {
+      // The client or the worker may have committed between the replay and context reads.
+      if (data.attempt?.type === 'grammar_mission'
+        && /^(?:ADAPTIVE_SESSION_REVISION_CONFLICT|ADAPTIVE_SESSION_BLOCK_NOT_CURRENT|ADAPTIVE_SESSION_BLOCK_ALREADY_COMPLETED)$/u.test(error?.message)) {
+        const committed = await readReplay();
+        if (committed) return committed;
+      }
+      throw error;
+    }
+    if (!context) throw new Error('ADAPTIVE_SESSION_NOT_FOUND');
+    await requireCurrentPremiumDepth(username, context.block);
+    const storedProfile = await db.getAdaptiveLearningProfile(username);
+    const storedPlan = await db.getCurrentAdaptiveLearningPlan(username);
+    const profileBefore = adaptiveLearningProfilePublicDto(storedProfile);
+    const planBefore = storedPlan ? adaptiveLearningPlanPublicDto(storedPlan) : null;
+    const refreshed = context.block.kind === 'learning'
+      ? await overview(username, { includePlan: enabled || data.attempt?.type === 'grammar_mission' })
+      : { profile: profileBefore, plan: planBefore };
+    const profileAfter = refreshed.profile;
+    const planAfter = refreshed.plan;
+    const completedEvent = {
+      block_id: context.block.id,
+      block_kind: context.block.kind,
+      module: context.block.module,
+      skill_id: context.block.skillId,
+      activity_id: context.block.activityId,
+      source_type: context.source.source_type,
+      source_ref: context.source.source_ref,
+      evidence_quality: context.source.evidence_quality,
+      evidence_context: context.source.evidence_context,
+      planned_minutes: context.block.plannedMinutes,
+      actual_minutes: context.source.actual_minutes,
+    };
+    const nextCurrentBlockId = context.nextBlock?.id || null;
+    const session = {
+      ...context.session,
+      status: 'in_progress',
+      currentBlockId: nextCurrentBlockId,
+      completedLearningMinutes: context.session.completedLearningMinutes
+        + (context.block.kind === 'learning' ? context.block.plannedMinutes : 0),
+      updatedAt: instant.toISOString(),
+    };
+    const execution = {
+      ...context.execution,
+      revision: context.execution.revision + 1,
+      status: 'in_progress',
+      currentBlockId: nextCurrentBlockId,
+      completedBlockIds: [...context.execution.completedBlockIds, context.block.id],
+      readyToFinish: nextCurrentBlockId === null,
+    };
+    const completedBlock = adaptiveCompletedBlockDto(completedEvent);
+    const planChange = context.block.kind === 'learning'
+      ? adaptivePlanDelta(planBefore, planAfter)
+      : { reasonCode: 'scheduled_break_completed', planRevisionBefore: Number(planBefore?.revision || 0), planRevisionAfter: Number(planAfter?.revision || 0), modulePercentageChanges: [] };
+    const nextAction = context.nextBlock
+      ? { type: context.nextBlock.kind === 'break' ? 'take_break' : 'start_block', blockId: context.nextBlock.id }
+      : { type: 'finish_session', sessionId: context.session.id };
+    const responseSnapshot = {
+      session, execution, completedBlock,
+      profileBefore, profileAfter,
+      profileChange: adaptiveProfileDelta(profileBefore, profileAfter),
+      planBefore, planAfter, planChange, nextAction,
+    };
+    const saved = await db.advanceAdaptiveLearningSession(username, {
+      operation: 'advance', sessionId, ...data,
+      idempotencyKey, requestHash, eventId: crypto.randomUUID(), now: instant,
+      responseSnapshot,
+    });
+    return saved.responseSnapshot;
+  }
+
+  router.reconcileGrammarMissionPlan = async (username, intent) => {
+    if (!intent || intent.summary?.version !== 'grammar-mission-summary-v1'
+      || intent.summary?.grading !== 'server_recomputed') throw new Error('GRAMMAR_PLAN_INTENT_INVALID');
+    return advanceSessionBlock(username, intent.sessionId, {
+      blockId: intent.blockId, expectedRevision: intent.expectedRevision,
+      attempt: { type: 'grammar_mission', id: intent.receiptId },
+    }, `grammar-mission:${intent.receiptId}`);
+  };
+
+  router.get('/api/v1/adaptive-learning/diagnostics/history', async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawLimit = req.query.limit;
+    if (Object.keys(req.query).some((key) => key !== 'limit')
+      || (rawLimit !== undefined && (typeof rawLimit !== 'string'
+        || !/^(?:[1-9]|1[0-9]|20)$/u.test(rawLimit)))) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR' } });
+    }
+    const limit = rawLimit === undefined ? 10 : Number(rawLimit);
+    try {
+      const diagnostics = await db.getAdaptiveDiagnosticHistory(req.user, limit);
+      if (diagnostics.some((entry) => !getDiagnosticPolicy(entry.diagnostic.catalogVersion, diagnosticRegistry))) {
+        return unsupportedDiagnosticCatalog(res);
+      }
+      return res.json({ diagnostics, limit });
+    } catch (error) {
+      if (error?.message === 'ADAPTIVE_DIAGNOSTIC_RESULT_UNAVAILABLE') {
+        return res.status(409).json({ error: { code: 'DIAGNOSTIC_RESULT_UNAVAILABLE' } });
+      }
+      return next(error);
+    }
+  });
+
+  router.get('/api/v1/adaptive-learning/diagnostics/:diagnosticId/result', async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!DIAGNOSTIC_ID.test(req.params.diagnosticId) || Object.keys(req.query).length) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR' } });
+    }
+    try {
+      const saved = await db.getAdaptiveDiagnosticResult(req.user, req.params.diagnosticId);
+      if (!saved) return res.status(404).json({ error: { code: 'DIAGNOSTIC_NOT_FOUND' } });
+      if (!getDiagnosticPolicy(saved.diagnostic.catalogVersion, diagnosticRegistry)) {
+        return unsupportedDiagnosticCatalog(res);
+      }
+      return res.json(saved);
+    } catch (error) {
+      if (error?.message === 'ADAPTIVE_DIAGNOSTIC_RESULT_UNAVAILABLE') {
+        return res.status(409).json({ error: { code: 'DIAGNOSTIC_RESULT_UNAVAILABLE' } });
+      }
+      return next(error);
+    }
+  });
+
   if (!enabled) {
     router.use(profileRetryError);
     return router;
@@ -791,83 +934,9 @@ export function createAdaptiveLearningRoutes({
       || !SESSION_ID.test(req.params.sessionId)) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR' } });
     }
-    const requestHash = adaptiveExecutionRequestHash(parsed.data);
     try {
-      const stored = await db.getAdaptiveLearningSessionExecution(req.user, req.params.sessionId);
-      if (!stored) throw new Error('ADAPTIVE_SESSION_NOT_FOUND');
-      const requestedBlock = stored.session.blocks.find((item) => item.id === parsed.data.blockId);
-      if (!requestedBlock) throw new Error('ADAPTIVE_SESSION_BLOCK_NOT_FOUND');
-      await requireStoredSessionAccess(req.user, stored.session, { block: requestedBlock });
-      await requireCurrentPremiumDepth(req.user, requestedBlock);
-      const replay = await db.getAdaptiveLearningSessionMutationReplay(req.user, {
-        operation: 'advance', sessionId: req.params.sessionId, blockId: requestedBlock.id,
-        idempotencyKey, requestHash, now: now(),
-      });
-      if (replay) return res.json(replay);
-      const instant = now();
-      const context = await db.getAdaptiveLearningSessionAdvanceContext(req.user, {
-        sessionId: req.params.sessionId, ...parsed.data, now: instant,
-      });
-      if (!context) throw new Error('ADAPTIVE_SESSION_NOT_FOUND');
-      await requireCurrentPremiumDepth(req.user, context.block);
-      const storedProfile = await db.getAdaptiveLearningProfile(req.user);
-      const storedPlan = await db.getCurrentAdaptiveLearningPlan(req.user);
-      const profileBefore = adaptiveLearningProfilePublicDto(storedProfile);
-      const planBefore = storedPlan ? adaptiveLearningPlanPublicDto(storedPlan) : null;
-      const refreshed = context.block.kind === 'learning'
-        ? await overview(req.user)
-        : { profile: profileBefore, plan: planBefore };
-      const profileAfter = refreshed.profile;
-      const planAfter = refreshed.plan;
-      const completedEvent = {
-        block_id: context.block.id,
-        block_kind: context.block.kind,
-        module: context.block.module,
-        skill_id: context.block.skillId,
-        activity_id: context.block.activityId,
-        source_type: context.source.source_type,
-        source_ref: context.source.source_ref,
-        evidence_quality: context.source.evidence_quality,
-        evidence_context: context.source.evidence_context,
-        planned_minutes: context.block.plannedMinutes,
-        actual_minutes: context.source.actual_minutes,
-      };
-      const nextCurrentBlockId = context.nextBlock?.id || null;
-      const session = {
-        ...context.session,
-        status: 'in_progress',
-        currentBlockId: nextCurrentBlockId,
-        completedLearningMinutes: context.session.completedLearningMinutes
-          + (context.block.kind === 'learning' ? context.block.plannedMinutes : 0),
-        updatedAt: instant.toISOString(),
-      };
-      const execution = {
-        ...context.execution,
-        revision: context.execution.revision + 1,
-        status: 'in_progress',
-        currentBlockId: nextCurrentBlockId,
-        completedBlockIds: [...context.execution.completedBlockIds, context.block.id],
-        readyToFinish: nextCurrentBlockId === null,
-      };
-      const completedBlock = adaptiveCompletedBlockDto(completedEvent);
-      const planChange = context.block.kind === 'learning'
-        ? adaptivePlanDelta(planBefore, planAfter)
-        : { reasonCode: 'scheduled_break_completed', planRevisionBefore: Number(planBefore?.revision || 0), planRevisionAfter: Number(planAfter?.revision || 0), modulePercentageChanges: [] };
-      const nextAction = context.nextBlock
-        ? { type: context.nextBlock.kind === 'break' ? 'take_break' : 'start_block', blockId: context.nextBlock.id }
-        : { type: 'finish_session', sessionId: context.session.id };
-      const responseSnapshot = {
-        session, execution, completedBlock,
-        profileBefore, profileAfter,
-        profileChange: adaptiveProfileDelta(profileBefore, profileAfter),
-        planBefore, planAfter, planChange, nextAction,
-      };
-      const saved = await db.advanceAdaptiveLearningSession(req.user, {
-        operation: 'advance', sessionId: req.params.sessionId, ...parsed.data,
-        idempotencyKey, requestHash, eventId: crypto.randomUUID(), now: instant,
-        responseSnapshot,
-      });
-      return res.json(saved.responseSnapshot);
+      return res.json(await advanceSessionBlock(req.user, req.params.sessionId,
+        parsed.data, idempotencyKey));
     } catch (error) {
       if (sessionError(res, error)) return undefined;
       return next(error);

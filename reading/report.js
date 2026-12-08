@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { READING_TASK10_SETS } from '../public/content/reading/task10-v1.js';
 import { READING_TASK11_SETS } from '../public/content/reading/task11-v1.js';
 import { READING_TASK12_18_SETS } from '../public/content/reading/task12-18-v1.js';
+import {
+  READING_CATALOG_REVISION, READING_KIND_RULES, READING_KINDS, readingSavedWorkMetadata,
+} from '../public/reading-catalog-contract.js';
 
 export const READING_REPORT_MAX_ROWS = 120;
 const REPORT_VERSION = 'reading-report-v1';
@@ -19,7 +22,7 @@ const EXPECTED = Object.freeze({
 });
 const CEFR_ORDER = new Map([['B1', 0], ['B2', 1], ['B2+/C1', 2]]);
 const SAFE_ATTEMPT_ID = /^[A-Za-z0-9][A-Za-z0-9:._-]{7,179}$/u;
-const FULL_ATTEMPT_ID = /^reading-full-[A-Za-z0-9-]{8,160}$/u;
+export const FULL_ATTEMPT_ID = /^reading-full-[A-Za-z0-9-]{8,160}$/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 const confidenceSchema = z.enum(['insufficient', 'low', 'medium', 'high']);
@@ -38,6 +41,14 @@ const skillSchema = z.object({
   percent: z.number().int().min(0).max(100).nullable(), sampleSize: z.number().int().nonnegative(),
   confidence: confidenceSchema,
 }).strict();
+const savedWorkSchema = z.object({
+  attemptId: z.string().regex(SAFE_ATTEMPT_ID), catalogRevision: z.number().int().positive(),
+  durationMs: z.number().int().nonnegative(),
+  sets: z.array(z.object({
+    id: z.string(), revision: z.number().int().positive(), kind: z.enum(READING_KINDS),
+    answers: z.array(z.number().int().min(0).max(7).nullable()).min(6).max(7),
+  }).strict()).min(1).max(3),
+}).strict();
 
 export const readingReportResponseSchema = z.object({
   version: z.literal(REPORT_VERSION), scope: z.enum(['base', 'expanded']), generatedAt: z.iso.datetime(),
@@ -46,6 +57,7 @@ export const readingReportResponseSchema = z.object({
     maximumRows: z.literal(READING_REPORT_MAX_ROWS), includedRows: z.number().int().nonnegative(),
     includedAttempts: z.number().int().nonnegative(), independentAttempts: z.number().int().nonnegative(),
     assistedAttempts: z.number().int().nonnegative(), excludedRows: z.number().int().nonnegative(),
+    participationAttempts: z.number().int().positive().optional(),
   }).strict(),
   base: z.object({
     accuracy: aggregateSchema.nullable(), recentTrend: trendSchema,
@@ -54,7 +66,7 @@ export const readingReportResponseSchema = z.object({
       completedAt: z.iso.datetime(), kind: z.enum(['task10', 'task11', 'task12_18', 'full']),
       label: z.string(), score: z.number().int().nonnegative(), maxScore: z.number().int().positive(),
       accuracyPercent: z.number().int().min(0).max(100), durationMinutes: z.number().nonnegative(),
-      independent: z.boolean(),
+      independent: z.boolean(), incomplete: z.literal(true).optional(), work: savedWorkSchema.optional(),
     }).strict()).max(6),
     recommendation: z.object({ code: z.string(), text: z.string(), sampleSize: z.number().int().nonnegative() }).strict(),
   }).strict(),
@@ -149,6 +161,11 @@ function canonicalFullDetailRow(row, metadata) {
   return { type: 'full_detail', sets, skill: 'detail', kind: 'full_detail' };
 }
 
+function canonicalContent(row, metadata) {
+  return metadata.readingKind === 'full_detail'
+    ? canonicalFullDetailRow(row, metadata) : canonicalSingleRow(row, metadata);
+}
+
 function canonicalRow(row) {
   const metadata = row?.metadata;
   const createdAt = isoInstant(row?.created_at);
@@ -162,13 +179,15 @@ function canonicalRow(row) {
     || !Number.isInteger(score) || !Number.isInteger(maximum) || score < 0 || maximum < 1 || score > maximum
     || !Number.isFinite(durationMs) || durationMs < 0 || durationMs > 14_400_000
     || typeof metadata.readingIndependent !== 'boolean') return null;
-  const detail = metadata.readingKind === 'full_detail'
-    ? canonicalFullDetailRow(row, metadata) : canonicalSingleRow(row, metadata);
+  const detail = canonicalContent(row, metadata);
   if (!detail) return null;
+  const incomplete = metadata.readingIncomplete === true;
   return {
     id: row.id, attemptId: metadata.readingAttemptId, score, maxScore: maximum,
     durationMs, createdAt, createdTime: new Date(createdAt).getTime(),
-    independent: metadata.readingIndependent === true && metadata.helpUsed !== true,
+    independent: !incomplete && metadata.readingIndependent === true && metadata.helpUsed !== true,
+    incomplete,
+    ...readingSavedWorkMetadata(metadata),
     ...detail,
   };
 }
@@ -188,26 +207,93 @@ function logicalAttempts(rows) {
       const detail = group.filter((row) => row.type === 'full_detail');
       if (group.length !== 2 || gist.length !== 1 || detail.length !== 1) continue;
       const included = [gist[0], detail[0]];
+      const incomplete = gist[0].incomplete;
+      if (incomplete !== detail[0].incomplete) continue;
       attempts.push({
         attemptId, kind: 'full', label: 'Полный раздел 10–18', rows: included,
         score: included.reduce((sum, row) => sum + row.score, 0),
         maxScore: 20, durationMs: included.reduce((sum, row) => sum + row.durationMs, 0),
         createdAt: included.map((row) => row.createdAt).sort().at(-1),
         createdTime: Math.max(...included.map((row) => row.createdTime)),
-        independent: included.every((row) => row.independent),
+        independent: included.every((row) => row.independent), incomplete,
       });
       continue;
     }
-    if (group.length !== 1 || group[0].type !== 'single') continue;
+    if (group.length !== 1 || group[0].type !== 'single' || group[0].incomplete) continue;
     const item = group[0];
     attempts.push({
       attemptId, kind: item.kind, label: item.set.title, rows: [item],
       score: item.score, maxScore: item.maxScore, durationMs: item.durationMs,
-      createdAt: item.createdAt, createdTime: item.createdTime, independent: item.independent,
+      createdAt: item.createdAt, createdTime: item.createdTime, independent: item.independent, incomplete: false,
     });
   }
   return attempts.sort((left, right) => right.createdTime - left.createdTime
     || left.attemptId.localeCompare(right.attemptId));
+}
+
+function readSavedSets(row, allowBlanks) {
+  if (row.readingCatalogRevision !== READING_CATALOG_REVISION) return null;
+  const rowSets = row.type === 'single' ? [row.set] : row.sets;
+  const sets = [];
+  let offset = 0;
+  let score = 0;
+  for (const set of rowSets) {
+    const { rawMaxScore, answerUpperBound } = READING_KIND_RULES[set.kind];
+    const answers = [...row.readingAnswers.slice(offset, offset + rawMaxScore)].map((value) => (
+      value === '-' ? null : Number(value)
+    ));
+    offset += rawMaxScore;
+    const selected = answers.filter((answer) => answer !== null);
+    if (selected.some((answer) => answer > answerUpperBound)
+      || (!allowBlanks && selected.length !== rawMaxScore)
+      || (set.kind !== 'task12_18' && new Set(selected).size !== selected.length)) return null;
+    score += rawReadingSetScore({ id: set.id, answers });
+    sets.push({ id: set.id, revision: set.revision, kind: set.kind, answers });
+  }
+  return score === row.score ? sets : null;
+}
+
+export function rawReadingSetScore({ id, answers }) {
+  const set = SET_BY_ID.get(id);
+  const key = set.kind === 'task12_18' ? set.task.questions.map((question) => question.answer) : set.task.answers;
+  return key.filter((answer, position) => answers[position] === answer).length;
+}
+
+export function validReadingParticipationSubmission(attempt) {
+  const { metadata } = attempt;
+  if (!Object.hasOwn(metadata, 'readingIncomplete')) {
+    return attempt.module !== 'reading' || typeof metadata.readingAnswers !== 'string'
+      || !metadata.readingAnswers.includes('-');
+  }
+  if (attempt.module !== 'reading' || metadata.readingIncomplete !== true || attempt.adaptiveExecutionClaim
+    || metadata.readingIndependent !== false || metadata.readingProvenance !== 'canonical' || metadata.source !== 'catalog'
+    || Object.hasOwn(metadata, 'rewardKind') || Object.hasOwn(metadata, 'rewardSessionId')
+    || Object.hasOwn(metadata, 'adaptive_session_id') || Object.hasOwn(metadata, 'adaptive_block_id')
+    || !FULL_ATTEMPT_ID.test(String(metadata.readingAttemptId || ''))) return false;
+  const content = canonicalContent({ activity: attempt.activity, max_score: attempt.maxScore }, metadata);
+  return Boolean(content && (content.type === 'full_detail' || content.kind === 'task10')
+    && readSavedSets({ ...content, ...readingSavedWorkMetadata(metadata), score: attempt.score }, true));
+}
+
+function savedWork(attempt) {
+  if (!Number.isSafeInteger(attempt.durationMs)) return undefined;
+  const groupedSets = attempt.rows.map((row) => readSavedSets(row, attempt.incomplete));
+  if (groupedSets.some((row) => !row)) return undefined;
+  const sets = groupedSets.flat();
+  if (attempt.incomplete && !sets.some(({ answers }) => answers.includes(null))) return undefined;
+  return { attemptId: attempt.attemptId, catalogRevision: READING_CATALOG_REVISION, durationMs: attempt.durationMs, sets };
+}
+
+export function readFullReadingReceipt(rows) {
+  if (rows.length !== 2) return null;
+  const normalized = rows.map(canonicalRow);
+  if (normalized.some((row) => !row) || normalized[0].id === normalized[1].id) return null;
+  const [attempt] = logicalAttempts(normalized);
+  const work = attempt?.kind === 'full' ? savedWork(attempt) : null;
+  return work ? {
+    work, incomplete: attempt.incomplete, independent: attempt.independent,
+    score: attempt.score, maxScore: attempt.maxScore,
+  } : null;
 }
 
 function aggregateRows(rows, skill) {
@@ -363,7 +449,10 @@ export function buildReadingReport({ rows, scope = 'base', generatedAt = new Dat
     const item = canonicalRow(row);
     if (item) normalized.push(item);
   }
-  const attempts = logicalAttempts(normalized);
+  const history = logicalAttempts(normalized).map((attempt) => ({ ...attempt, work: savedWork(attempt) }))
+    .filter((attempt) => !attempt.incomplete || attempt.work);
+  const attempts = history.filter((attempt) => !attempt.incomplete);
+  const participationAttempts = history.length - attempts.length;
   const includedRows = attempts.reduce((sum, attempt) => sum + attempt.rows.length, 0);
   const independentAttempts = attempts.filter((attempt) => attempt.independent).length;
   const included = attempts.flatMap((attempt) => attempt.rows);
@@ -378,17 +467,20 @@ export function buildReadingReport({ rows, scope = 'base', generatedAt = new Dat
     evidence: {
       source: 'persisted_canonical_completed_attempts', maximumRows: READING_REPORT_MAX_ROWS,
       includedRows, includedAttempts: attempts.length, independentAttempts,
-      assistedAttempts: attempts.length - independentAttempts, excludedRows: input.length - includedRows,
+      assistedAttempts: attempts.length - independentAttempts,
+      excludedRows: input.length - includedRows - participationAttempts * 2,
+      ...(participationAttempts ? { participationAttempts } : {}),
     },
     base: {
       accuracy: total.total ? { ...total, sampleSize: attempts.length } : null,
       recentTrend: trendFromComparison(compared), weakestSkill: weakest,
-      recentAttempts: attempts.slice(0, 6).map((attempt) => ({
+      recentAttempts: history.slice(0, 6).map((attempt) => ({
         completedAt: attempt.createdAt, kind: attempt.kind, label: attempt.label,
         score: attempt.score, maxScore: attempt.maxScore,
         accuracyPercent: percent(attempt.score, attempt.maxScore),
         durationMinutes: Math.round(attempt.durationMs / 60_000 * 10) / 10,
-        independent: attempt.independent,
+        independent: attempt.independent, ...(attempt.incomplete ? { incomplete: true } : {}),
+        ...(attempt.work ? { work: attempt.work } : {}),
       })),
       recommendation: baseRecommendation(skills, attempts.length),
     },

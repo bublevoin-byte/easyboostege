@@ -76,6 +76,14 @@ function catalogMatchesIndependentError(item, evidence, legacy = false) {
     && (legacy ? null : (item.confusionPair || null)) === (evidence.confusionPair || null);
 }
 
+function hasNoDiagnostic(outcome) {
+  return outcome.diagnosticId === null && outcome.errorCode === null && outcome.confusionPair === null;
+}
+
+function isUnclassifiedTextOutcome(outcome) {
+  return !outcome.correct && outcome.type !== 'choice' && hasNoDiagnostic(outcome) && outcome.transferStatus === null;
+}
+
 const practiceSessionItem = z.object({
   id: z.string().min(1).max(128),
   topicId: z.number().int().min(1).max(20).optional(),
@@ -89,8 +97,8 @@ const practiceSessionItem = z.object({
   source: z.literal('generated').optional(),
   revision: z.literal(GENERATED_GRAMMAR_REVISION).optional(),
 }).strict().refine(
-  (value) => value.correct ? value.errorCode == null && value.confusionPair == null : value.errorCode != null,
-  { message: 'wrong outcomes require an error code; correct outcomes cannot claim a weakness' },
+  (value) => value.correct ? hasNoDiagnostic(value) : value.errorCode !== null || isUnclassifiedTextOutcome(value),
+  { message: 'only unclassified text outcomes may be wrong without diagnostic evidence' },
 );
 const masteryExpectation = z.object({
   topicId: z.number().int().min(1).max(20),
@@ -462,13 +470,15 @@ export const grammarMasteryEventSchema = z.object({
       ? candidate.diagnostics?.some((diagnostic) => diagnostic?.errorCode === errorCode
         && (diagnostic.confusionPair || null) === (pair || null))
       : (candidate?.errorSkill || (candidate?.type === 'input' ? 'word_or_verb_form' : null)) === errorCode
-        && (candidate.confusionPair || null) === (pair || null);
+        && (candidate?.confusionPair || null) === (pair || null);
     const selectedDiagnostic = item?.type === 'choice'
       ? item.diagnostics?.find((diagnostic) => diagnostic?.id === outcome.diagnosticId)
       : null;
     const legacyErrorCode = expectedType === 'input' ? 'word_or_verb_form' : 'construction_choice';
-    const expectedWeakness = outcome.correct
-      ? outcome.diagnosticId == null && outcome.errorCode == null && outcome.confusionPair == null
+    const unclassified = structuredSession && item?.diagnosticModel === 'text-triage-v2'
+      && isUnclassifiedTextOutcome(outcome);
+    const expectedWeakness = outcome.correct || unclassified
+      ? hasNoDiagnostic(outcome)
       : !catalogBoundSession
         ? outcome.diagnosticId == null && outcome.confusionPair == null && outcome.errorCode === legacyErrorCode
         : item?.type === 'choice'
@@ -488,7 +498,7 @@ export const grammarMasteryEventSchema = z.object({
     if (outcome.transfer) {
       const failed = outcomes[index - 1];
       const failedItem = sessionItem(failed?.id, sessionTopicId(failed));
-      if (!failed || failed.correct || failed.id === outcome.id
+      if (!failed || failed.correct || failed.errorCode === null || failed.id === outcome.id
         || sessionTopicId(failed) !== outcomeTopicId
         || !failedItem || failedItem.transferPair !== item?.transferPair
         || !supportsWeakness(failedItem, failed.errorCode, failed.confusionPair)
@@ -496,11 +506,11 @@ export const grammarMasteryEventSchema = z.object({
         context.addIssue({ code: z.ZodIssueCode.custom, path: ['event', 'session', 'items', index], message: 'transfer must immediately follow the same exact weakness' });
       }
     }
-    if (structuredSession && !outcome.transfer && !outcome.correct
+    if (structuredSession && !outcome.transfer && !outcome.correct && !unclassified
       && outcomes[index + 1]?.transfer !== true) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['event', 'session', 'items', index], message: 'each failed original requires one adjacent authored transfer outcome' });
     }
-    let expectedTransferStatus = outcome.transfer && !outcome.correct ? 'due_next_session' : null;
+    let expectedTransferStatus = outcome.transfer && !outcome.correct && !unclassified ? 'due_next_session' : null;
     if (!catalogBoundSession) {
       const occurrence = (legacyOccurrences.get(outcome.id) || 0) + 1;
       legacyOccurrences.set(outcome.id, occurrence);

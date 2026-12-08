@@ -900,7 +900,28 @@ test('adaptive owner boundary preserves legacy callers and binds supplied reques
   assert.match(openapi, /OptionalExpectedOwner:[\s\S]*name: X-EasyBoost-Expected-Owner[\s\S]*required: false/u);
   assert.match(openapi, /headers:\s*\n\s+X-EasyBoost-Response-Owner:/u);
   const ownerBoundPaths = [...openapi.matchAll(/^  (\/api\/v1\/(?:adaptive-learning\/[^:]+|voice-tutor\/(?:recovery-map|repeats\/\{repeatId\}\/attempts))):\s*$/gmu)];
-  assert.equal(ownerBoundPaths.length, 19, 'the exact adaptive and Voice owner-bound route set is documented');
+  assert.deepEqual(ownerBoundPaths.map((match) => match[1]), [
+    '/api/v1/voice-tutor/recovery-map', '/api/v1/voice-tutor/repeats/{repeatId}/attempts',
+    '/api/v1/adaptive-learning/goal',
+    '/api/v1/adaptive-learning/overview',
+    '/api/v1/adaptive-learning/plan',
+    '/api/v1/adaptive-learning/orientation',
+    '/api/v1/adaptive-learning/reports/detailed',
+    '/api/v1/adaptive-learning/sessions/preview',
+    '/api/v1/adaptive-learning/sessions',
+    '/api/v1/adaptive-learning/sessions/current',
+    '/api/v1/adaptive-learning/sessions/{sessionId}/replace',
+    '/api/v1/adaptive-learning/sessions/{sessionId}/start',
+    '/api/v1/adaptive-learning/sessions/{sessionId}/bind-attempt',
+    '/api/v1/adaptive-learning/sessions/{sessionId}/advance',
+    '/api/v1/adaptive-learning/sessions/{sessionId}/finish',
+    '/api/v1/adaptive-learning/diagnostics/start',
+    '/api/v1/adaptive-learning/diagnostics/current',
+    '/api/v1/adaptive-learning/diagnostics/history',
+    '/api/v1/adaptive-learning/diagnostics/{diagnosticId}/result',
+    '/api/v1/adaptive-learning/diagnostics/{diagnosticId}/answers',
+    '/api/v1/adaptive-learning/diagnostics/{diagnosticId}/complete',
+  ], 'the exact adaptive and Voice owner-bound route set is documented');
   for (let index = 0; index < ownerBoundPaths.length; index += 1) {
     const start = ownerBoundPaths[index].index;
     const nextPath = openapi.slice(start + 1).search(/^  \/api\/v1\//mu);
@@ -1086,7 +1107,7 @@ test('progress screen contains an accessible current-plan form and renders the s
   assert.match(screen, /Результаты с подсказкой не подтверждают владение навыком/u);
   assert.match(screen, /features\?\.adaptive_learning/u);
   assert.match(configSource, /adaptiveLearning:\s*Object\.freeze\(\{[\s\S]*ADAPTIVE_LEARNING_ENABLED', false/u);
-  assert.match(serverSource, /featureFlags:\s*\{ adaptiveLearning: config\.adaptiveLearning\.enabled \}/u);
+  assert.match(serverSource, /featureFlags:\s*\{ adaptiveLearning: config\.adaptiveLearning\.enabled, workshop: config\.workshop\.enabled \}/u);
   assert.match(serverSource, /enabled: config\.adaptiveLearning\.enabled/u);
   assert.match(openapi, /evidenceWatermarkVersion/u);
   assert.match(openapi, /adaptive-evidence-watermark-v1/u);

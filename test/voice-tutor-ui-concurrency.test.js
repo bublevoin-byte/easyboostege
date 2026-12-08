@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { setIllustration } from '../public/aisy-illustrations.js';
 
 const rawSource = await fs.readFile(new URL('../public/voice-tutor.js', import.meta.url), 'utf8');
 const executableSource = `${rawSource
@@ -13,13 +14,21 @@ globalThis.__voiceTutorHarness={
   advanceTutorSession,
   closeSheet,
   discoverMissingRule,
+  finishRevisionRequired,
+  finishVoiceTutor,
+  renderSession,
+  retryVoiceTutor,
   requestClarification,
   submitClarification,
   submitTutorReport,
   submitTutorStep,
+  showVoiceTutorError,
   switchToFallback,
   setSession(value){currentSession=value},
+  setSessionOwner(value){currentSessionOwner=value},
   setSessionOperation(value){sessionOperation=value},
+  setRecovery(value){currentSessionRecovery=value},
+  setMedia(stream, connection){mediaStream=stream;realtimeConnection=connection},
 };`;
 
 function deferred() {
@@ -86,6 +95,8 @@ function harness() {
   const status = element('voiceTutorStatus');
   const state = element('voiceTutorState');
   const calls = [];
+  const dispatched = [];
+  const owner = { username: 'learner-a', generation: 3 };
   const pending = deferred();
   const api = {
     messageFor(error) { return error?.message || 'request failed'; },
@@ -101,9 +112,12 @@ function harness() {
     getElementById: element,
     querySelector: (selector) => selector === '.vtQuick' ? quick : null,
     querySelectorAll: () => [],
+    dispatchEvent(event) { dispatched.push(event); },
   };
   const context = {
     AbortController,
+    CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+    EasyBoostSync: { currentOwnerBinding: () => ({ ...owner }) },
     Blob,
     browserRealtimeTransport: () => ({}),
     canStartVoiceTutor: () => true,
@@ -114,6 +128,7 @@ function harness() {
     document,
     eventForVoiceTutorState: () => ({ type: 'diagnosis_complete', answer: 'because' }),
     prepareVoiceTutorContextResult: () => null,
+    setIllustration,
     setInterval,
     setTimeout,
     URL,
@@ -132,8 +147,110 @@ function harness() {
   // Configure inside the module context after evaluation so the production api() seam is exercised.
   sandbox.__api = api;
   vm.runInContext('configureVoiceTutor({api:globalThis.__api})', sandbox);
-  return { answer, api, calls, clarify, context: sandbox, explain, input, pending, quick, state, status, submit };
+  return { answer, api, calls, clarify, context: sandbox, dispatched, element, explain, input, owner, pending, quick, state, status, submit };
 }
+
+function setRevisionSession(context, source = 'writing') {
+  context.__voiceTutorHarness.setSessionOwner({ username: 'learner-a', generation: 3 });
+  context.__voiceTutorHarness.setSession({
+    mode: 'local', nonce: 'nonce-old', session: { id: 'session-old', state: 'ended' },
+    capsule: { learning_mode: 'revision_required', source: { attempt_type: source, attempt_id: 27 },
+      skill: { label: 'Письмо: организация' }, item: { prompt: 'Проверь порядок абзацев.' }, rule: { explanation: 'Свяжи абзацы.' } },
+  });
+}
+
+test('an updated capsule stops live media and directs a fresh explicit reopen instead of retrying a stale session', async () => {
+  const { context, element, pending, calls } = harness();
+  const stopped = [];
+  context.__voiceTutorHarness.setSession({ mode: 'voice', nonce: 'nonce-old', session: { id: 'session-old', state: 'explain' } });
+  context.__voiceTutorHarness.setRecovery({ details: { source: 'writing', attemptId: 27 }, key: 'old-create-key', fingerprint: 'old-fingerprint' });
+  context.__voiceTutorHarness.setMedia({ getTracks: () => [{ stop: () => stopped.push('microphone') }] }, {
+    close: ({ clean }) => stopped.push(clean ? 'clean-close' : 'unclean-close'),
+  });
+  context.__voiceTutorHarness.showVoiceTutorError({ code: 'VOICE_TUTOR_REVISION_MISMATCH' }, { allowRetry: true });
+  assert.deepEqual(stopped, ['microphone', 'clean-close']);
+  assert.equal(element('voiceTutorRetry').hidden, true);
+  assert.equal(element('voiceTutorMic').hidden, true);
+  assert.equal(element('voiceTutorUseText').hidden, true);
+  assert.equal(element('voiceTutorAnswer').hidden, true);
+  assert.equal(element('voiceTutorQuick').hidden, true);
+  assert.equal(element('voiceTutorMic').getAttribute('aria-pressed'), 'false');
+  assert.match(element('voiceTutorState').textContent, /Разбор обновился.*снова открой выбранную ошибку/u);
+  await context.__voiceTutorHarness.retryVoiceTutor();
+  assert.equal(calls.length, 0, 'stale version recovery must not create another paid session');
+  const finished = context.__voiceTutorHarness.finishVoiceTutor();
+  await Promise.resolve();
+  assert.equal(calls[0].path, '/api/v1/voice-tutor/sessions/session-old/finish', 'existing session can still be explicitly finished');
+  pending.resolve({});
+  await finished;
+});
+
+test('explicit own-revision finish returns only the captured source after finish settles', async () => {
+  const { context, dispatched, pending, calls } = harness();
+  setRevisionSession(context);
+  const finished = context.__voiceTutorHarness.finishRevisionRequired();
+  await Promise.resolve();
+  assert.equal(dispatched.length, 0);
+  assert.equal(calls[0].path, '/api/v1/voice-tutor/sessions/session-old/finish');
+  pending.resolve({});
+  await finished;
+  assert.equal(dispatched.length, 1);
+  assert.equal(dispatched[0].type, 'asya:revision-required');
+  assert.deepEqual(JSON.parse(JSON.stringify(dispatched[0].detail)), {
+    source: 'writing', attemptId: 27, owner: { username: 'learner-a', generation: 3 },
+  });
+});
+
+test('a generic close does not dispatch a revision request', async () => {
+  const { context, dispatched, pending } = harness();
+  setRevisionSession(context);
+  const finished = context.__voiceTutorHarness.finishVoiceTutor();
+  pending.resolve({});
+  await finished;
+  assert.equal(dispatched.length, 0);
+});
+
+test('an owner-generation change or another open session prevents a late revision focus request', async () => {
+  for (const change of ['owner', 'generation', 'session']) {
+    const { context, dispatched, owner, pending } = harness();
+    setRevisionSession(context);
+    const finished = context.__voiceTutorHarness.finishRevisionRequired();
+    if (change === 'owner') owner.username = 'learner-b';
+    if (change === 'generation') owner.generation += 1;
+    if (change === 'session') context.__voiceTutorHarness.setSessionOperation(3);
+    pending.resolve({});
+    await finished;
+    assert.equal(dispatched.length, 0, change);
+  }
+});
+
+test('revision completion tells the learner to edit and reassess without a false mastery claim', () => {
+  const { context, element, submit } = harness();
+  setRevisionSession(context);
+  context.__voiceTutorHarness.renderSession({ session: { id: 'session-old', state: 'explain' } });
+  assert.equal(submit.textContent, 'Перейти к доработке');
+  context.__voiceTutorHarness.renderSession({ session: { id: 'session-old', state: 'ended' }, text_turn: { message: 'A provider claim must not substitute terminal guidance.' } });
+  assert.equal(element('voiceTutorFinish').textContent, 'Вернуться к своей работе');
+  assert.equal(element('voiceTutorAnswer').hidden, true);
+  assert.match(element('voiceTutorState').textContent, /самостоятельно исправь.*новую проверку.*не меняет выставленный балл/u);
+});
+
+test('Speaking explanation closes without promising an unavailable same-recording revision', async () => {
+  const { context, element, submit, pending, calls, dispatched } = harness();
+  setRevisionSession(context, 'speaking');
+  context.__voiceTutorHarness.renderSession({ session: { id: 'session-old', state: 'explain' } });
+  assert.equal(submit.textContent, 'Завершить разбор');
+  context.__voiceTutorHarness.renderSession({ session: { id: 'session-old', state: 'ended' } });
+  assert.equal(element('voiceTutorFinish').textContent, 'Закрыть разбор');
+  assert.match(element('voiceTutorState').textContent, /следующей записи.*не меняет выставленный балл/u);
+  const finished = context.__voiceTutorHarness.finishRevisionRequired();
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/api/v1/voice-tutor/sessions/session-old/finish');
+  pending.resolve({});
+  await finished;
+  assert.equal(dispatched.length, 0, 'closing a Speaking report neither opens nor allocates a new recording');
+});
 
 test('Voice Tutor serializes a double submit for the same session nonce and exposes one busy interaction', async () => {
   const { answer, calls, clarify, context, explain, input, pending, quick, submit } = harness();

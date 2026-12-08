@@ -1,0 +1,229 @@
+/* Shared paper, typography and interaction system for the approved panda UI. */
+:root {
+  --aisy-primitive-focus-light:#b9462f;
+  --aisy-primitive-focus-dark:#ffad97;
+  --aisy-radius-card:16px;
+  --aisy-button-radius:15px;
+  --aisy-depth-action:0 5px 16px light-dark(rgb(132 63 41 / 14%),rgb(0 0 0 / 25%));
+  --aisy-depth-sheet:8px 16px 35px light-dark(rgb(91 49 35 / 9%),rgb(0 0 0 / 20%));
+  --asya-paper-ground:#fffcfa;
+  --asya-motion-ease:cubic-bezier(.16,1,.3,1);
+}
+#frame{width:min(100vw,960px);inline-size:min(100vw,960px);max-inline-size:960px}
+.today.aisy-reading-canvas,.practice.aisy-reading-canvas{inline-size:min(100%,1120px);max-inline-size:1120px}
+#frame :is(.ege-hub,.progress-page,.profile-page,.plan-page).aisy-reading-canvas{inline-size:100%;max-inline-size:960px}
+#frame .ege-hub.aisy-reading-canvas{padding-inline:24px}
+#scr11 .profile-overview-art{display:none}
+#scr11 .asya-launcher[data-placement=header]{inline-size:64px;block-size:64px}
+#scr11 .asya-launcher[data-placement=header] > img{inline-size:64px;block-size:64px}
+body{background:var(--aisy-color-background)}
+::selection{background:var(--aisy-color-selection-soft);color:var(--aisy-color-text)}
+input,textarea{caret-color:var(--aisy-color-action-text)}
+#frame :where(button, a, input, textarea, select, summary) { -webkit-tap-highlight-color: transparent; }
+.screen{scrollbar-color:var(--aisy-color-border) var(--aisy-color-background);scrollbar-width:thin}
+.aisy-button{min-height:58px;transition:background-color 180ms,box-shadow 180ms,transform 180ms var(--asya-motion-ease)}
+.aisy-button:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+#scr16 :is(.ege-mock__action--primary,.ege-mock__confirm-primary){min-block-size:var(--aisy-button-height)}
+button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--aisy-color-focus);outline-offset:3px}
+.aisy-shell-header{border-bottom:0;height:calc(72px + env(safe-area-inset-top));padding-inline:max(24px,env(safe-area-inset-right))}
+.aisy-shell-header__copy strong{font-family:var(--aisy-font-friendly);font-size:23px;line-height:1.1;letter-spacing:-.03em}
+.aisy-shell-header__copy > span{font-size:14px;margin-top:3px}
+.aisy-shell-nav{border-top:1px solid var(--aisy-color-border);background:var(--aisy-color-background)}
+.aisy-shell-nav__list{gap:clamp(14px,5vw,68px)}
+.aisy-shell-nav__item{border-radius:0;transition:color 160ms,background-color 160ms}
+.aisy-shell-nav__item[aria-current=page]::before{height:3px;border-radius:0}
+.aisy-shell-nav__item:focus-visible,.aisy-shell-header__button:focus-visible,.aisy-shell-back:focus-visible{outline-offset:-3px}
+.aisy-shell-back{font-size:16px}
+.today-duration__option[aria-checked=true],.today-route__step[data-state=current] .today-route__marker{background:var(--aisy-button-background);color:var(--aisy-button-foreground);border-color:var(--aisy-button-background)}
+#aisy-practice .practice__header .asya-launcher[data-placement=header]{position:relative;inset:auto;display:inline-flex;gap:6px;width:auto;min-width:64px;height:auto;min-height:44px;margin-top:8px;padding:8px 12px;background:var(--aisy-color-surface-muted);border-radius:12px}
+#aisy-practice .practice__header .asya-launcher > img{display:none}
+#aisy-practice .practice__header .asya-launcher > span{position:static;inline-size:auto;block-size:auto;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;font-size:16px}
+.aisy-illustration{position:relative;margin:0;pointer-events:none;user-select:none;align-self:center;flex:none;overflow:visible;max-inline-size:100%;transform:translateY(var(--asya-depth-offset,0px))}
+.aisy-illustration[hidden]{display:none!important}
+.aisy-illustration img{display:block;inline-size:100%;block-size:100%;object-fit:contain;object-position:center;max-block-size:inherit;border-radius:14px}
+.aisy-illustration--hero{inline-size:360px;max-block-size:390px}
+.aisy-illustration--section{inline-size:240px;max-block-size:260px}
+.aisy-illustration--small{inline-size:96px;max-block-size:100px}
+/* Opaque atlas images stay on their own light paper; dark text/controls keep their theme. */
+:root[data-theme=dark] .aisy-illustration img{background:var(--asya-paper-ground)}
+.asya-launcher{min-inline-size:44px;min-block-size:44px;border:0;background:transparent;border-radius:12px;box-shadow:none}
+.asya-launcher > img{inline-size:38px;block-size:38px;object-position:center 22%;border-radius:12px}
+.asya-launcher:active{transform:translateY(1px)}
+.today__eyebrow,.practice__eyebrow,.practice-exam__eyebrow,.practice-recommendation__eyebrow,.ege-hub__eyebrow,.paper-page-header__eyebrow,.writing-route__eyebrow,.speaking-route__eyebrow,.first-launch__eyebrow{display:none}
+.words-route__eyebrow,.grammar-route__eyebrow,.reading-route__eyebrow,.listening-route__eyebrow{display:none}
+.writing-route__header{position:relative}
+#w_header_illustration{position:absolute;inset:0 0 auto auto;pointer-events:none}
+#w_header_illustration .aisy-illustration{inline-size:72px;max-block-size:72px}
+.writing-route:has(#w_editor:focus) #w_header_illustration,.writing-route:has(#w_revision_panel:not([hidden])) #w_header_illustration{display:none}
+#w_waiting_illustration{margin:0 auto 20px;inline-size:max-content}
+#rv_error_illustration,#rv_archive_illustration{float:inline-end;margin:0 0 12px 18px}
+.first-launch__signature{display:none}
+.first-launch{background:var(--aisy-color-background)}
+.first-launch::before,.first-launch__splash-mark::before{display:none}
+.first-launch__art img{object-fit:contain;border-radius:16px;filter:none;max-block-size:310px}
+.first-launch__art{background:transparent;box-shadow:none}
+.first-launch__art::before,.first-launch__art::after{display:none}
+.first-launch__paper{background:var(--aisy-color-background)}
+.asya-assistant__panel{max-inline-size:100%;border:0;border-radius:16px 16px 0 0;background:var(--aisy-color-background);box-shadow:12px 28px 75px rgb(30 16 11 / 20%)}
+.asya-assistant__presence{display:grid;grid-template-columns:170px minmax(0,1fr);gap:0;align-items:start;margin:16px 0 24px;isolation:isolate}
+.asya-assistant__art{position:relative;z-index:0;pointer-events:none}
+.asya-assistant__art .aisy-illustration{inline-size:170px;max-block-size:180px}
+.asya-assistant__note{position:relative;z-index:1;min-inline-size:0;margin:72px 0 0 -28px;padding:18px 20px;background:var(--aisy-color-surface-raised);border-radius:12px;box-shadow:6px 10px 22px light-dark(rgb(91 49 35 / 12%),rgb(0 0 0 / 22%))}
+.asya-assistant__state{border:0;border-block-start:1px solid var(--aisy-color-border);box-shadow:none;transform:none;border-radius:0;background:transparent;padding:12px 0 0;margin-block-start:12px}
+.asya-assistant__context{font-size:16px;line-height:1.5;margin:0}
+.asya-assistant__mark,.asya-assistant__eyebrow{display:none}
+.asya-assistant__header{grid-template-columns:1fr auto}
+.asya-assistant__keyboard input{font-size:18px;min-height:46px}
+.asya-assistant__panel:focus-within .asya-assistant__presence{scroll-margin-block:12px}
+.asya-assistant[data-state=off] .asya-assistant__state,.asya-assistant[data-state=paused] .asya-assistant__state,.asya-assistant[data-state=error] .asya-assistant__state{transform:none}
+#voiceTutorSheet .vtPresence{display:grid;grid-template-columns:90px minmax(0,1fr);gap:16px;align-items:center}
+#voiceTutorSheet .vtPresence .aisy-illustration{inline-size:90px;max-block-size:100px}
+#voiceTutorSheet .vtMark,#voiceTutorSheet .vtEyebrow{display:none}
+#voiceTutorSheet .vtPanel{border-radius:16px;box-shadow:12px 28px 70px rgb(30 16 11 / 20%)}
+@media(min-width:900px){.aisy-shell-header{padding-inline:40px}.aisy-shell-nav__item{min-inline-size:118px}}
+@media(max-width:640px){
+ #frame .ege-hub.aisy-reading-canvas{padding-inline:20px}
+ .aisy-shell-header{height:calc(72px + env(safe-area-inset-top));padding-inline:20px}.aisy-shell-header__copy strong{font-size:22px}.aisy-shell-header__brand img{width:43px;height:43px}
+ .aisy-shell-nav__list{gap:0}.aisy-shell-nav__item{flex:1;min-width:0}
+ .aisy-illustration--hero{inline-size:190px;max-block-size:215px}.aisy-illustration--section{inline-size:150px;max-block-size:170px}.aisy-illustration--small{inline-size:68px;max-block-size:76px}
+ .first-launch__art img{max-block-size:220px}.first-launch__copy h1{font-size:30px;line-height:1.15;letter-spacing:-.03em}
+ .asya-assistant__presence{grid-template-columns:110px minmax(0,1fr);margin:12px 0 18px}.asya-assistant__art .aisy-illustration{inline-size:144px;max-inline-size:none;max-block-size:150px}.asya-assistant__note{margin:84px 0 0 -16px;padding:14px 16px}.asya-assistant__state{font-size:15px;padding:10px 0 0}.asya-assistant__context{font-size:15px}.asya-assistant__disclosure{font-size:15px;line-height:1.5}
+ #w_header_illustration .aisy-illustration{inline-size:50px;max-block-size:55px}#w_header_illustration{inset-inline-end:0}.writing-route__header:has(#w_header_illustration:not([hidden])){padding-inline-end:64px}
+}
+@media(max-width:480px){
+ #voiceTutorSheet .vtPresence{grid-template-columns:minmax(0,1fr);gap:8px}
+ #voiceTutorSheet #voiceTutorIllustration{justify-self:center}
+ #voiceTutorSheet .vtPresence .aisy-illustration{inline-size:72px;max-block-size:80px}
+}
+@media(max-height:560px){.first-launch__art,.asya-assistant__presence .asya-assistant__art,#w_header_illustration{display:none}.asya-assistant__presence{grid-template-columns:1fr;margin-block:8px}.asya-assistant__note{margin:0}}
+@media(orientation:landscape) and (max-height:420px){#scr9 .speaking-route__header{margin-block:4px;padding-block:0;gap:4px 12px}#scr9 .speaking-action--secondary{min-height:44px;min-block-size:44px}}
+@media(prefers-reduced-motion:reduce){.aisy-illustration,.asya-assistant__state{transform:none!important}.aisy-button,.aisy-shell-nav__item{transition:none}.heroFloat{animation:none!important}}
+
+/* Tablet workspaces share one responsive shell in either orientation. */
+@media (min-width: 768px) {
+  #frame {
+    width: min(100vw, 1280px);
+    inline-size: min(100vw, 1280px);
+    max-inline-size: 1280px;
+  }
+
+  #frame :is(.ege-hub, .progress-page, .profile-page, .plan-page).aisy-reading-canvas {
+    max-inline-size: 1120px;
+    margin-inline: auto;
+  }
+
+  .aisy-shell-header { padding-inline: 32px; }
+  .aisy-shell-header__button { width: 48px; height: 48px; }
+  .aisy-shell-nav__list { max-inline-size: 560px; margin-inline: auto; gap: 12px; }
+  .aisy-shell-nav__item { font-size: 14px; }
+  .aisy-shell-back { padding-inline: 28px 64px; }
+
+  .asya-assistant__panel {
+    inset: 24px;
+    inline-size: min(760px, calc(100% - 48px));
+    block-size: fit-content;
+    max-block-size: calc(100% - 48px);
+    max-height: calc(100% - 48px);
+    margin: auto;
+    padding: 24px;
+    border-radius: 16px;
+    scrollbar-gutter: stable;
+    scroll-padding-block: 24px;
+  }
+
+  .asya-assistant__panel .asya-assistant__presence { margin-block: 8px 12px; }
+  .asya-assistant__panel .asya-assistant__note { margin-block-start: 32px; }
+  .asya-assistant__panel .asya-assistant__art .aisy-illustration { inline-size: 150px; max-block-size: 160px; }
+  .asya-assistant__panel .asya-assistant__disclosure { max-inline-size: 68ch; }
+  .asya-assistant__panel .asya-assistant__keyboard { scroll-margin-block: 24px; }
+  #voiceTutorSheet .vtPanel {
+    inline-size: min(760px, calc(100% - 48px));
+    inset-block-end: 24px;
+    max-block-size: calc(100% - 48px);
+    padding: 24px;
+    border-radius: 16px;
+    scroll-padding-block: 24px;
+  }
+
+  .first-launch__paper { max-inline-size: 1120px; margin-inline: auto; padding-inline: 32px; }
+  .first-launch__actions { inline-size: min(100%, 480px); justify-self: center; }
+  .first-launch__copy { max-inline-size: 560px; margin-inline: auto; }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .first-launch__view {
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: 28px;
+  }
+  .first-launch__view .first-launch__art { align-self: center; }
+  .first-launch__view .first-launch__art img {
+    width: min(52vw, 380px);
+    max-block-size: min(380px, 34dvh);
+  }
+}
+
+/* A landscape tablet keeps navigation beside the page, leaving height for work. */
+@media (min-width: 1100px) {
+  body.aisy-shell-top-level #frame > .screen.on {
+    inset-inline-start: 104px;
+    inline-size: calc(100% - 104px);
+    width: calc(100% - 104px);
+    bottom: 0;
+    height: calc(100% - 72px - var(--aisy-shell-inset-top));
+    block-size: calc(100% - 72px - var(--aisy-shell-inset-top));
+  }
+
+  body.aisy-shell-top-level .aisy-shell-nav {
+    inset: calc(72px + var(--aisy-shell-inset-top)) auto 0 0;
+    inline-size: 104px;
+    height: auto;
+    padding: 24px 8px max(16px, var(--aisy-shell-inset-bottom));
+    border-block-start: 0;
+    border-inline-end: 1px solid var(--aisy-color-border);
+  }
+
+  body.aisy-shell-top-level .aisy-shell-nav__list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: auto;
+    max-inline-size: none;
+  }
+
+  body.aisy-shell-top-level .aisy-shell-nav__item {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 76px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  body.aisy-shell-top-level .aisy-shell-nav__item[aria-current="page"] {
+    background: var(--aisy-color-selection-soft);
+  }
+
+  body.aisy-shell-top-level .aisy-shell-nav__item[aria-current="page"]::before {
+    inset-block: auto 7px;
+    inset-inline-start: calc(50% - 12px);
+    inline-size: 24px;
+  }
+
+  .first-launch__view {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    gap: 40px;
+    text-align: start;
+  }
+
+  .first-launch__copy { margin: 0; }
+  .first-launch__copy h1 { font-size: clamp(30px, 3vw, 40px); line-height: 1.12; }
+  .first-launch__art img { max-block-size: min(420px, 52dvh); }
+}
+
+@media (min-width: 768px) and (max-height: 560px) {
+  .asya-assistant__panel { inset: 12px; inline-size: min(760px, calc(100% - 24px)); max-block-size: calc(100% - 24px); max-height: calc(100% - 24px); padding: 16px 24px; gap: 12px; }
+  .asya-assistant__panel .asya-assistant__note { margin: 0; }
+  #voiceTutorSheet .vtPanel { inset-block-end: 12px; max-block-size: calc(100% - 24px); padding-block: 16px; }
+  .first-launch__view { grid-template-columns: 1fr; gap: 8px; }
+}

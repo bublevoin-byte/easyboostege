@@ -364,7 +364,7 @@ test('Writing corrupt or unsupported archived review fails closed without a prov
   await withWritingApp({ existingAttempt: {
     id: 91, username: 'owner-a', task_type: writingPayload.taskType,
     assignment: { from: 'Emily', stimulus: 'How are you? What do you study? What do you enjoy?', questionsTopic: 'her new flat' },
-    answer: writingPayload.answer, prompt_version: 'writing-v10',
+    answer: writingPayload.answer, prompt_version: 'writing-v99',
     request_fingerprint: writingRequestFingerprint(writingPayload), idempotency_key: key,
     status: 'completed', review: JSON.parse(writingReview), provider: 'old-provider',
     response_snapshot: { contractVersion: 'made-up-contract', review: JSON.parse(writingReview) },

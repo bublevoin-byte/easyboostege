@@ -197,23 +197,27 @@ test('core Voice Tutor consumes the versioned grammar catalog and generated voca
   assert.deepEqual(coreGrammarVoice(exams[0].gaps[0]), { id: 'core.g.exam.1.1', revision: 1 });
 });
 
-test('every immutable catalog registered by Grammar is automatically registered for Voice revisions', () => {
+test('every immutable Grammar item revision is addressable by Voice', () => {
   for (const catalog of Object.values(GRAMMAR_CATALOG_REGISTRY)) {
     for (const levels of Object.values(catalog.bank)) {
       for (const kind of ['c', 'c2', 'f', 'correction', 'transform']) {
         for (const item of levels[kind] || []) {
-          const voiceItem = getCanonicalVoiceTutorItem(item.id, catalog.revision);
+          const voiceItem = getCanonicalVoiceTutorItem(item.id, item.revision);
           assert.ok(voiceItem, `${catalog.version} ${item.id} is Voice-addressable`);
-          assert.equal(voiceItem.revision, catalog.revision);
+          assert.equal(voiceItem.revision, item.revision);
         }
       }
     }
     for (const exam of catalog.exams) {
       for (const gap of exam.gaps) {
-        assert.equal(getCanonicalVoiceTutorItem(gap.id, catalog.revision)?.revision, catalog.revision);
+        assert.equal(getCanonicalVoiceTutorItem(gap.id, gap.revision)?.revision, gap.revision);
       }
     }
   }
+  assert.equal(GRAMMAR_CATALOG.bank[1].f[7].revision, 4);
+  assert.equal(getCanonicalVoiceTutorItem('core.g.1.f.8', 4)?.revision, 4);
+  assert.equal(GRAMMAR_CATALOG.bank[1].c[0].revision, 3);
+  assert.equal(getCanonicalVoiceTutorItem('core.g.1.c.1', 3)?.revision, 3);
 });
 
 test('generated direct exercises expose stable server-owned definitions without client references', () => {

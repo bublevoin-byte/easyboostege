@@ -196,8 +196,10 @@ test('listening capsule uses one allowed transcript segment without exposing the
   assert.ok(capsule.item.context.text.length <= 600);
   assert.equal(JSON.stringify(capsule).includes('Ignore the canonical transcript'), false);
   assert.equal(JSON.stringify(capsule).includes('Five times a week'), false);
-  assert.deepEqual(capsule.checks.micro_check.answers, ['At nine', 'Nine']);
-  assert.deepEqual(capsule.checks.transfer_task.answers, ['Because it was raining and the bus was late', 'It was raining and the bus was late']);
+  assert.deepEqual(capsule.checks.micro_check.answers, ['b', 'вариант b', 'Doctors recommended sport']);
+  assert.deepEqual(capsule.checks.transfer_task.answers, ['a', 'вариант a', 'Offline directions']);
+  assert.equal(capsule.checks.micro_check.source_item_id, 'listening.alex-swimming.reason');
+  assert.equal(capsule.checks.transfer_task.source_item_id, 'listening-pilot-v1.interview.accessible-app.q7');
 });
 
 test('reading and listening adapters reject unbounded or unknown source context', () => {
@@ -405,8 +407,8 @@ for (const example of [
     correctFirstAnswer: 'They take a year off',
     answers: ['They start full-time careers', 'That children will not return to study', 'get better first-year marks', 'To plan the year carefully'],
     contextKind: 'source_excerpt',
-    microAnswer: 'At six',
-    transferAnswer: 'She took a year off',
+    microAnswer: 'They take a year off',
+    transferAnswer: 'They helped shelters and elderly people',
   },
   {
     module: 'listening',
@@ -417,8 +419,8 @@ for (const example of [
     correctFirstAnswer: 'Doctors recommended sport',
     answers: ['His friends invited him', 'Five times a week', 'He broke his arm', 'Win the city cup'],
     contextKind: 'transcript_segment',
-    microAnswer: 'At nine',
-    transferAnswer: 'Because it was raining and the bus was late',
+    microAnswer: 'Doctors recommended sport',
+    transferAnswer: 'Offline directions',
   },
 ]) {
   test(`${example.module} API binds a server-validated incorrect attempt and server-checks micro-check and transfer`, async () => {

@@ -77,7 +77,7 @@ test('a scored Writing error requires a distinct concrete teaching example', () 
   const parse = (error) => parseAndValidateWritingReview(JSON.stringify({
     ...REVIEW,
     errors: [error],
-  }), INPUT);
+  }), { ...INPUT, answer: 'people is ready' });
   const base = {
     title: 'Agreement', wrong: 'people is', right: 'people are', kind: 'err',
     note: 'A plural subject takes a plural verb.',
@@ -101,7 +101,7 @@ test('Writing criteria are canonicalized before a valid review is persisted or r
   assert.deepEqual(parsed.criteria.map((criterion) => criterion.name), REVIEW.criteria.map((criterion) => criterion.name));
 });
 
-test('stored pre-v9 Writing feedback is truthfully upcast without weakening live v9 parsing', () => {
+test('stored pre-v9 Writing feedback is truthfully upcast without weakening the live contract', () => {
   const legacy = {
     ...REVIEW,
     errors: [{
@@ -125,7 +125,7 @@ test('stored pre-v9 Writing feedback is truthfully upcast without weakening live
     /AI_RESPONSE_INVALID_SCHEMA/u,
   );
   assert.throws(
-    () => parseStoredWritingReview({ ...legacy, errors: [] }, INPUT, 'writing-v10'),
+    () => parseStoredWritingReview({ ...legacy, errors: [] }, INPUT, 'writing-v99'),
     /WRITING_STORED_PROMPT_VERSION_UNSUPPORTED/u,
   );
 });

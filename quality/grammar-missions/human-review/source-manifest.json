@@ -1,0 +1,989 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Human editor preparation; no approval",
+  "sourceHead": "aab22390b0b444f4a3dfced22348d26179bf6576",
+  "catalogVersion": "grammar-mission-pilot-v1",
+  "packSha256": "7fac090edc1e64da177cdfb923357a21337ece41555f643d996101c2484dd7b5",
+  "sourceSha256": {
+    "public/grammar-mission-packs/index.js": "98f8260e1bc3aaa9f2f7691997cc6db381f8a525d82683e7a851b54c3fc3a456",
+    "public/grammar-mission-packs/topic3-learning.js": "42055c7bac894d4eaf5b84e657812c606cc6098bd864c1aa0ecd9b4f60a15d39",
+    "public/grammar-mission-packs/topic3-initial.js": "034d0670551acf8c7b7f63d432a03f8cfc8ce7f9e83195cb8a5a3eb020333ff5",
+    "public/grammar-mission-packs/topic3-recall-a.js": "644710c9616ab27fceb0873f1c7239d4c134e1618236b267686e581262ffe834",
+    "public/grammar-mission-packs/topic3-recall-b.js": "67a2ac550ce677e7ec68ea51a5afa8ff92f17775feee52f80606daa53323f99b"
+  },
+  "counts": {
+    "items": 54,
+    "families": 54,
+    "worked": 4,
+    "response": 50,
+    "forms": 24,
+    "learningForms": 1,
+    "initialForms": 3,
+    "delayedForms": 10,
+    "maintenanceForms": 10
+  },
+  "itemRefs": [
+    {
+      "itemId": "g3.learning.w01_saturday_final",
+      "itemRevision": 1,
+      "familyId": "g3.family.w01_saturday_final",
+      "itemSha256": "d27588aeef72f442a9f40f3c28965d4ce6b293ef385567a740e82e4e210b80b6"
+    },
+    {
+      "itemId": "g3.learning.w02_hall_just_reopened",
+      "itemRevision": 1,
+      "familyId": "g3.family.w02_hall_just_reopened",
+      "itemSha256": "5fbf5d87d4fde9e6bb9626bd336b9839e0bd847787140690399d44df125bf7a9"
+    },
+    {
+      "itemId": "g3.learning.w03_last_month_visit",
+      "itemRevision": 1,
+      "familyId": "g3.family.w03_last_month_visit",
+      "itemSha256": "d52b29f71a5522d342de71e74ad829b2bef96459793bfad1b59e7ffa234ba332"
+    },
+    {
+      "itemId": "g3.learning.w04_dance_practice",
+      "itemRevision": 1,
+      "familyId": "g3.family.w04_dance_practice",
+      "itemSha256": "558c084cab97df22508d96f291b823fd9763e06ca83610783db0252acefa0a4e"
+    },
+    {
+      "itemId": "g3.learning.g01_friday_concert",
+      "itemRevision": 1,
+      "familyId": "g3.family.g01_friday_concert",
+      "itemSha256": "b345b754708f605c6b50a9ed575e7cf6915119de8d507b95acc0f7fad1d1817f"
+    },
+    {
+      "itemId": "g3.learning.g02_podcast_so_far",
+      "itemRevision": 1,
+      "familyId": "g3.family.g02_podcast_so_far",
+      "itemSha256": "84b4836729350f9ffde225ee92c57ea22950a98dbb501a76797a0be8a7e2176c"
+    },
+    {
+      "itemId": "g3.learning.g03_holiday_photo",
+      "itemRevision": 2,
+      "familyId": "g3.family.g03_holiday_photo",
+      "itemSha256": "1bcdbe288c031533b9afe552bf219718a116f6c8d708a68f4971b01edb8ca1c4"
+    },
+    {
+      "itemId": "g3.learning.g04_unbeaten_debater",
+      "itemRevision": 2,
+      "familyId": "g3.family.g04_unbeaten_debater",
+      "itemSha256": "c2e2f179a8fa401d3063b39f21a64ebad9109bd67c0b4b24b12fa90bd7b3cd84"
+    },
+    {
+      "itemId": "g3.learning.g05_closed_club_period",
+      "itemRevision": 1,
+      "familyId": "g3.family.g05_closed_club_period",
+      "itemSha256": "eabedfe33d186000e30b29d15fe4b4e7467c076ca68f51bd480a00eb393744c6"
+    },
+    {
+      "itemId": "g3.learning.g06_still_collecting",
+      "itemRevision": 1,
+      "familyId": "g3.family.g06_still_collecting",
+      "itemSha256": "b12b6e6796b856f3d0799a8cca96b7a49f75d031fde94f43b948373221c29c01"
+    },
+    {
+      "itemId": "g3.learning.r01_closed_library",
+      "itemRevision": 2,
+      "familyId": "g3.family.r01_closed_library",
+      "itemSha256": "c5774ff278c0cf49d42fbeede941cd19223135ef9a71f9602d00c7de407ba2ac"
+    },
+    {
+      "itemId": "g3.learning.r02_volunteer_since_autumn",
+      "itemRevision": 1,
+      "familyId": "g3.family.r02_volunteer_since_autumn",
+      "itemSha256": "556e4be344eb512cb5205e5800a6919cde43aa3cae6b88686782cf96ac2d2380"
+    },
+    {
+      "itemId": "g3.initial.a_ferry_service",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.a_ferry_service",
+      "itemSha256": "ed603a4a3810692cd058ea2e41586fc024be88d3385311a80e26767c58f1cb02"
+    },
+    {
+      "itemId": "g3.initial.a_river_level",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.a_river_level",
+      "itemSha256": "1ed93fccedf6e112366513b67924ae0ca6cfc49fa275c89819a7d5b8e4ca4e24"
+    },
+    {
+      "itemId": "g3.initial.a_printing_press",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.a_printing_press",
+      "itemSha256": "6279e113fc5ee95198af4a0b06f9999aeafacceb7f72469f0ec4e7f820d0521f"
+    },
+    {
+      "itemId": "g3.initial.a_jury_witnesses",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.a_jury_witnesses",
+      "itemSha256": "28ab5dfdd0c02781fec7dcf82fa8b36c4e250f3772185f059d18f2fedd4ef6c0"
+    },
+    {
+      "itemId": "g3.initial.b_lighthouse",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.b_lighthouse",
+      "itemSha256": "f8b7047990378302b803a295b47ac659fda27f26077a0c3bd2c8aeebaabfa568"
+    },
+    {
+      "itemId": "g3.initial.b_expedition_return",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.b_expedition_return",
+      "itemSha256": "26f37eb31c25b6098666b5e55958c1a002336b436f4791999da66e10ee87f33c"
+    },
+    {
+      "itemId": "g3.initial.b_postal_strike",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.b_postal_strike",
+      "itemSha256": "f3f1c9dd749a96d44385d2d1a1fa426d63ca6b301cf34c77d7fdb6108f46e7bc"
+    },
+    {
+      "itemId": "g3.initial.b_stage_rehearsal",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.b_stage_rehearsal",
+      "itemSha256": "8b1bd9b43acbb93c4e2faafd3db1129fe2f22249f004b0613f913b93e22f5511"
+    },
+    {
+      "itemId": "g3.initial.c_old_oak",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.c_old_oak",
+      "itemSha256": "2769453280564931ffeea9617aef2f1204d27d6276785eacb2427ff6ce1bfa21"
+    },
+    {
+      "itemId": "g3.initial.c_gallery_rule",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.c_gallery_rule",
+      "itemSha256": "47dda74e9c5566414c045ccde65fd9e9940f052b195bf3c557ce15418ad94824"
+    },
+    {
+      "itemId": "g3.initial.c_wreck_search",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.c_wreck_search",
+      "itemSha256": "677680efd3191ed0776a8a95dea395f348bcb30d2c937cc54996f90812118b5b"
+    },
+    {
+      "itemId": "g3.initial.c_childhood_friends",
+      "itemRevision": 1,
+      "familyId": "g3.family.initial.c_childhood_friends",
+      "itemSha256": "a9dee359b86f7845adef2c5544176bb997a1b1d740e1c9ff4f5b8f176844943c"
+    },
+    {
+      "itemId": "g3.recall.a.a_comet",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.a_comet",
+      "itemSha256": "11bf8015779107416024efeba54a7a8c5c9b26528418dcebd8a1b3b77634f925"
+    },
+    {
+      "itemId": "g3.recall.a.a_ambulance",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.a_ambulance",
+      "itemSha256": "e3eab5d9b0f501e84ba96eaff8185fbac0bc22a10cde5dc463306bc096b6f5f8"
+    },
+    {
+      "itemId": "g3.recall.a.a_treaty",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.a_treaty",
+      "itemSha256": "09760ebdee2caa8d817771332044a12a2aa6ecb2cbef8fb56cbfad3fb4664da2"
+    },
+    {
+      "itemId": "g3.recall.a.b_eclipse",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.b_eclipse",
+      "itemSha256": "047f985460426677f6027992be122808909bfcc438a04d894ad7d949b2caf737"
+    },
+    {
+      "itemId": "g3.recall.a.b_recipe",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.b_recipe",
+      "itemSha256": "50e74f4f889f1b9b9ac981cf1a20ad350f656412dfb2b89637e12bd5f557d00a"
+    },
+    {
+      "itemId": "g3.recall.a.b_island",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.b_island",
+      "itemSha256": "2e0f0db5ce332f1db7ed539ecfa4a5b9c17f164f069ec527ef8d3f0c00ba220b"
+    },
+    {
+      "itemId": "g3.recall.a.c_signal",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.c_signal",
+      "itemSha256": "11227159013914cfe4d4880d052bb04cbcadfe823775bca3bf38cc42e11c0e2f"
+    },
+    {
+      "itemId": "g3.recall.a.c_orchard",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.c_orchard",
+      "itemSha256": "699273378a6fd2115b0d24008fd1b7c9a5c1e5a4393363db5ff23b80fb372614"
+    },
+    {
+      "itemId": "g3.recall.a.c_balloon",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.c_balloon",
+      "itemSha256": "1743883052fc08ac42c09c7ed95fed83a50fc18e810d4e914ad2011e7b3ea48c"
+    },
+    {
+      "itemId": "g3.recall.a.d_clock",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.d_clock",
+      "itemSha256": "8b26e133fac899845107676ff5dbe9a607b004bfddecb761068d87bc179bf043"
+    },
+    {
+      "itemId": "g3.recall.a.d_detector",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.d_detector",
+      "itemSha256": "7c389e6f177b27b37e26c925149ce02c55d67bd10a4d347e201fdd87b2bc6777"
+    },
+    {
+      "itemId": "g3.recall.a.d_orbit",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.d_orbit",
+      "itemSha256": "636432c28f70030f6778ed71b2e3d115151661d06a95f6149faede74abe58434"
+    },
+    {
+      "itemId": "g3.recall.a.e_rocket",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.e_rocket",
+      "itemSha256": "de7544e9bc2cc1aeddafd974a95894e7f073637234291d19435dc63220e9c407"
+    },
+    {
+      "itemId": "g3.recall.a.e_hospital",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.e_hospital",
+      "itemSha256": "849321f21c2eb3587218b27d1cbd12febc811dff992bef35d6c9b718f4e2634a"
+    },
+    {
+      "itemId": "g3.recall.a.e_volcano",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.a.e_volcano",
+      "itemSha256": "0383fb7c5e3aaa6e7058b2647e26ec384ae03a1d3cd5a247e91fa44f85737426"
+    },
+    {
+      "itemId": "g3.recall.b.a_tunnel",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.a_tunnel",
+      "itemSha256": "ffc2f9cd9dae0d0d1c78acee375129b3d4290965b756df2702cde008f0e76270"
+    },
+    {
+      "itemId": "g3.recall.b.a_quarry",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.a_quarry",
+      "itemSha256": "4d678515c2162eed38889ac2c50dad7f41393f1a7e30d606fc1a5840a26f04f2"
+    },
+    {
+      "itemId": "g3.recall.b.a_summit",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.a_summit",
+      "itemSha256": "edaf1d1e48a0d999d2c1b6b7c3c9da00aaa01580c99c74b569a578ae62fd5882"
+    },
+    {
+      "itemId": "g3.recall.b.b_scene",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.b_scene",
+      "itemSha256": "cd02d013af8c630fbd5a6292f8bd42130a9a4170c0e4d051b4fe4710134e5bfc"
+    },
+    {
+      "itemId": "g3.recall.b.b_harness",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.b_harness",
+      "itemSha256": "2008471648393ac67bc44789ea739b4e588769a3a0e468cb8094e051c577a0e8"
+    },
+    {
+      "itemId": "g3.recall.b.b_fair",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.b_fair",
+      "itemSha256": "048b66fafd4e050d4a4d206752cbed6b2c68cdeda954e2c362ec0adf35d197d4"
+    },
+    {
+      "itemId": "g3.recall.b.c_emblem",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.c_emblem",
+      "itemSha256": "fed33cd4f122428c24c25b110a89c0d1967b6e482f36ac9268dc243e7937be7f"
+    },
+    {
+      "itemId": "g3.recall.b.c_reef",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.c_reef",
+      "itemSha256": "b0e2a4cfce725e93715684262036cb376fab6bd07dc60543ffaaefcb74b768cf"
+    },
+    {
+      "itemId": "g3.recall.b.c_lake",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.c_lake",
+      "itemSha256": "79a141c47de92362be5acfe10c6b40ad40c221b80321cd16082a5c058a3b7c23"
+    },
+    {
+      "itemId": "g3.recall.b.d_prototype",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.d_prototype",
+      "itemSha256": "77a4b412c39c1b007f07ba679168b2459032b3e6fe475542d201ae168edb7498"
+    },
+    {
+      "itemId": "g3.recall.b.d_artist",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.d_artist",
+      "itemSha256": "913b61f70d431b5b36f767d2cbea313f627229fbd4abab75f9cbf63bff88e7b1"
+    },
+    {
+      "itemId": "g3.recall.b.d_archive",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.d_archive",
+      "itemSha256": "9f4c31de7066a9415a5f36f9f4f1441fb6659975a6763126771deab58f46d389"
+    },
+    {
+      "itemId": "g3.recall.b.e_whale",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.e_whale",
+      "itemSha256": "0841048521075e74524f2412c0d4e6d11cb1c718fc54b5d4ea7301a23df9ef75"
+    },
+    {
+      "itemId": "g3.recall.b.e_beekeeper",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.e_beekeeper",
+      "itemSha256": "446295d67c7a378d4a3b77c408c4a742ed0466cac1f1432fc5939bd5eca55783"
+    },
+    {
+      "itemId": "g3.recall.b.e_claim",
+      "itemRevision": 2,
+      "familyId": "g3.family.recall.b.e_claim",
+      "itemSha256": "815e8d4639ba1178856daa11b84fcab8b6f7e347dd657f35cef7f2a79696578c"
+    }
+  ],
+  "formRefs": [
+    {
+      "formId": "g3.form.learning.a",
+      "formRevision": 2,
+      "formSha256": "d17bd7447845c7edaab06fcff6f59c6d305dd21f8ff052a42425cef4fa8ba1cf",
+      "mode": "guided",
+      "checkpointKind": null,
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.w01_saturday_final",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.w02_hall_just_reopened",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.w03_last_month_visit",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.w04_dance_practice",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g01_friday_concert",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g02_podcast_so_far",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g03_holiday_photo",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g04_unbeaten_debater",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g05_closed_club_period",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.g06_still_collecting",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.r01_closed_library",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.learning.r02_volunteer_since_autumn",
+          "itemRevision": 1
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.initial.a",
+      "formRevision": 1,
+      "formSha256": "caca45b4925eeea606b73ae1e085c1617956dd72eac5112c24d0f8afe3207a25",
+      "mode": "initial",
+      "checkpointKind": "initial",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.a_ferry_service",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.a_river_level",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.a_printing_press",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.a_jury_witnesses",
+          "itemRevision": 1
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.initial.b",
+      "formRevision": 1,
+      "formSha256": "cd467bd549ad704b5cf2c17aa9e6755c11abb82393184b7e7f13985a395c68e4",
+      "mode": "initial",
+      "checkpointKind": "initial",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.b_lighthouse",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.b_expedition_return",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.b_postal_strike",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.b_stage_rehearsal",
+          "itemRevision": 1
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.initial.c",
+      "formRevision": 1,
+      "formSha256": "55045e83c6fdb9112c2cd30f67b9675f27fd69df6aaf9e6e0559cd4259cc818e",
+      "mode": "initial",
+      "checkpointKind": "initial",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.c_old_oak",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.c_gallery_rule",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.c_wreck_search",
+          "itemRevision": 1
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.initial.c_childhood_friends",
+          "itemRevision": 1
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.a",
+      "formRevision": 2,
+      "formSha256": "dbf5800b308a34824488c3b41e64b796f713a87611442904c396612e785e1b1e",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_comet",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_ambulance",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_treaty",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.b",
+      "formRevision": 2,
+      "formSha256": "78d1e18038262774ec6cf1392ce0f961dd2e9eab8f822cb3799e2ae6e93587e8",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_eclipse",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_recipe",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_island",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.c",
+      "formRevision": 2,
+      "formSha256": "93168f5420e4edb868e78b9aa2d76852ee2fd4a7679a5b3c9e0499777102d0f1",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_signal",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_orchard",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_balloon",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.d",
+      "formRevision": 2,
+      "formSha256": "7055d4fa1a1f2963193874c9422d4173d9211c7412015a1add277f7468910131",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_clock",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_detector",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_orbit",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.e",
+      "formRevision": 2,
+      "formSha256": "19d287da37f6c26eef84b3d03fd89773b99b54ad87436e241d6181da926fae81",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_rocket",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_hospital",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_volcano",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.a",
+      "formRevision": 2,
+      "formSha256": "d7ab666e18fd970574dc9ce71f281d2bbf8e0858747f6870ddf417e0f34fec7c",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_tunnel",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_quarry",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_summit",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.b",
+      "formRevision": 2,
+      "formSha256": "c8e544e8013184ab8a7a386e115c0d7224f7a688e475e837de70ead6242ff086",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_scene",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_harness",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_fair",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.c",
+      "formRevision": 2,
+      "formSha256": "30c6540309b6947dfed47d4200224492fedcd705ebfd261dda58cea411d455eb",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_emblem",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_reef",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_lake",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.d",
+      "formRevision": 2,
+      "formSha256": "ee3fd5e17748ce10ac42616c576a2d77c130b30686269de914ffa047fd633b77",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_prototype",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_artist",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_archive",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.e",
+      "formRevision": 2,
+      "formSha256": "b695ccd15aa23c8219bce053c370ed2b39ce6e82a681031c8d27327a2650aa7c",
+      "mode": "delayed",
+      "checkpointKind": "delayed",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_whale",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_beekeeper",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_claim",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.maintenance.a",
+      "formRevision": 1,
+      "formSha256": "60e328837096f1fd4c34f6dcc7c2d482b702d66e29698485a23dd1759c5cfde3",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_comet",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_ambulance",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.a_treaty",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.maintenance.b",
+      "formRevision": 1,
+      "formSha256": "cff74fd33a333c283f3326829632cb3fecd916fead5c42e5d826d3442ce7851e",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_eclipse",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_recipe",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.b_island",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.maintenance.c",
+      "formRevision": 1,
+      "formSha256": "423c3299a670f29ebbb4e37d2c8b0060cf450c145dddec6b968b81b5b9f710e9",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_signal",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_orchard",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.c_balloon",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.maintenance.d",
+      "formRevision": 1,
+      "formSha256": "271fe83d1dd13c9492edefbe7c3b2a38c543e1dc15f9fdcb2cee5dc202626859",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_clock",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_detector",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.d_orbit",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.a.maintenance.e",
+      "formRevision": 1,
+      "formSha256": "af036d268774ddec3d75f7112f234abd15879c6c7efc5d72ff2b81cb1cbede70",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_rocket",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_hospital",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.a.e_volcano",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.maintenance.a",
+      "formRevision": 1,
+      "formSha256": "3687613d41e194b89bea6a8cfb558cedf1599af0d7627c04a4d57e65db613d6a",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_tunnel",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_quarry",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.a_summit",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.maintenance.b",
+      "formRevision": 1,
+      "formSha256": "d0f48a43dd528d55c3728806c934197a989d1ce9494c44027559c868c4064086",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_scene",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_harness",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.b_fair",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.maintenance.c",
+      "formRevision": 1,
+      "formSha256": "717e17f963707d26d5ace479ac4a75d66f74061bb165720c3d3de4248bbce9dd",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_emblem",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_reef",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.c_lake",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.maintenance.d",
+      "formRevision": 1,
+      "formSha256": "0aca655f244733df539f62478734ea14a8b84070dce987799f0831d266ba3a56",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_prototype",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_artist",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.d_archive",
+          "itemRevision": 2
+        }
+      ]
+    },
+    {
+      "formId": "g3.form.recall.b.maintenance.e",
+      "formRevision": 1,
+      "formSha256": "d202116d201fd5de59408b4b025b280dac805a7f3f680d0e090bc97758238c7d",
+      "mode": "maintenance",
+      "checkpointKind": "maintenance",
+      "itemRefs": [
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_whale",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_beekeeper",
+          "itemRevision": 2
+        },
+        {
+          "catalogVersion": "grammar-mission-pilot-v1",
+          "itemId": "g3.recall.b.e_claim",
+          "itemRevision": 2
+        }
+      ]
+    }
+  ]
+}

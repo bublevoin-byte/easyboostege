@@ -41,6 +41,7 @@ import { assertWordProgressRepositoryContract } from './support/word-progress-co
 import { assertPersonalWordsProgressRepositoryContract } from './support/personal-words-progress-contract.js';
 import { assertVocabularyAttemptRepositoryContract } from './support/vocabulary-attempt-contract.js';
 import { assertReadingReportRepositoryContract } from './support/reading-report-contract.js';
+import { assertFullReadingCommitContract } from './support/reading-full-commit-contract.js';
 import { assertSpeakingTask2SessionRepositoryContract } from './support/speaking-task2-session-contract.js';
 import { assertSpeakingTask3SessionRepositoryContract } from './support/speaking-task3-session-contract.js';
 import { assertSpeakingTask4SessionRepositoryContract } from './support/speaking-task4-session-contract.js';
@@ -48,6 +49,7 @@ import { assertFullSpeakingSessionRepositoryContract } from './support/speaking-
 import { assertSpeakingAssessmentQuotaContract } from './support/speaking-assessment-quota-contract.js';
 import { assertSpeakingAccentCalibrationRepositoryContract } from './support/speaking-accent-calibration-contract.js';
 import { assertWritingEvaluationClaimContract } from './support/writing-evaluation-claim-contract.js';
+import { assertWritingHistoryContract } from './support/writing-history-contract.js';
 import { assertGrammarMasteryProgressContract } from './support/grammar-mastery-progress-contract.js';
 import {
   assertEgeMockAssessmentRevisionExhaustionContract,
@@ -74,6 +76,95 @@ const SPEAKING_CATALOGS = [
 ];
 
 const connectionString = process.env.TEST_DATABASE_URL;
+
+test('PostgreSQL transcript-only speaking completes adaptive practice without a score or mastery evidence', { skip: !connectionString }, async () => {
+  const repository = createPostgresRepository(connectionString);
+  const stamp = Date.now();
+  const username = await repository.createTelegramUser(Number(`4${String(stamp).slice(-9)}`), `Transcript Practice ${stamp}`);
+  try {
+    await assertAdaptiveSessionRepositoryContract(assert, repository, username, { transcriptOnlySpeaking: true });
+  } finally {
+    await repository.deleteUserData(username);
+    await repository.close();
+  }
+});
+
+for (const estimateSpeakingStatus of ['estimated', 'feedback_only']) {
+  test(`PostgreSQL ${estimateSpeakingStatus} text speaking completes and replays as practice, never mastery`, { skip: !connectionString }, async () => {
+    const repository = createPostgresRepository(connectionString);
+    const telegramId = 1_700_000_000 + crypto.randomInt(1, 100_000_000);
+    const username = await repository.createTelegramUser(telegramId, 'Text Estimate Practice PG');
+    try {
+      await assertAdaptiveSessionRepositoryContract(assert, repository, username, { estimateSpeakingStatus });
+    } finally {
+      await repository.deleteUserData(username);
+      await repository.close();
+    }
+  });
+}
+
+test('PostgreSQL Asya conversations share voice quota and retain no graded evidence', { skip: !connectionString }, async () => {
+  const repository = createPostgresRepository(connectionString);
+  const client = new pg.Client({ connectionString });
+  const telegramId = 1_700_000_000 + crypto.randomInt(1, 100_000_000);
+  const limits = { dailySeconds: 600, monthlySeconds: 7200, sessionSeconds: 300 };
+  let owner;
+  try {
+    await client.connect();
+    owner = await repository.createTelegramUser(telegramId, 'Asya Conversation PG');
+    await repository.grantDays(telegramId, 30, 'Asya Conversation PG');
+    await repository.setEntitlement(owner, 'voice_tutor', {
+      startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 86400000),
+    });
+    const id = crypto.randomUUID(), key = `asya-pg-${crypto.randomUUID()}`;
+    const reservation = await repository.reserveVoiceTutorSession(owner, { id, idempotencyKey: key, limits, sessionKind: 'conversation' });
+    assert.equal(reservation.session.session_kind, 'conversation');
+    const replay = await repository.reserveVoiceTutorSession(owner, { id: crypto.randomUUID(), idempotencyKey: key, limits, sessionKind: 'conversation' });
+    assert.equal(replay.created, false); assert.equal(replay.session.id, id);
+    await assert.rejects(repository.reserveVoiceTutorSession(owner, { id: crypto.randomUUID(), idempotencyKey: `error-${crypto.randomUUID()}`, limits }), { code: 'VOICE_TUTOR_SESSION_ACTIVE' });
+    await assert.rejects(client.query("UPDATE voice_tutor_sessions SET outcome = 'resolved' WHERE id = $1", [id]), { code: '23514' });
+    const hash = crypto.randomBytes(32).toString('hex');
+    await repository.issueVoiceTutorProxyTicket(owner, id, { ticketHash: hash, idempotencyKey: key, expiresAt: new Date(Date.now() + 20000) });
+    const consumed = await repository.consumeVoiceTutorProxyTicket(owner, { ticketHash: hash,
+      provider: 'xai', model: 'grok-voice-think-fast-2.0', promptVersion: 'voice-tutor-error-v4', conversationPromptVersion: 'asya-conversation-v1' });
+    assert.equal(consumed.session.session_kind, 'conversation'); assert.equal(consumed.capsule, null);
+    await repository.activateVoiceTutorProxySession(owner, id);
+    const finalized = await repository.finalizeVoiceTutorProxySession(owner, id, {
+      inputAudioBytes: 48000, outputAudioBytes: 48000, confirmed: true, reason: 'completed', now: new Date(), limits,
+    });
+    assert.equal(finalized.usage.billable_seconds, 2);
+    const stored = await repository.getVoiceTutorSession(owner, id);
+    assert.equal(stored.prompt_version, 'asya-conversation-v1');
+    for (const field of ['capsule', 'capsule_id', 'nonce_hash', 'pedagogical_state', 'micro_check_passed', 'transfer_passed', 'outcome']) assert.equal(stored[field], null, field);
+    const unusedId = crypto.randomUUID();
+    await repository.reserveVoiceTutorSession(owner, { id: unusedId, idempotencyKey: `unused-${crypto.randomUUID()}`, limits, sessionKind: 'conversation' });
+    await repository.finishVoiceTutorSession(owner, unusedId, { limits, now: new Date() });
+    assert.equal((await repository.getVoiceTutorSession(owner, unusedId)).billable_seconds, 0);
+    assert.equal((await repository.getVoiceTutorAccess(owner, limits)).voice_tutor.daily_remaining_seconds, 598);
+    const exported = await repository.exportUserData(owner);
+    assert.equal(exported.voice_tutor_sessions.find(session => session.id === id).session_kind, 'conversation');
+  } finally {
+    if (owner) await repository.deleteUserData(owner).catch(() => {});
+    await repository.close(); await client.end();
+  }
+});
+
+test('PostgreSQL Writing history matches the bounded owner-isolated read contract', {
+  skip: !connectionString,
+}, async () => {
+  const repository = createPostgresRepository(connectionString);
+  const suffix = Number(Date.now().toString().slice(-7));
+  let owner, otherOwner;
+  try {
+    owner = await repository.createTelegramUser(76_000_000 + suffix, 'Writing History Owner');
+    otherOwner = await repository.createTelegramUser(77_000_000 + suffix, 'Writing History Other');
+    await assertWritingHistoryContract(assert, repository, owner, otherOwner);
+  } finally {
+    if (owner) await repository.deleteUserData(owner).catch(() => {});
+    if (otherOwner) await repository.deleteUserData(otherOwner).catch(() => {});
+    await repository.close();
+  }
+});
 
 test('Writing idempotency migration requires a complete key/fingerprint pair', async () => {
   const migration = await fs.readFile(new URL('../migrations/057_writing_evaluation_idempotency.sql', import.meta.url), 'utf8');
@@ -2280,6 +2371,21 @@ test('PostgreSQL Reading report rows match the shared bounded ownership contract
   }
 });
 
+test('PostgreSQL Reading full commitment is first-wins and atomic across replays and progress writes', { skip: !connectionString }, async () => {
+  const repository = createPostgresRepository(connectionString);
+  const owner = await repository.createTelegramUser(1_500_000_000 + crypto.randomInt(100_000_000), 'Reading commitment owner');
+  const other = await repository.createTelegramUser(1_600_000_000 + crypto.randomInt(100_000_000), 'Other Reading account');
+  try {
+    await assertFullReadingCommitContract(assert, repository, owner, other, {
+      task10: READING_TASK10_SETS[0], task11: READING_TASK11_SETS[0], task12_18: READING_TASK12_18_SETS[0],
+    });
+  } finally {
+    await repository.deleteUserData(owner);
+    await repository.deleteUserData(other);
+    await repository.close();
+  }
+});
+
 test('PostgreSQL progress matches the Grammar mastery persistence contract', { skip: !connectionString }, async () => {
   const repository = createPostgresRepository(connectionString);
   const raw = new pg.Client({ connectionString });
@@ -3155,6 +3261,17 @@ test('PostgreSQL repository persists the production data flow', { skip: !connect
       '056_vk_id_identity.sql',
       '057_writing_evaluation_idempotency.sql',
       '058_writing_evaluation_idempotency_aliases.sql',
+      '059_asya_conversation_sessions.sql',
+      '060_learning_reward_checks.sql',
+      '061_grammar_missions.sql',
+      '062_grammar_mission_retention.sql',
+      '063_grammar_mission_plan_intents.sql',
+      '064_writing_learning_sessions.sql',
+      '065_writing_deferred_provider_phases.sql',
+      '066_adaptive_deep_diagnostic_capacity.sql',
+      '067_android_vk_handoff.sql',
+      '068_reading_full_submissions_lookup.sql',
+      '069_aisy_password_auth.sql',
     ]);
 
     const username = await repository.createTelegramUser(telegramId, `Integration ${suffix}`);
@@ -3475,7 +3592,10 @@ test('PostgreSQL repository persists the production data flow', { skip: !connect
       endsAt: new Date(voiceFinishedAt.getTime() + 86_400_000),
     });
     const inactiveRecoveryMap = await repository.getVoiceTutorRecoveryMap(username, { limits: voiceLimits, now: recoveredAt });
-    assert.equal(inactiveRecoveryMap.voice_minutes.used_monthly, 2);
+    const sameUsageMonth = voiceNow.getUTCFullYear() === recoveredAt.getUTCFullYear()
+      && voiceNow.getUTCMonth() === recoveredAt.getUTCMonth();
+    assert.equal(inactiveRecoveryMap.voice_minutes.used_monthly, sameUsageMonth ? 2 : 0,
+      'the seven-day recovery check may fall into a new monthly quota period');
     assert.equal(inactiveRecoveryMap.voice_minutes.remaining_monthly, 0);
     assert.deepEqual(await repository.getVoiceTutorRecoveryMetrics(recoveredAt, { costMicrousdPerMinute: 50_000 }), {
       open: 0, recovered: 1, relapsed: 0, numerator: 1, denominator: 1, error_recovery_rate: 1,

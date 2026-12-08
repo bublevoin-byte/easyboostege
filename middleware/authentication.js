@@ -1,15 +1,21 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import {
+  androidCredentialDigest, hasAndroidAuthorization, isCookieFreeNativeRequest,
+} from '../security/android-session.js';
+import { bindResponseOwner, validateExpectedOwner } from './expected-owner.js';
 
 // Session handling lives here so routes never touch the JWT or the cookie directly.
 export function createAuthentication({
-  secret, sessionDays, monitoringToken, createSession, getUser, isSessionActive, secureCookies = false,
+  secret, sessionDays, monitoringToken, createSession, getUser, isSessionActive, getAndroidSession,
+  androidAudience = '', secureCookies = false,
 }) {
-  async function issueToken(username) {
+  async function issueToken(username, { verifiedLogin = false, learnerOnly = false } = {}) {
     const sid = crypto.randomUUID();
     const expiresAt = Date.now() + sessionDays * 86_400_000;
-    await createSession(sid, username, expiresAt);
-    return jwt.sign({ u: username, sid }, secret, { expiresIn: sessionDays + 'd' });
+    await createSession(sid, username, expiresAt, { verifiedLogin });
+    const claims = { u: username, sid, ...(learnerOnly ? { learnerOnly: true } : {}) };
+    return jwt.sign(claims, secret, { expiresIn: sessionDays + 'd' });
   }
 
   function readCookie(req, name) {
@@ -39,6 +45,13 @@ export function createAuthentication({
   }
 
   async function authenticateRequest(req) {
+    if (hasAndroidAuthorization(req)) {
+      const digest = androidCredentialDigest(req);
+      if (!digest || !androidAudience || !getAndroidSession || !isCookieFreeNativeRequest(req)) return null;
+      const identity = await getAndroidSession(digest, androidAudience);
+      if (!identity || !await getUser(identity.username)) return null;
+      return { ...identity, role: 'student', native: true };
+    }
     const header = req.headers.authorization || '';
     const token = (header.startsWith('Bearer ') ? header.slice(7) : '') || readCookie(req, 'eb_token');
     const claims = jwt.verify(token, secret);
@@ -48,7 +61,7 @@ export function createAuthentication({
     if (claims.sid && !await isSessionActive(claims.sid, username)) return null;
     return {
       username,
-      role: user.role || 'student',
+      role: claims.learnerOnly === true ? 'student' : user.role || 'student',
       sessionId: claims.sid || null,
       token,
     };
@@ -64,6 +77,14 @@ export function createAuthentication({
       req.role = authenticated.role;
       req.sessionId = authenticated.sessionId;
       req.authToken = authenticated.token;
+      if (authenticated.native) {
+        req.androidSession = true;
+        if (req.path !== '/api/v1/me' && req.get('x-easyboost-expected-owner') == null) {
+          return res.status(400).json({ error: { code: 'EXPECTED_OWNER_REQUIRED', message: 'Expected account is required.' } });
+        }
+        if (!validateExpectedOwner(req, res)) return;
+        bindResponseOwner(res, req.user);
+      }
       next();
     } catch (error) {
       res.status(401).json({ error: 'Требуется вход' });

@@ -7,6 +7,8 @@ import {
   GRAMMAR_CATALOG_REGISTRY,
   GRAMMAR_CATALOG_V1,
   GRAMMAR_CATALOG_V2,
+  GRAMMAR_CATALOG_V3,
+  GRAMMAR_CATALOG_V4,
   createGrammarCatalog,
   getGrammarCatalog,
   getGrammarCatalogRuntime,
@@ -28,8 +30,8 @@ function generatedVoice(kind, index) {
 test('versioned grammar catalog preserves every built-in topic, exercise and exam gap', () => {
   const coverage = grammarCatalogCoverage(GRAMMAR_CATALOG);
 
-  assert.equal(GRAMMAR_CATALOG.version, 'grammar-core-v3');
-  assert.equal(GRAMMAR_CATALOG.revision, 3);
+  assert.equal(GRAMMAR_CATALOG.version, 'grammar-core-v5');
+  assert.equal(GRAMMAR_CATALOG.revision, 5);
   assert.equal(coverage.groups, 4);
   assert.equal(coverage.topics, 20);
   assert.equal(coverage.exercises, 665);
@@ -39,7 +41,7 @@ test('versioned grammar catalog preserves every built-in topic, exercise and exa
   assert.equal(coverage.itemIds.length, 683);
   assert.equal(new Set(coverage.itemIds).size, 683);
   assert.deepEqual(coverage.byTopic[1], { c: 8, c2: 0, f: 8, correction: 8, transform: 8, total: 32 });
-  assert.equal(coverage.contentFingerprint, 'fnv1a32:a26bf36f');
+  assert.equal(coverage.contentFingerprint, 'fnv1a32:5e6f0cc8');
   assert.equal(coverage.legacyContentFingerprint, 'fnv1a32:45cee292');
 
   assert.equal(GRAMMAR_CATALOG.bank[1].c[0].id, 'core.g.1.c.1');
@@ -56,7 +58,9 @@ test('versioned grammar catalog preserves every built-in topic, exercise and exa
     for (const kind of ['c', 'c2', 'f']) {
       levels[kind].forEach((item, index) => {
         assert.equal(item.id, `core.g.${topicId}.${kind}.${index + 1}`);
-        assert.equal(item.revision, 3);
+        const changedQuestion = kind === 'f' && index === 7 && [1, 2, 3].includes(Number(topicId));
+        const diagnosticExample = kind === 'f' && index === 0 && topicId === '1';
+        assert.equal(item.revision, diagnosticExample ? 5 : changedQuestion ? 4 : 3);
         assert.ok(item.e.trim(), `${item.id} explanation`);
         const answers = item.type === 'choice' ? [item.o[item.a]] : item.ans;
         assert.ok(answers.every((answer) => answer.trim()), `${item.id} answers`);
@@ -74,11 +78,17 @@ test('versioned grammar catalog preserves every built-in topic, exercise and exa
   });
 });
 
-test('the immutable registry keeps the exact legacy catalogs addressable beside current v3', () => {
-  assert.deepEqual(Object.keys(GRAMMAR_CATALOG_REGISTRY), ['grammar-core-v1', 'grammar-core-v2', 'grammar-core-v3']);
+test('the immutable registry keeps v1–v4 addressable beside current v5', () => {
+  assert.deepEqual(Object.keys(GRAMMAR_CATALOG_REGISTRY), [
+    'grammar-core-v1', 'grammar-core-v2', 'grammar-core-v3', 'grammar-core-v4', 'grammar-core-v5',
+  ]);
   assert.equal(getGrammarCatalog('grammar-core-v1'), GRAMMAR_CATALOG_V1);
   assert.equal(getGrammarCatalog('grammar-core-v2'), GRAMMAR_CATALOG_V2);
-  assert.equal(getGrammarCatalog('grammar-core-v3'), GRAMMAR_CATALOG);
+  assert.equal(getGrammarCatalog('grammar-core-v3'), GRAMMAR_CATALOG_V3);
+  assert.equal(getGrammarCatalog('grammar-core-v4'), GRAMMAR_CATALOG_V4);
+  assert.equal(getGrammarCatalog('grammar-core-v5'), GRAMMAR_CATALOG);
+  assert.equal(grammarCatalogCoverage(GRAMMAR_CATALOG_V4).contentFingerprint, 'fnv1a32:e64793df');
+  assert.equal(grammarCatalogCoverage(GRAMMAR_CATALOG_V3).contentFingerprint, 'fnv1a32:a26bf36f');
   assert.equal(grammarCatalogCoverage(GRAMMAR_CATALOG_V1).exercises, 200);
   assert.equal(grammarCatalogCoverage(GRAMMAR_CATALOG_V1).contentFingerprint, 'fnv1a32:45cee292');
   assert.equal(GRAMMAR_CATALOG_V2.revision, 2);

@@ -57,10 +57,11 @@ test('wake matching rejects other names and every bounded exit requires wake nam
 
 test('diagnostic and full mock refuse answer help while keeping technical timer and navigation help', () => {
   const diagnostic = projectAsyaContext({ screenId: 'scr10', diagnosticActive: true });
+  const relocatedDiagnostic = projectAsyaContext({ screenId: 'aisy-plan', diagnosticActive: true });
   const mock = projectAsyaContext({ screenId: 'scr16', mockActive: true });
   const practice = projectAsyaContext({ screenId: 'scr3' });
 
-  for (const strict of [diagnostic, mock]) {
+  for (const strict of [diagnostic, relocatedDiagnostic, mock]) {
     assert.equal(strict.answerHelpAllowed, false);
     assert.deepEqual(authorizeAsyaRequest(strict, { kind: 'answer' }), {
       allowed: false,
@@ -74,6 +75,39 @@ test('diagnostic and full mock refuse answer help while keeping technical timer 
   assert.equal(authorizeAsyaRequest(practice, { kind: 'answer' }).allowed, true);
 });
 
+test('installed Asya reads an active diagnostic from the dedicated plan and refuses a typed answer request', () => {
+  function element() {
+    const children = new Map();
+    return {
+      dataset: {}, hidden: false, isConnected: true, value: '', listeners: {},
+      setAttribute() {}, append() {}, focus() {},
+      addEventListener(name, listener) { this.listeners[name] = listener; },
+      querySelector(selector) { if (!children.has(selector)) children.set(selector, element()); return children.get(selector); },
+    };
+  }
+  const frame = element(), diagnostic = element();
+  diagnostic.dataset.diagnosticId = 'active-diagnostic';
+  const nodes = new Map([['frame', frame], ['adaptive_diagnostic', diagnostic]]);
+  const document = {
+    getElementById: (id) => nodes.get(id) || null,
+    createElement: element,
+    addEventListener() {},
+  };
+  const assistant = installAsyaAssistant({ document, currentScreen: () => 'aisy-plan', registerRouteHook() {},
+    schedule: () => null, cancelSchedule() {}, voiceTutorBridge: {} });
+  assistant.open();
+  assert.equal(assistant.context().id, 'diagnostic');
+  assert.equal(assistant.context().voiceBridgeAllowed, false);
+  assistant.root.querySelector('#asya-input').value = 'Ася, какой здесь правильный ответ?';
+  assistant.root.querySelector('#asya-keyboard').listeners.submit({ preventDefault() {} });
+  assert.match(assistant.root.querySelector('#asya-reply').textContent, /не подсказывает ответы/u);
+  nodes.set('adaptive_diagnostic_form', { hidden: true });
+  nodes.set('adaptive_diagnostic_complete', { hidden: true });
+  assert.equal(assistant.context().answerHelpAllowed, true, 'completed and expired diagnostics do not retain an active help restriction');
+  diagnostic.hidden = true;
+  assert.equal(assistant.context().answerHelpAllowed, true, 'normal plan navigation does not inherit a hidden diagnostic restriction');
+});
+
 test('typed and keyboard alternatives classify strict-safe requests without sending content anywhere', () => {
   assert.equal(typeof installAsyaAssistant, 'function');
   assert.equal(classifyAsyaRequest('Сколько осталось на таймере?').kind, 'timer');
@@ -82,7 +116,7 @@ test('typed and keyboard alternatives classify strict-safe requests without send
   assert.equal(classifyAsyaRequest('Какой здесь правильный ответ?').kind, 'answer');
 });
 
-test('assistant surface is contextual, token-driven, offline-safe and makes no persistence or provider calls', async () => {
+test('assistant surface delegates explicit voice to the live controller and keeps local help offline-safe', async () => {
   const [source, launcher, styles, main, markup, worker, privacy] = await Promise.all([
     fs.readFile(new URL('../public/asya-assistant.js', import.meta.url), 'utf8'),
     fs.readFile(new URL('../public/asya-launcher.js', import.meta.url), 'utf8'),
@@ -100,12 +134,14 @@ test('assistant surface is contextual, token-driven, offline-safe and makes no p
   assert.match(source, /id="asya-microphone" class="aisy-button asya-assistant__microphone"/u);
   assert.match(source, /type="submit" class="aisy-button aisy-button--secondary"/u);
   assert.match(source, /id="asya-finish" class="aisy-button aisy-button--secondary asya-assistant__finish"/u);
-  assert.match(source, /const visualState = bridgePending \? 'connecting' : conversation\.state/u);
-  assert.match(source, /stateNode\.setAttribute\('aria-busy', String\(bridgePending\)\)/u);
-  assert.match(source, /close\('finish', \{ restoreFocus: false \}\)/u);
-  assert.match(source, /только в открытом приложении/iu);
-  assert.match(source, /передаётся внешнему AI-провайдеру/iu);
-  assert.match(source, /полный transcript не сохраняются/iu);
+  assert.match(source, /const visualState = \{checking:'connecting'/u);
+  assert.match(source, /node\('#asya-state'\)\.setAttribute\('aria-busy', String\(busy\)\)/u);
+  assert.match(source, /registerAuthorityReset\(\(\) => close\('leave', \{ restoreFocus: false \}\)\)/u);
+  assert.match(source, /не работает в фоне/iu);
+  assert.match(source, /передаются внешнему AI-провайдеру xAI/iu);
+  assert.match(source, /не сохраняет исходное аудио и полный текст разговора/iu);
+  assert.match(source, /live\.start\(\)/u);
+  assert.doesNotMatch(source, /voiceTutorBridge|control\.click\(\)/u);
   assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|fetch\(|api\(|WebSocket|SpeechRecognition/u);
   assert.match(styles, /min-(?:width|height):\s*var\(--aisy-touch-target\)/u);
   assert.match(styles, /right:\s*calc\(var\(--aisy-space-4\) \+ env\(safe-area-inset-right\)\)/u);
@@ -120,6 +156,7 @@ test('assistant surface is contextual, token-driven, offline-safe and makes no p
   assert.match(launcher, /import\('\.\/asya-assistant\.js'\)/u);
   assert.match(markup, /href="\/asya-assistant\.css"/u);
   for (const path of ['/asya-assistant.css', '/asya-assistant.js']) assert.match(worker, new RegExp(`'${path}'`, 'u'));
-  assert.match(privacy, /имя «Ася»[\s\S]*?работает[\s\S]*?открыто/iu);
+  assert.match(privacy, /Ася работает только в намеренно открытой сессии/iu);
+  assert.match(privacy, /не создаёт оценку, проверенную попытку/iu);
   assert.doesNotMatch(source, /OS-wide|background wake|Siri|Алиса/u);
 });

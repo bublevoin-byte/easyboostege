@@ -24,7 +24,10 @@ import { SPEAKING_TASK2_CATALOG } from '../../public/content/speaking/task2-v1.j
 import { SPEAKING_TASK3_CATALOG } from '../../public/content/speaking/task3-v1.js';
 import { SPEAKING_TASK4_CATALOG } from '../../public/content/speaking/task4-v1.js';
 import { publicSpeakingReview, scoreSpeakingTask } from '../../speaking/fipi-scoring.js';
+import { publicSpeakingTranscriptFeedback, SPEAKING_TRANSCRIPT_PROMPT_VERSION } from '../../ai/speaking-transcript.js';
 import { readingAdaptiveAttemptMetadata } from './reading-adaptive-attempt.js';
+import { speakingEstimateReviewFixture } from './speaking-estimate-fixture.js';
+import { SPEAKING_ESTIMATE_VERSION } from '../../public/speaking-estimate-contract.js';
 
 function adaptiveSpeakingReview(taskType) {
   const semanticFacts = taskType === 1 ? {
@@ -69,7 +72,9 @@ function adaptiveSpeakingReview(taskType) {
   };
 }
 
-async function createAdaptiveSpeakingAttempt(repository, username, block, now) {
+async function createAdaptiveSpeakingAttempt(repository, username, block, now, {
+  transcriptOnly = false, estimateStatus = null, adaptiveAssignment = null, assert = null,
+} = {}) {
   const descriptor = adaptiveSpeakingTask(block.contentRef);
   const catalogs = {
     1: SPEAKING_TASK1_CATALOG, 2: SPEAKING_TASK2_CATALOG,
@@ -78,9 +83,20 @@ async function createAdaptiveSpeakingAttempt(repository, username, block, now) {
   const catalog = catalogs[descriptor?.taskNumber] || null;
   if (!catalog) throw new Error('ADAPTIVE_SPEAKING_FIXTURE_INVALID');
   const assign = repository[`assignSpeakingTask${descriptor.taskNumber}Session`].bind(repository);
-  const session = await assign(username, {
-    catalogId: catalog.id, catalogRevision: catalog.revision, tasks: catalog.tasks, now,
-  });
+  const options = { catalogId: catalog.id, catalogRevision: catalog.revision, tasks: catalog.tasks, now };
+  let session = await assign(username, options);
+  const ordinarySessionId = session.id;
+  if (adaptiveAssignment) {
+    await assert.rejects(() => assign(username, {
+      ...options, adaptiveAssignment: { ...adaptiveAssignment, expectedRevision: adaptiveAssignment.expectedRevision - 1 },
+    }), { code: 'SPEAKING_ADAPTIVE_ASSIGNMENT_STALE' });
+    const first = await assign(username, { ...options, adaptiveAssignment });
+    const replay = await assign(username, { ...options, adaptiveAssignment });
+    assert.notEqual(first.id, session.id, 'free practice and the adaptive block have different assignment identities');
+    assert.equal(replay.id, first.id, 'retrying an uncertain adaptive issue must replay the same assignment');
+    assert.equal(replay.task_id, first.task_id);
+    session = first;
+  }
   if (descriptor.taskNumber === 1) {
     await repository.completeSpeakingTask1Session(username, session.id, {
       recordingDurationSeconds: 60, micCheck: 'passed', localPlayback: true, selfRating: 'steady',
@@ -101,18 +117,40 @@ async function createAdaptiveSpeakingAttempt(repository, username, block, now) {
       recordingDurationSeconds: 60, micCheck: 'passed', localPlayback: true, selfRating: 'steady',
     }, { now });
   }
+  const estimate = estimateStatus && descriptor.taskNumber !== 1;
+  const promptVersion = estimate ? SPEAKING_ESTIMATE_VERSION
+    : transcriptOnly ? SPEAKING_TRANSCRIPT_PROMPT_VERSION : 'contract-speaking-v1';
   const claimed = await repository.claimSpeakingEvaluation(username, {
     taskType: descriptor.taskNumber, assignment: {}, transcript: 'A complete contract transcript.',
-  }, 'contract-speaking-v1', crypto.randomUUID().replaceAll('-', '').padEnd(64, '0').slice(0, 64), {
+  }, promptVersion, crypto.randomUUID().replaceAll('-', '').padEnd(64, '0').slice(0, 64), {
     now,
     source: {
       sessionId: session.id, taskRef: session.task_id, taskRevision: session.task_revision,
       catalogId: session.catalog_id, catalogRevision: session.catalog_revision, assistanceUsed: false,
     },
   });
+  if (adaptiveAssignment) {
+    assert.deepEqual(await repository.getSpeakingLearningAttempts(username, {
+      completedSessionId: session.id, limit: 1,
+    }), [], 'an assessment in progress cannot be presented as a confirmed review');
+  }
   await repository.finishSpeakingAttempt(claimed.attempt.id, {
-    status: 'completed', review: adaptiveSpeakingReview(descriptor.taskNumber),
+    status: 'completed', review: estimate ? speakingEstimateReviewFixture(descriptor.taskNumber, {
+      uncertain: estimateStatus === 'feedback_only',
+    }) : transcriptOnly
+      ? publicSpeakingTranscriptFeedback({ taskType: descriptor.taskNumber, transcript: 'A complete contract transcript.' }, {
+        verdict: 'Текст ответа разобран.', good: [], fix: [],
+      }) : adaptiveSpeakingReview(descriptor.taskNumber),
   });
+  if (adaptiveAssignment) {
+    const confirmed = await repository.getSpeakingLearningAttempts(username, {
+      completedSessionId: session.id, limit: 1,
+    });
+    assert.equal(confirmed[0]?.attemptId, claimed.attempt.id);
+    assert.deepEqual(await repository.getSpeakingLearningAttempts(username, {
+      completedSessionId: ordinarySessionId, limit: 1,
+    }), [], 'a definitive result belongs only to its source session');
+  }
   return { type: 'speaking', id: claimed.attempt.id };
 }
 
@@ -126,7 +164,10 @@ function reverseObjectKeys(value) {
 
 export async function assertAdaptiveSessionRepositoryContract(assert, repository, username, {
   beforeSpeakingBind = null,
+  transcriptOnlySpeaking = false,
+  estimateSpeakingStatus = null,
 } = {}) {
+  const transcriptPractice = transcriptOnlySpeaking || Boolean(estimateSpeakingStatus);
   const executionTokenSecret = 'adaptive-contract-secret-32-characters';
   const instant = new Date(Date.now() - 2 * 60 * 60_000);
   const owner = await repository.getUser(username);
@@ -140,7 +181,7 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
     targetExam: 'ege_english', targetScore: 85, examDate: '2027-06-01', weeklyMinutes: 300,
     now: instant,
   })).goal;
-  const racePriorityAttempts = beforeSpeakingBind
+  const racePriorityAttempts = beforeSpeakingBind || transcriptPractice
     ? EGE_SKILL_TAXONOMY.skills
       .filter((skill) => skill.module !== 'speaking')
       .flatMap((skill, skillIndex) => Array.from({ length: 3 }, (_, evidenceIndex) => {
@@ -374,6 +415,7 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
   let executionRevision = 0;
   let minute = 1;
   const executionBase = instant;
+  const estimatedTaskTypes = new Set();
   for (const block of replaced.session.blocks) {
     const stepTime = new Date(executionBase.getTime() + minute * 60_000);
     minute += 1;
@@ -429,7 +471,12 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
       } else if (block.module === 'speaking') {
         attempt = await createAdaptiveSpeakingAttempt(
           repository, username, block, new Date(claimIssuedAt.getTime() + 1_000),
+          { transcriptOnly: transcriptPractice, estimateStatus: estimateSpeakingStatus, assert,
+            adaptiveAssignment: { sessionId: replaced.session.id, blockId: block.id, expectedRevision: executionRevision } },
         );
+        if (estimateSpeakingStatus && Number(block.launch.taskNumber) !== 1) {
+          estimatedTaskTypes.add(Number(block.launch.taskNumber));
+        }
       } else {
         const attemptId = crypto.randomUUID();
         const recorded = await repository.recordModuleAttemptWithAdaptiveClaim(username, {
@@ -471,8 +518,13 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
           now: new Date(stepTime.getTime() + 1_000),
         });
         assert.equal(bound.created, true);
-        assert.equal(bound.evidenceQuality, attempt.type === 'speaking'
+        assert.equal(bound.evidenceQuality, attempt.type === 'speaking' && !transcriptPractice
           ? 'server_verified_unassisted' : 'server_verified_assisted');
+        const rebound = await repository.bindAdaptiveLearningServerAttempt(username, {
+          sessionId: replaced.session.id, executionClaim: token, attempt,
+        });
+        assert.equal(rebound.created, false);
+        assert.equal(rebound.evidenceQuality, bound.evidenceQuality);
       }
       const recoveryCurrent = await repository.getAdaptiveLearningSessionExecution(
         username, replaced.session.id,
@@ -508,6 +560,13 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
       sessionId: replaced.session.id, blockId: block.id,
       expectedRevision: executionRevision, attempt, now: stepTime,
     });
+    if (transcriptPractice && attempt?.type === 'speaking') {
+      assert.equal(context.source.evidence_quality, 'server_verified_assisted');
+      assert.equal(context.source.evidence_context, 'ai_assisted_review');
+      const sources = await repository.getAdaptiveLearningEvidenceSources(username);
+      assert.equal(sources.attempts.some((item) => item.module === 'speaking'), false,
+        'transcript practice must not create numeric mastery evidence');
+    }
     const eventShape = {
       block_id: block.id, block_kind: block.kind, module: block.module,
       skill_id: block.skillId, activity_id: block.activityId,
@@ -551,6 +610,21 @@ export async function assertAdaptiveSessionRepositoryContract(assert, repository
       eventId: crypto.randomUUID(),
     }), /ADAPTIVE_SESSION_REVISION_CONFLICT/u);
     executionRevision += 1;
+  }
+
+  if (estimateSpeakingStatus) {
+    assert.ok(estimatedTaskTypes.size > 0, 'fixture must complete at least one estimated task');
+    const history = await repository.getSpeakingLearningAttempts(username);
+    const estimates = history.filter((item) => item.scoringVersion === SPEAKING_ESTIMATE_VERSION);
+    assert.ok(estimates.length > 0);
+    assert.ok(estimates.every((item) => item.status === estimateSpeakingStatus
+      && item.masteryEligible === false && item.promptVersion === SPEAKING_ESTIMATE_VERSION));
+    for (const item of estimates) {
+      assert.equal(item.score, estimateSpeakingStatus === 'estimated' ? item.maxScore - 1 : null);
+      assert.deepEqual(item.criteria.map(({ name, score, maxScore, explanation }) => (
+        { name, score, maxScore, explanation }
+      )), item.review.criteria);
+    }
   }
 
   const finishTime = new Date(executionBase.getTime() + minute * 60_000);

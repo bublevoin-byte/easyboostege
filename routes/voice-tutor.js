@@ -434,9 +434,17 @@ export function createVoiceTutorRoutes({
   privacyPolicyVersion = '',
   realtimePolicy = null,
   sessionStartLimiter = (_req, _res, next) => next(),
+  strictSessionActive = async () => false,
 }) {
   const router = express.Router();
   const { auth } = authentication;
+
+  async function requireNonStrictSession(req, res, next) {
+    try {
+      if (await strictSessionActive(req.user)) return res.status(409).json({ error: { code: 'ASYA_STRICT_SESSION_ACTIVE', message: 'Сначала завершите диагностику или пробный ЕГЭ.' } });
+      return next();
+    } catch (error) { return next(error); }
+  }
 
   async function issueProxyTicket(username, sessionId, idempotencyKey, {
     reissue = false, nextNonceHash = null, sessionExpiresAt = null,
@@ -523,7 +531,7 @@ export function createVoiceTutorRoutes({
     ? authentication.requireRole('admin')
     : (req, res) => res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Недостаточно прав.' } });
 
-  router.post('/api/v1/voice-tutor/rule-discoveries', auth, async (req, res, next) => {
+  router.post('/api/v1/voice-tutor/rule-discoveries', auth, requireNonStrictSession, async (req, res, next) => {
     const parsed = parseRuleDiscovery(req.body);
     if (!parsed) return sendVoiceTutorError({ code: 'TRUSTED_RULE_REQUEST_INVALID' }, res, next);
     const claimId = crypto.randomUUID();
@@ -684,6 +692,7 @@ export function createVoiceTutorRoutes({
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Передайте корректный Idempotency-Key.' } });
     }
     try {
+      if (await strictSessionActive(req.user)) return res.status(409).json({ error: { code: 'ASYA_STRICT_SESSION_ACTIVE', message: 'Сначала завершите диагностику или пробный ЕГЭ.' } });
       const tracer = parseTracerRequest(req.body);
       if (tracer === false) {
         return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Передайте только server-issued pointer разбора.' } });
@@ -814,7 +823,7 @@ export function createVoiceTutorRoutes({
     }
   });
 
-  router.post('/api/v1/voice-tutor/sessions/:sessionId/realtime-ticket', auth, async (req, res, next) => {
+  router.post('/api/v1/voice-tutor/sessions/:sessionId/realtime-ticket', auth, requireNonStrictSession, async (req, res, next) => {
     if (!SESSION_ID.test(req.params.sessionId)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR' } });
     const idempotencyKey = String(req.headers['idempotency-key'] || '');
     if (!IDEMPOTENCY_KEY.test(idempotencyKey) || !req.body || typeof req.body !== 'object'
@@ -859,7 +868,7 @@ export function createVoiceTutorRoutes({
     } catch (error) { return sendVoiceTutorError(error, res, next); }
   });
 
-  router.post('/api/v1/voice-tutor/sessions/:sessionId/events', auth, async (req, res, next) => {
+  router.post('/api/v1/voice-tutor/sessions/:sessionId/events', auth, requireNonStrictSession, async (req, res, next) => {
     if (!SESSION_ID.test(req.params.sessionId)) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректный идентификатор голосового разбора.' } });
     }
@@ -915,6 +924,14 @@ export function createVoiceTutorRoutes({
             const textTurn = await textTutor.createTurn({
               capsule, state: result.session.state, username: req.user,
               ...(parsed.diagnosticReply ? { diagnosticReply: parsed.diagnosticReply } : {}),
+              ...(parsed.event.type === 'check_answer' && result.session.state === 'explain'
+                && result.session.micro_check_passed === false ? {
+                  failedCheck: {
+                    id: capsule.checks.micro_check.id,
+                    prompt: capsule.checks.micro_check.prompt,
+                    answer: parsed.event.answer,
+                  },
+                } : {}),
             });
             return res.json(tracerResponse({ ...result, created: false }, capsule, { mode: 'text', nonce, text_turn: textTurn }));
           } catch (textError) {
@@ -944,7 +961,7 @@ export function createVoiceTutorRoutes({
     }
   });
 
-  router.post('/api/v1/voice-tutor/sessions/:sessionId/clarifications', auth, async (req, res, next) => {
+  router.post('/api/v1/voice-tutor/sessions/:sessionId/clarifications', auth, requireNonStrictSession, async (req, res, next) => {
     if (!SESSION_ID.test(req.params.sessionId)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR' } });
     const parsed = parseClarification(req.body);
     if (!parsed) return sendVoiceTutorError({ code: 'VOICE_TUTOR_CLARIFICATION_INVALID' }, res, next);
@@ -1010,7 +1027,7 @@ export function createVoiceTutorRoutes({
     } catch (error) { return sendVoiceTutorError(error, res, next); }
   });
 
-  router.post('/api/v1/voice-tutor/sessions/:sessionId/fallback', auth, async (req, res, next) => {
+  router.post('/api/v1/voice-tutor/sessions/:sessionId/fallback', auth, requireNonStrictSession, async (req, res, next) => {
     if (!SESSION_ID.test(req.params.sessionId)) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректный идентификатор голосового разбора.' } });
     }

@@ -203,6 +203,11 @@ const AI_DISCLAIMER = AUTOMATIC_ASSESSMENT_WARNING;
     return element;
   }
 
+  function dismissNotification(message, id = 'toast') {
+    const element = global.document.getElementById(id);
+    if (element && element.textContent === message) element.style.display = 'none';
+  }
+
   global.EasyBoostComponents = Object.freeze({
     setText,
     setWidth,
@@ -219,6 +224,7 @@ const AI_DISCLAIMER = AUTOMATIC_ASSESSMENT_WARNING;
     escapeHtml,
     ensureLiveRegion,
     notify,
+    dismissNotification,
     AI_DISCLAIMER,
   });
 })(window);

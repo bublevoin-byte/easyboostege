@@ -13,7 +13,7 @@ const frontendAuthPath = new URL('../public/auth.js', import.meta.url);
  * Чанки экранов идут следом: в точку входа они не подключены, но это тот же код приложения,
  * и требования к нему не меняются от того, что он приезжает позже.
  */
-const frontendScriptNames = ['theme-prepaint.js', 'main.js', 'theme.js', 'globals.js', 'auth.js', 'access.js', 'commercial-copy.js', 'owner-incarnation.js', 'sync.js', 'store.js', 'components.js', 'router.js', 'aisy-shell.js', 'asya-launcher.js', 'asya-assistant.js', 'learning.js', 'vocabulary-domain.js', 'learning-activity-contract.js', 'learning-activity-recorder.js', 'grammar-domain-contract.js', 'reading-catalog-contract.js', 'listening-catalog-contract.js', 'listening-pilot-v1.js', 'listening-audio-contract.js', 'speaking-catalog-contract.js', 'content/speaking/task1-v1.js', 'content/speaking/task2-v1.js', 'speaking-local-recording.js', 'speaking-task1-runtime.js', 'speaking-task2-runtime.js', 'adaptive-session-loader.js', 'adaptive-session-runtime.js', 'modules/words.js', 'modules/grammar.js', 'modules/reading.js', 'modules/listening.js', 'modules/writing.js', 'modules/speaking.js', 'modules/exam.js', 'modules/progress.js', 'modules/profile.js', 'modules/today.js', 'modules/ege-hub.js', 'first-launch.js', 'app.js', 'voice-tutor-contract.js', 'voice-tutor-loader.js', 'voice-tutor.js', 'realtime-transport.js', 'screens.js', 'screens/words.js', 'screens/grammar.js', 'screens/reading.js', 'screens/listening.js', 'screens/writing.js', 'screens/speaking.js', 'screens/today.js', 'screens/progress.js', 'screens/profile.js', 'screens/ege-hub.js', 'privacy-loader.js', 'privacy.js', 'tts.js', 'pwa.js'];
+const frontendScriptNames = ['theme-prepaint.js', 'main.js', 'theme.js', 'globals.js', 'auth.js', 'access.js', 'commercial-copy.js', 'owner-incarnation.js', 'sync.js', 'store.js', 'components.js', 'router.js', 'aisy-shell.js', 'asya-launcher.js', 'asya-assistant.js', 'learning.js', 'vocabulary-domain.js', 'learning-activity-contract.js', 'learning-activity-recorder.js', 'grammar-domain-contract.js', 'reading-catalog-contract.js', 'listening-catalog-contract.js', 'listening-pilot-v1.js', 'listening-audio-contract.js', 'speaking-catalog-contract.js', 'content/speaking/task1-v1.js', 'content/speaking/task2-v1.js', 'speaking-local-recording.js', 'speaking-task1-runtime.js', 'speaking-task2-runtime.js', 'adaptive-session-loader.js', 'adaptive-session-runtime.js', 'modules/words.js', 'modules/grammar.js', 'modules/reading.js', 'modules/listening.js', 'modules/writing.js', 'modules/speaking.js', 'modules/exam.js', 'modules/progress.js', 'modules/profile.js', 'modules/today.js', 'modules/ege-hub.js', 'first-launch.js', 'app.js', 'voice-tutor-contract.js', 'voice-tutor-loader.js', 'voice-tutor.js', 'realtime-transport.js', 'screens.js', 'screens/words.js', 'screens/words-runtime.js', 'screens/grammar.js', 'screens/reading.js', 'screens/listening.js', 'screens/writing.js', 'screens/speaking.js', 'screens/today.js', 'screens/progress.js', 'screens/profile.js', 'screens/ege-hub.js', 'privacy-loader.js', 'privacy.js', 'tts.js', 'pwa.js'];
 const frontendScriptPaths = frontendScriptNames.map((name) => new URL(`../public/${name}`, import.meta.url));
 const serverPath = new URL('../server.js', import.meta.url);
 const usersRoutePath = new URL('../routes/users.js', import.meta.url);
@@ -107,8 +107,11 @@ test('frontend prepaints theme through one classic CSP-safe asset and keeps a si
   const entry = await fs.readFile(new URL('../public/main.js', import.meta.url), 'utf8');
   const imported = [...entry.matchAll(/^import\s+(?:[^;']*from\s*)?'\.\/([^']+)'/gmu)].map((match) => match[1]);
   assert.deepEqual(imported, [
-    'theme.js', 'globals.js', 'api.js', 'auth.js', 'owner-incarnation.js', 'sync.js', 'store.js', 'components.js', 'router.js', 'aisy-shell.js', 'asya-launcher.js',
-    'learning.js', 'modules/words.js', 'modules/grammar.js', 'modules/exam.js', 'modules/profile.js', 'app.js',
+    'theme.js', 'globals.js', 'android-runtime.js', 'api.js', 'auth.js', 'owner-incarnation.js', 'sync.js',
+    'grammar-mission-outbox.js', 'android-runtime.js',
+    'store.js', 'components.js', 'router.js', 'aisy-shell.js', 'asya-launcher.js', 'aisy-illustrations.js', 'aisy-motion.js',
+    'learning.js', 'modules/words.js', 'modules/grammar.js', 'modules/exam.js', 'modules/listening.js',
+    'modules/profile.js', 'learning-activity-recorder.js', 'app.js', 'workshop-entry.js',
     'voice-tutor-loader.js', 'screens/words.js', 'screens/today.js',
     'privacy-loader.js', 'tts.js', 'pwa.js',
   ]);
@@ -129,10 +132,13 @@ test('frontend prepaints theme through one classic CSP-safe asset and keeps a si
   const loader = await fs.readFile(new URL('../public/screens.js', import.meta.url), 'utf8');
   const lazy = [...loader.matchAll(/import\(\s*'\.\/(screens\/[^']+)'\s*\)/gu)].map((match) => match[1]);
   assert.deepEqual(lazy, [
-    'screens/grammar.js', 'screens/practice.js', 'screens/ege-hub.js', 'screens/progress.js', 'screens/profile.js',
+    'screens/words-runtime.js', 'screens/grammar.js', 'screens/practice.js', 'screens/ege-hub.js', 'screens/progress.js', 'screens/progress.js', 'screens/profile.js',
     'screens/listening.js', 'screens/reading.js', 'screens/writing.js', 'screens/speaking.js',
     'screens/ege-mock.js',
   ]);
+  assert.match(loader, /scr2:loadWords,[\s\S]*scr17:loadWords/u, 'Words and its album share one lazy renderer');
+  assert.match(loader, /'aisy-plan':function\(\)\{return import\('\.\/screens\/progress\.js'\)\}/u,
+    'the separate plan route reuses the lazy Progress module without entering the initial graph');
   for (const heavy of ['asya-assistant.js', 'voice-tutor.js', 'privacy.js']) {
     assert.ok(!imported.includes(heavy), `${heavy} must stay out of initial JavaScript`);
   }
@@ -327,12 +333,13 @@ test('progress is snapshotted locally so an offline start is not a blank slate',
     fs.readFile(new URL('../public/store.js', import.meta.url), 'utf8'),
   ]);
   // Every save writes the snapshot, in server mode too — not only the sync queue.
-  assert.match(app, /store\.saveLocal\(currentUser,S,ADOPTED_OWNER_GENERATION\);\s*\n\s*if\(SRV\)\{clearTimeout/u);
+  assert.match(app, /store\.saveLocal\(currentUser,S,ADOPTED_OWNER_GENERATION,\{wordWorkflowWrite:options\.wordWorkflowWrite===true\}\);\s*if\(SRV\)\{\s*clearTimeout/u);
+  assert.match(app, /if\(SRV&&!store\.appendReadingWordEdit\(owner,edit\)\)return false;\s*projectReadingWords/u);
   // A failed /api/v1/progress must never reset the visible state to defaults.
   assert.doesNotMatch(app, /catch\(e\)\{S=fillDefaults\(\{\}\)\}/u);
   assert.match(app, /apiResponseOwner\(served\)!==startOwner/u);
   assert.doesNotMatch(app, /delete progressState\.owner/u);
-  assert.match(app, /S=store\.restore\(currentUser,served,store\.sync\.pendingModules\(\),ADOPTED_OWNER_GENERATION\)/u);
+  assert.match(app, /let currentlyQueued=store\.sync\.pendingModules\(\),refreshed=false;[\s\S]*S=store\.restore\(currentUser,served,currentlyQueued,ADOPTED_OWNER_GENERATION\)/u);
   assert.match(store, /function restore\(username, serverState, pendingModules, ownerGeneration\)/u);
 });
 
@@ -367,11 +374,18 @@ test('progress sync queues the latest state and retries when connectivity return
   assert.match(sync, /navigator\.onLine===false/u);
   assert.match(sync, /window\.addEventListener\('online',flush\)/u);
   assert.match(sync, /EasyBoostApi\.post\('\/api\/v1\/progress\/modules',\{owner:ownerKey,modules:modules\},true\)/u);
-  assert.match(sync, /error\.status>=500/u);
+  const delivery = sync.slice(sync.indexOf('async function sendModules('), sync.indexOf('function moduleAttemptQueueEntry('));
+  assert.match(delivery, /locks\.request\('easyboost-progress-send:'[\s\S]*const queued=readPending\(ownerKey\);[\s\S]*const original=\(pendingMatchesOwner\(queued,ownerKey\)&&queued\.modules\)\|\|\{\};[\s\S]*await EasyBoostApi\.post/u);
+  assert.match(delivery, /const modules=projectListeningModules\(synchronizedModules\(original\),ownerKey,expectedGeneration\);/u);
+  assert.match(delivery, /await EasyBoostApi\.post[\s\S]*withGrammarQueueLock\(function\(\)\{[\s\S]*clearPending\(ownerKey,original\)[\s\S]*applyBaseline\(modules\)/u);
+  assert.doesNotMatch(delivery, /queueModules\(/u, 'a failed delivery leaves the newer durable queue alone');
+  assert.match(sync, /sendModules\(ownerKey,expectedGeneration\)\.catch\(function\(\)\{return false\}\)/u);
   assert.match(sync, /pendingMatchesOwner\(pending,ownerKey\)&&pending\.modules/u);
   assert.match(sync, /easyboost_pending_module_attempts_v1/u);
   assert.match(sync, /candidate=\{\.\.\.clone\(attempt\),_ownerGeneration:expectedGeneration\}/u);
-  assert.match(sync, /store\.owners\[ownerKey\]=attempts\.slice\(-MAX_PENDING_ATTEMPTS\)/u);
+  assert.match(sync, /availableModuleAttemptSlots\(ownerKey\)<1.*status:'queue_full'/u);
+  assert.match(sync, /MAX_PENDING_ATTEMPTS[\s\S]*-ownerAttempts\(readAttemptStore\(\),ownerKey\)\.length-2\*ownerAttempts\(readAttemptStore\(READING_FULL_STORAGE_KEY\),ownerKey\)\.length/u);
+  assert.doesNotMatch(sync, /attempts\.slice\(-MAX_PENDING_ATTEMPTS\)/u);
   assert.match(sync, /setOwner/u);
   assert.match(sync, /MAX_ATTEMPT_BYTES=20_000/u);
   const profile = await fs.readFile(new URL('../public/screens/profile.js', import.meta.url), 'utf8');
@@ -426,13 +440,17 @@ test('validated generated content is cached before external AI budget checks', a
 });
 
 test('audio endpoints enforce upload controls, timeouts and no-store browser responses', async () => {
-  const [media, frontend] = await Promise.all([
+  const [media, frontend, transcription] = await Promise.all([
     fs.readFile(mediaRoutePath, 'utf8'),
     /* Запись голоса живёт в чанке экрана говорения. */
     fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../audio/xai-transcription.js', import.meta.url), 'utf8'),
   ]);
   assert.match(media, /validateAudioUpload\(req\.headers\['content-type'\], buf, config\.ai\.sttMaxBytes\)/u);
-  assert.match(media, /controller\.abort\(\), config\.ai\.sttTimeoutMs/u);
+  assert.match(media, /transcribeXaiAudio\([\s\S]*timeoutMs: config\.ai\.sttTimeoutMs/u);
+  assert.match(transcription, /controller\.abort\(\)/u);
+  assert.match(transcription, /Promise\.race\(\[request\(\), deadline\]\)/u,
+    'the shared transcription deadline must include response-body reading');
   assert.match(media, /pruneAudioCache\(TTS_DIR/u);
   assert.match(media, /Cache-Control', 'no-store, max-age=0'/u);
   assert.match(media, /Pragma', 'no-cache'/u);

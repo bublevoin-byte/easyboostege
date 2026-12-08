@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { isBuiltin } from 'node:module';
+import { parse } from 'acorn';
 import { randomUUID } from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -11,6 +13,7 @@ import {
   PREDECESSOR_COMMIT,
   buildExactPredecessorFixture,
   compatibilityArtifactDirectory,
+  predecessorCacheName,
   runPredecessorCommand,
   verifyPredecessorArtifactAgainstFixture,
   verifyPredecessorCompatibility,
@@ -141,7 +144,7 @@ function copySourceIncludes(source, candidate) {
   return candidate === normalized || candidate.startsWith(`${normalized}/`);
 }
 
-async function literalModuleClosure(entrypoint) {
+async function literalModuleClosure(entrypoint, { staticOnly = false } = {}) {
   const files = new Set();
   const packages = new Set();
   async function visit(relativeName) {
@@ -149,16 +152,17 @@ async function literalModuleClosure(entrypoint) {
     if (files.has(normalized)) return;
     files.add(normalized);
     const source = await fs.readFile(path.join(projectDirectory, normalized), 'utf8');
-    for (const match of source.matchAll(/\bimport\s*\(([^)]*)\)/gu)) {
-      assert.match(match[1].trim(), /^(['"])[^'"]+\1$/u,
-        `${normalized} contains a computed dynamic import`);
+    if (normalized.endsWith('.json')) return;
+    if (!staticOnly) {
+      for (const match of source.matchAll(/\bimport\s*\(([^)]*)\)/gu)) {
+        assert.match(match[1].trim(), /^(['"])[^'"]+\1$/u,
+          `${normalized} contains a computed dynamic import`);
+      }
     }
-    const specifiers = [
-      ...source.matchAll(/\bimport\s+(?:[^'";]+\s+from\s+)?['"]([^'"]+)['"]/gu),
-      ...source.matchAll(/\bexport\s+[^'";]+\s+from\s+['"]([^'"]+)['"]/gu),
-    ].map((match) => match[1]);
+    const specifiers = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
+      .filter((node) => typeof node.source?.value === 'string').map((node) => node.source.value);
     for (const specifier of specifiers) {
-      if (specifier.startsWith('node:')) continue;
+      if (isBuiltin(specifier)) continue;
       if (!specifier.startsWith('.')) {
         packages.add(specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/')
           : specifier.split('/')[0]);
@@ -184,7 +188,7 @@ test('the production Docker image is assembled from an explicit runtime allowlis
     'package.json', 'package-lock.json', 'config.js', 'db.js', 'server.js',
     'adaptive-learning', 'ai', 'audio', 'ege-mock', 'middleware', 'migrations',
     'observability', 'public', 'reading', 'routes', 'security', 'services', 'shared',
-    'speaking', 'storage', 'validation', 'voice-tutor', 'scripts/database-operation-lock.js',
+    'speaking', 'storage', 'validation', 'voice-tutor', 'writing-deferred', 'writing-learning', 'scripts/database-operation-lock.js',
     'scripts/host-operation-lock.js', 'scripts/import-json.js', 'scripts/migrate.js',
     'scripts/bounded-child-lifecycle.js', 'scripts/posix-session-supervisor.js',
     'scripts/production-import-local-child-authority.js',
@@ -210,6 +214,22 @@ test('the production Docker image is assembled from an explicit runtime allowlis
   }
   assert.equal(dockerContextIgnores(dockerignore, '.env.example'), false,
     'the name-only environment template is the only .env* file allowed into build context');
+});
+
+test('the production Docker final stage contains all static server boot imports', async () => {
+  const [dockerfile, dockerignore, packageSource, closure] = await Promise.all([
+    fs.readFile(path.join(projectDirectory, 'Dockerfile'), 'utf8'),
+    fs.readFile(path.join(projectDirectory, '.dockerignore'), 'utf8'),
+    fs.readFile(path.join(projectDirectory, 'package.json'), 'utf8'),
+    literalModuleClosure('server.js', { staticOnly: true }),
+  ]);
+  const { dependencies } = JSON.parse(packageSource);
+  assert.deepEqual(closure.packages.filter((name) => !dependencies[name]), [],
+    'every external module required to boot server.js must be installed by npm ci --omit=dev');
+  const sources = finalContextCopySources(dockerfile);
+  assert.deepEqual(closure.files.filter((file) => (
+    dockerContextIgnores(dockerignore, file) || !sources.some((source) => copySourceIncludes(source, file))
+  )), [], 'every static relative import required to boot server.js must exist in the final image');
 });
 
 test('guarded production import examples keep their entrypoint in the final image closure', async () => {
@@ -256,6 +276,7 @@ test('guarded production import examples keep their entrypoint in the final imag
       'scripts/posix-session-supervisor.js',
       'scripts/production-import-local-child-authority.js',
       'scripts/release-command-supervisor.js',
+      'security/aisy-password.js',
     ]);
   assert.deepEqual(importClosure.packages, ['dotenv', 'pg']);
   for (const file of importClosure.files) {
@@ -431,7 +452,7 @@ test('the actual release workspace has no unexpected reachable Docker COPY input
 });
 
 test('the checked-in exact predecessor executable artifact is digest-complete and Docker-buildable', async () => {
-  assert.equal(PREDECESSOR_COMMIT, 'd36724181ee04230c1a9709a9213bcd269092282');
+  assert.equal(PREDECESSOR_COMMIT, '909eee6bc24ebf6315cdaf18398430a39fc62ae0');
   const verified = await verifyPredecessorCompatibility({
     directory: compatibilityArtifactDirectory(projectDirectory, PREDECESSOR_COMMIT),
     expectedCommit: PREDECESSOR_COMMIT,
@@ -452,17 +473,33 @@ test('the checked-in exact predecessor executable artifact is digest-complete an
   assert.match(buildSource, /predecessorCompatibility/u);
 });
 
-test('all packaged predecessor executables are byte-identical to a hermetic d367 build', async () => {
+test('all packaged predecessor executables are byte-identical to a hermetic live 909eee6 build', async () => {
   const compared = await verifyPredecessorArtifactAgainstFixture({
     fixtureDirectory: exactPredecessorFixture.distDirectory,
     artifactDirectory: compatibilityArtifactDirectory(projectDirectory, PREDECESSOR_COMMIT),
     expectedCommit: PREDECESSOR_COMMIT,
   });
-  assert.equal(compared.filesCompared, 26);
-  assert.equal(compared.rawBytesCompared, 26);
-  assert.equal(compared.cacheName, 'easyboost-static-uizoyf');
+  assert.equal(compared.filesCompared, 45);
+  assert.equal(compared.rawBytesCompared, 45);
+  assert.equal(compared.cacheName, 'easyboost-static-sha256-f26f826b2859c3bde1c18da923d69fd8ae561295f025499e7d784d19e7f3a15b');
   assert.equal(compared.contentSha256,
-    '299ee5c9cbeb03279dfdc072a8b6f34b5ba3f0a06b28a111a4df61e06258a6ca');
+    '994f34fa2d80458682cdd246b147ba3090dc103eef84beef5dbc4e46d69aba00');
+});
+
+test('predecessor cache identity reads the deployed content version and rejects disagreement', () => {
+  const releaseVersion = `sha256-${'a'.repeat(64)}`;
+  const source = `const APP_SHELL=['/'];\nconst RELEASE_VERSION='${releaseVersion}';\nconst CACHE_NAME='easyboost-static-'+RELEASE_VERSION;`;
+  assert.equal(predecessorCacheName(source, { releaseVersion }), `easyboost-static-${releaseVersion}`);
+  assert.throws(() => predecessorCacheName(source, {}), /release version mismatch/u);
+  assert.throws(() => predecessorCacheName(source, { releaseVersion: `sha256-${'b'.repeat(64)}` }), /release version mismatch/u);
+  assert.throws(() => predecessorCacheName(source.replace(releaseVersion, 'source-v1'), { releaseVersion: 'source-v1' }), /release version mismatch/u);
+});
+
+test('predecessor cache identity retains the exact legacy shell hash without guessing unknown policies', () => {
+  const source = "const APP_SHELL=['/'];\nconst CACHE_NAME='easyboost-static-'+APP_SHELL.join('|').split('').reduce(function(hash,character){return Math.imul(hash^character.charCodeAt(0),16777619)>>>0},2166136261).toString(36);";
+  assert.equal(predecessorCacheName(source), 'easyboost-static-bo0mse');
+  assert.throws(() => predecessorCacheName(source, { releaseVersion: `sha256-${'a'.repeat(64)}` }), /Unsupported predecessor cache identity/u);
+  assert.throws(() => predecessorCacheName(source.replace('16777619', '16777620')), /Unsupported predecessor cache identity/u);
 });
 
 test('predecessor compatibility verification fails closed on byte drift', async () => {

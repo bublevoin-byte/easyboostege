@@ -7,15 +7,12 @@ import express from 'express';
 
 import { config } from '../config.js';
 import { baseMimeType, pruneAudioCache, validateAudioUpload, withTimeout } from '../audio/controls.js';
+import { transcribeXaiAudio } from '../audio/xai-transcription.js';
 import { recordDependencyEvent } from '../observability/metrics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const XAI_KEY = config.ai.xaiKey;
-const STT_MAX_TEXT_CHARS = 10_000;
-const STT_MAX_DURATION_SECONDS = 300;
-const STT_MAX_PROVIDER_RESPONSE_BYTES = 64 * 1024;
-const STT_PROVIDER_RESPONSE_FIELDS = new Set(['text', 'duration']);
 
 async function readBoundedProviderBody(response, maxBytes, providerName) {
   const contentLength = response.headers.get('content-length');
@@ -152,37 +149,17 @@ export function createMediaRoutes({ authentication, access, provider = {}, ttsDi
       const buf = req.body;
       const upload = validateAudioUpload(req.headers['content-type'], buf, config.ai.sttMaxBytes);
       if (!upload.ok) return res.status(upload.status).json({ error: { code: upload.code, message: upload.code === 'UNSUPPORTED_AUDIO_TYPE' ? 'Формат аудио не поддерживается.' : upload.code === 'AUDIO_TOO_LARGE' ? 'Аудиозапись слишком большая.' : 'Аудиозапись пуста.' } });
-      const fd = new FormData();
-      const extension = upload.mimeType === 'audio/mp4' ? 'mp4' : upload.mimeType === 'audio/mpeg' ? 'mp3' : upload.mimeType.includes('wav') ? 'wav' : upload.mimeType === 'audio/ogg' ? 'ogg' : 'webm';
-      fd.append('file', new Blob([buf], { type: upload.mimeType }), `rec.${extension}`);
-      fd.append('language', 'en');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), config.ai.sttTimeoutMs);
-      let r;
-      try { r = await providerFetch('https://api.x.ai/v1/stt', { method: 'POST', headers: { Authorization: 'Bearer ' + XAI_KEY }, body: fd, signal: controller.signal }); }
-      finally { clearTimeout(timer); }
-      if (!r.ok) {
-        recordDependencyEvent('stt', 'error');
-        return res.status(502).json({ error: { code: 'STT_PROVIDER_UNAVAILABLE', message: 'Распознавание речи временно недоступно.' } });
-      }
-      if (baseMimeType(r.headers.get('content-type')) !== 'application/json') throw new Error('STT_PROVIDER_CONTRACT');
-      const body = await readBoundedProviderBody(r, STT_MAX_PROVIDER_RESPONSE_BYTES, 'Grok STT');
-      const providerPayload = JSON.parse(body.toString('utf8'));
-      const fields = providerPayload && typeof providerPayload === 'object' && !Array.isArray(providerPayload)
-        ? Object.keys(providerPayload)
-        : [];
-      if (fields.length !== STT_PROVIDER_RESPONSE_FIELDS.size || fields.some((field) => !STT_PROVIDER_RESPONSE_FIELDS.has(field))) {
-        throw new Error('STT_PROVIDER_CONTRACT');
-      }
-      const text = typeof providerPayload.text === 'string' ? providerPayload.text.trim().normalize('NFC') : '';
-      if (!text || text.length > STT_MAX_TEXT_CHARS) throw new Error('STT_PROVIDER_CONTRACT');
-      if (typeof providerPayload.duration !== 'number' || !Number.isFinite(providerPayload.duration) || providerPayload.duration < 0 || providerPayload.duration > STT_MAX_DURATION_SECONDS) {
-        throw new Error('STT_PROVIDER_CONTRACT');
-      }
+      const result = await transcribeXaiAudio({
+        apiKey: XAI_KEY, audio: buf, mimeType: upload.mimeType,
+        fetch: providerFetch, timeoutMs: config.ai.sttTimeoutMs,
+      });
       recordDependencyEvent('stt', 'success');
-      res.json({ text, duration: providerPayload.duration });
+      res.json(result);
     } catch (e) {
       recordDependencyEvent('stt', 'error');
+      if (e?.code === 'STT_PROVIDER_UNAVAILABLE') {
+        return res.status(502).json({ error: { code: 'STT_PROVIDER_UNAVAILABLE', message: 'Распознавание речи временно недоступно.' } });
+      }
       res.status(502).json({ error: { code: 'STT_UNAVAILABLE', message: 'Не удалось распознать запись.' } });
     }
   });

@@ -13,12 +13,14 @@ import {
   speakingAssessmentAudioHash,
 } from '../speaking/assessment-service.js';
 import { createFakePronunciationProvider } from '../speaking/pronunciation-provider.js';
+import { createXaiSpeakingProvider } from '../speaking/xai-transcript-provider.js';
 import { createFileRepository } from '../storage/file-repository.js';
 import { testPcmWavAudio } from './support/wav-audio.js';
 
 async function withServer({
   scenario = 'success', maxAudioBytes = 4 * 1024 * 1024, voiceConsent = true, rateLimited = false,
   pronunciationProvider = null, maxAudioSeconds = 180,
+  assessmentMode = 'azure_pronunciation', withAccentProfile = true,
 } = {}, run) {
   let accessSubscriptionActive = true;
   let accessVoiceConsent = Boolean(voiceConsent);
@@ -28,8 +30,10 @@ async function withServer({
   const other = await repository.createTelegramUser(9_620_002, 'Pronunciation API other');
   await repository.grantDays(9_620_001, 30, 'Pronunciation API owner');
   await repository.grantDays(9_620_002, 30, 'Pronunciation API other');
-  await repository.setSpeakingAccentProfile(owner, { locale: 'en-US', source: 'manual', now: new Date('2026-08-06T13:00:00.000Z') });
-  await repository.setSpeakingAccentProfile(other, { locale: 'en-US', source: 'manual', now: new Date('2026-08-06T13:00:00.000Z') });
+  if (withAccentProfile) {
+    await repository.setSpeakingAccentProfile(owner, { locale: 'en-US', source: 'manual', now: new Date('2026-08-06T13:00:00.000Z') });
+    await repository.setSpeakingAccentProfile(other, { locale: 'en-US', source: 'manual', now: new Date('2026-08-06T13:00:00.000Z') });
+  }
   const fixedNow = new Date('2026-08-06T13:00:00.000Z');
   const provider = pronunciationProvider || createFakePronunciationProvider({ scenario, maxAudioBytes });
   const pronunciationAssessment = createSpeakingAssessmentService({
@@ -56,6 +60,7 @@ async function withServer({
     ); } },
     db: repository,
     pronunciationAssessment,
+    assessmentMode,
     pronunciationMaxAudioBytes: maxAudioBytes,
     pronunciationMaxAudioSeconds: maxAudioSeconds,
     now: () => fixedNow,
@@ -73,6 +78,7 @@ async function withServer({
     idempotencyKey = '10000000-0000-4000-8000-000000000071',
     locale = 'en-US', duration = '3', contentType = 'audio/wav', taskType = 1, item = null,
     fullSection = false,
+    feedbackContract = assessmentMode === 'xai_transcript' ? 'transcript-v1' : null,
   } = {}) => fetch(`${baseUrl}/api/v1/speaking/${fullSection ? `full-sessions/${sessionId}` : `task-${taskType}/sessions/${sessionId}`}/pronunciation-assessment`, {
     method: 'POST',
     headers: {
@@ -81,6 +87,7 @@ async function withServer({
       'idempotency-key': idempotencyKey,
       'x-speech-locale': locale,
       'x-audio-duration-seconds': duration,
+      ...(feedbackContract == null ? {} : { 'X-EasyBoost-Speaking-Feedback': feedbackContract }),
       ...(fullSection ? { 'x-speaking-task': String(taskType) } : {}),
       ...(item == null ? {} : { 'x-speaking-item': String(item) }),
     },
@@ -98,6 +105,96 @@ async function withServer({
     await fs.rm(directory, { recursive: true, force: true });
   }
 }
+
+test('xAI mode accepts a real server-owned transcript flow without Azure or an accent profile, preserving ownership and replay', async () => {
+  let calls = 0;
+  const pronunciationProvider = createXaiSpeakingProvider({ apiKey: 'fixture-key', fetch: async () => {
+    calls++;
+    return new Response(JSON.stringify({ text: 'I enjoy studying languages.', duration: 3, language: 'en' }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } });
+  await withServer({ pronunciationProvider, assessmentMode: 'xai_transcript', withAccentProfile: false }, async ({
+    owner, other, repository, jsonRequest, audioRequest,
+  }) => {
+    const status = await (await jsonRequest(owner, '/api/v1/speaking/pronunciation-assessments/status')).json();
+    assert.equal(status.provider.available, true);
+    assert.equal(status.provider.evidenceType, 'transcript_only');
+    for (const taskType of [1, 2, 3, 4]) {
+      const assignedResponse = await jsonRequest(owner, `/api/v1/speaking/task-${taskType}/sessions`, { method: 'POST', body: {} });
+      assert.equal(assignedResponse.status, 201);
+      const assigned = await assignedResponse.json();
+      assert.equal(assigned.accentProfile, null);
+      const options = {
+        taskType, locale: 'en-GB', item: taskType === 2 || taskType === 3 ? 1 : null,
+        idempotencyKey: `10000000-0000-4000-8000-00000000009${taskType}`,
+      };
+      for (const feedbackContract of [null, 'transcript-v0']) {
+        const legacy = await audioRequest(owner, assigned.id, { ...options, feedbackContract });
+        assert.equal(legacy.status, 428, 'an old client must update before paid STT starts');
+        assert.equal((await legacy.json()).error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+        assert.equal((await repository.getSpeakingAssessmentReservation(owner, options.idempotencyKey)).reservation, null);
+        assert.equal(calls, taskType - 1);
+      }
+      assert.equal((await audioRequest(other, assigned.id, options)).status, 404);
+      const response = await audioRequest(owner, assigned.id, options);
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.assessment.status, 'success');
+      assert.equal(result.assessment.provider, 'xai-stt');
+      assert.equal(result.assessment.evidenceType, 'transcript_only');
+      assert.equal(result.assessment.accuracyScore, undefined);
+      const stored = await repository.getSpeakingAssessmentReservation(owner, options.idempotencyKey);
+      assert.deepEqual(stored.reservation.result.assessment, result.assessment);
+      const replay = await (await audioRequest(owner, assigned.id, options)).json();
+      assert.deepEqual(replay, result);
+      assert.equal((await audioRequest(owner, assigned.id, { ...options, feedbackContract: null })).status, 428);
+      assert.equal(calls, taskType, 'one provider request per recording, including exact retries');
+    }
+    const full = await jsonRequest(owner, '/api/v1/speaking/full-sessions', { method: 'POST', body: {} });
+    assert.equal(full.status, 201);
+    let session = await full.json();
+    assert.equal(session.accentProfile, null);
+    const audioHash = speakingAssessmentAudioHash(testPcmWavAudio());
+    for (const [taskType, count] of [[1, 1], [2, 4], [3, 5], [4, 1]]) {
+      for (let responseNumber = 1; responseNumber <= count; responseNumber++) {
+        session = await (await jsonRequest(owner, `/api/v1/speaking/full-sessions/${session.id}/stage`, {
+          method: 'POST', body: {},
+        })).json();
+        if (session.phase === 'preparing') {
+          session = await (await jsonRequest(owner, `/api/v1/speaking/full-sessions/${session.id}/stage`, {
+            method: 'POST', body: {},
+          })).json();
+        }
+        session = await (await jsonRequest(owner, `/api/v1/speaking/full-sessions/${session.id}/responses`, {
+          method: 'POST', body: { taskType, responseNumber, responseStatus: 'completed', recordingDurationSeconds: 3,
+            micCheck: 'passed', localPlayback: false, assessmentAudioSha256: audioHash },
+        })).json();
+      }
+    }
+    assert.equal((await jsonRequest(owner, `/api/v1/speaking/full-sessions/${session.id}/submit`, {
+      method: 'POST', body: { idempotencyKey: '10000000-0000-4000-8000-000000000095' },
+    })).status, 200);
+    const legacyFull = await audioRequest(owner, session.id, {
+      fullSection: true, taskType: 4, locale: 'en-GB', feedbackContract: null,
+      idempotencyKey: '10000000-0000-4000-8000-000000000096',
+    });
+    assert.equal(legacyFull.status, 428, 'the mock/full upload route has the same paid-work boundary');
+    assert.equal(calls, 4);
+    const assessed = await audioRequest(owner, session.id, {
+      fullSection: true, taskType: 4, locale: 'en-GB', idempotencyKey: '10000000-0000-4000-8000-000000000096',
+    });
+    assert.equal(assessed.status, 200);
+    assert.equal((await assessed.json()).assessment.evidenceType, 'transcript_only');
+    assert.equal(calls, 5);
+    const legacySettlement = await jsonRequest(owner, `/api/v1/speaking/full-sessions/${session.id}/evaluation`, {
+      method: 'POST', body: { attemptIds: [1] },
+    });
+    assert.equal(legacySettlement.status, 428);
+    assert.equal((await legacySettlement.json()).error.code, 'SPEAKING_CLIENT_UPDATE_REQUIRED');
+    assert.equal(await repository.getSpeakingAccentProfile(owner), null, 'no synthetic accent preference was persisted');
+  });
+});
 
 test('full-section pronunciation stays locked until submit and binds audio to the pinned task position', async () => {
   const providerInputs = [];

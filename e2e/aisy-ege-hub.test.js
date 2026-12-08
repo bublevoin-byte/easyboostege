@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 import {
-  availablePort, chromeExecutable, createActiveSubscriptionPage, stopProcess, waitForReady,
+  availablePort, chromeExecutable, createActiveSubscriptionPage, openEgeHub, stopProcess, waitForReady,
 } from './browser-server-harness.js';
 import { getEgeMockForm } from '../ege-mock/catalog.js';
 import { createFileRepository } from '../storage/file-repository.js';
@@ -32,6 +32,31 @@ const mutation = (body) => ({
   requestHash: crypto.randomBytes(32).toString('hex'),
 });
 
+function contrastRatio(first, second) {
+  const luminance = (value) => {
+    const channels = (value.match(/[\d.]+/gu) || []).slice(0, 3).map((channel) => {
+      const normalized = Number(channel) / 255;
+      return normalized <= .04045 ? normalized / 12.92 : ((normalized + .055) / 1.055) ** 2.4;
+    });
+    return (.2126 * channels[0]) + (.7152 * channels[1]) + (.0722 * channels[2]);
+  };
+  const values = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (values[0] + .05) / (values[1] + .05);
+}
+
+async function waitForLearningNavigation(page) {
+  // Network idle can precede the splash deadline; keyboard input is ignored while the shell is inert.
+  await page.waitForFunction(() => {
+    const nav = document.getElementById('aisy-shell-nav');
+    const practice = nav?.querySelector('[data-destination="practice"]');
+    return document.body.dataset.learningAccess === 'active'
+      && nav && !nav.hidden && !nav.inert
+      && practice && !practice.closest('[inert]')
+      && practice.getClientRects().length > 0
+      && getComputedStyle(practice).visibility === 'visible';
+  }, null, { timeout: 15_000 });
+}
+
 async function paperExamMetrics(page, { scrollPrimary = true } = {}) {
   await page.locator('.ege-mock__back').focus();
   if (scrollPrimary) {
@@ -51,7 +76,6 @@ async function paperExamMetrics(page, { scrollPrimary = true } = {}) {
     const primary = document.querySelector('#scr16.on .ege-mock__action--primary');
     const launcher = document.getElementById('asya-launcher');
     const primaryStyle = primary ? getComputedStyle(primary) : null;
-    const affordance = primary ? getComputedStyle(primary, '::after') : null;
     const back = document.querySelector('#scr16.on .ege-mock__back');
     const focus = back ? getComputedStyle(back) : null;
     const controls = Array.from(document.querySelectorAll(
@@ -89,8 +113,10 @@ async function paperExamMetrics(page, { scrollPrimary = true } = {}) {
       primary: primary ? {
         ...rect(primary), radius: primaryStyle.borderRadius, paddingLeft: primaryStyle.paddingLeft,
         paddingRight: primaryStyle.paddingRight, background: primaryStyle.backgroundColor,
-        affordanceWidth: affordance.width,
-        affordanceHeight: affordance.height, transform: primaryStyle.transform,
+        foreground: primaryStyle.color, fontSize: Number.parseFloat(primaryStyle.fontSize),
+        minHeight: Number.parseFloat(primaryStyle.minBlockSize),
+        beforeDisplay: getComputedStyle(primary, '::before').display,
+        afterDisplay: getComputedStyle(primary, '::after').display, transform: primaryStyle.transform,
       } : null,
       asyaOverlap: launcher && !launcher.hidden ? salient.some((item) => overlaps(item, rect(launcher))) : false,
       asyaOverlapLabels: launcher && !launcher.hidden
@@ -121,7 +147,6 @@ async function paperDialogMetrics(page) {
     const primary = document.getElementById('ege_mock_confirm_accept');
     const cancel = document.getElementById('ege_mock_confirm_cancel');
     const primaryStyle = getComputedStyle(primary);
-    const affordance = getComputedStyle(primary, '::after');
     return {
       dialog: rect(dialog), paper: rect(paper), primary: rect(primary), cancel: rect(cancel),
       open: dialog.open,
@@ -130,7 +155,10 @@ async function paperDialogMetrics(page) {
       primaryStyle: {
         radius: primaryStyle.borderRadius, paddingLeft: primaryStyle.paddingLeft,
         paddingRight: primaryStyle.paddingRight, background: primaryStyle.backgroundColor,
-        affordanceWidth: affordance.width, affordanceHeight: affordance.height,
+        foreground: primaryStyle.color, fontSize: Number.parseFloat(primaryStyle.fontSize),
+        minHeight: Number.parseFloat(primaryStyle.minBlockSize),
+        beforeDisplay: getComputedStyle(primary, '::before').display,
+        afterDisplay: getComputedStyle(primary, '::after').display,
       },
     };
   });
@@ -210,7 +238,7 @@ try {
     body: JSON.stringify({ error: { code: 'TEMPORARILY_UNAVAILABLE' } }),
   }));
   try {
-    await page.getByRole('button', { name: 'ЕГЭ', exact: true }).press('Enter');
+    await openEgeHub(page);
   } catch (error) {
     throw new Error(`${error.message}\nPage errors: ${pageErrors.join(' | ')}\nVisible page: ${await page.locator('body').innerText()}`);
   }
@@ -245,6 +273,7 @@ try {
   )), []);
   for (const viewport of matrixViewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const hubMetrics = await page.evaluate(() => {
       const frame = document.getElementById('frame').getBoundingClientRect();
       const full = document.getElementById('ege-hub-full-mock').getBoundingClientRect();
@@ -260,12 +289,70 @@ try {
       };
     });
     assert.ok(hubMetrics.documentWidth <= viewport.width, `${viewport.label}: hub has no horizontal overflow`);
-    assert.ok(hubMetrics.frameWidth <= 390.5, `${viewport.label}: hub remains a portrait phone`);
+    assert.ok(Math.abs(hubMetrics.frameWidth - Math.min(viewport.width, 1280)) <= 1,
+      `${viewport.label}: hub uses the viewport up to 1280px`);
     assert.ok(hubMetrics.fullHeight > hubMetrics.maximumRowHeight * 1.6, `${viewport.label}: full mock remains the dominant sheet`);
     assert.equal(hubMetrics.primaryCount, 1, `${viewport.label}: hub has one coral primary`);
     assert.deepEqual(hubMetrics.nav, { hidden: false, inert: false }, `${viewport.label}: top-level nav stays at the bottom`);
   }
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+  async function switchLearner(nextOwner) {
+    const other = await createActiveSubscriptionPage(browser, { baseUrl, username: nextOwner, jwtSecret });
+    try { await context.addCookies(await other.context.cookies(baseUrl)); }
+    finally { await other.context.close(); }
+    await page.evaluate(async () => {
+      await window.checkSub();
+      if (document.body.dataset.learningAccess !== 'active') await window.checkSub();
+    });
+    await page.locator('#scr1.on').waitFor({ state: 'visible' });
+  }
+
+  const retainedResult = await page.getByRole('button', { name: /Открыть результат: Диагностический/u }).first().elementHandle();
+  const currentEndpoint = '**/api/v1/ege-mocks/attempts/current';
+  let receivedRefresh;
+  let releaseRefresh;
+  let finishRefresh;
+  const refreshFinished = new Promise((resolve) => { finishRefresh = resolve; });
+  const refreshRequested = new Promise((resolve) => { receivedRefresh = resolve; });
+  const refreshHeld = new Promise((resolve) => { releaseRefresh = resolve; });
+  await page.route(currentEndpoint, async (route) => {
+    if (await route.request().headerValue('X-EasyBoost-Expected-Owner') !== username) {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    receivedRefresh();
+    await refreshHeld;
+    try { await route.fulfill({ response }); } finally { finishRefresh(); }
+  });
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await refreshRequested;
+    assert.equal(await page.locator('#ege-hub-latest li, #ege-hub-history-list li').count(), 0,
+      'history must be cleared while a new owner-bound projection is unconfirmed');
+    assert.equal(await page.locator('[data-ege-hub-start]').isDisabled(), true);
+
+    await switchLearner(failureUsername);
+    await openEgeHub(page);
+    await page.locator('#ege-hub-history-empty').waitFor({ state: 'visible' });
+    await retainedResult.evaluate((button) => button.click());
+  } finally {
+    releaseRefresh();
+    await refreshFinished;
+    await page.unroute(currentEndpoint);
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('#aisy-ege.on').count(), 1, 'a stale owner-bound card cannot open the runner');
+  assert.equal(await page.locator('#ege-hub-latest li, #ege-hub-history-list li').count(), 0,
+    'the previous owner response cannot repopulate the next learner’s history');
+  assert.equal(await page.getByRole('button', { name: 'Продолжить пробник' }).count(), 0);
+
+  await switchLearner(username);
+  await openEgeHub(page);
+  await page.locator('#ege-hub-latest .ege-hub-result__meta')
+    .filter({ hasText: /^0–(?:20|40) из 82/u }).waitFor();
 
   await page.getByRole('button', { name: /Открыть результат: Диагностический/u }).first().press('Enter');
   await page.getByRole('heading', { name: /^0–(?:20|40) из 82$/u }).waitFor({ timeout: 15_000 });
@@ -274,6 +361,8 @@ try {
   await page.getByRole('button', { name: 'Назад в раздел ЕГЭ' }).press('Enter');
   await page.locator('#aisy-ege.on').waitFor();
 
+  await page.evaluate(() => window.AisyTheme.set('light'));
+  await page.locator('[data-ege-hub-start]:enabled').waitFor();
   await page.getByRole('button', { name: 'Открыть подготовку к пробнику' }).press('Enter');
   await page.locator('#scr16.on').waitFor();
   for (const viewport of [
@@ -281,16 +370,25 @@ try {
     { width: 844, height: 390, label: '844×390 intro landscape' },
   ]) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const introMetrics = await paperExamMetrics(page, { scrollPrimary: false });
     assert.ok(introMetrics.documentWidth <= viewport.width, `${viewport.label}: no horizontal overflow`);
-    assert.ok(introMetrics.frame.width <= 390.5, `${viewport.label}: intro remains in the portrait canvas`);
+    assert.ok(Math.abs(introMetrics.frame.width - Math.min(viewport.width, 1280)) <= 1,
+      `${viewport.label}: intro uses the viewport up to 1280px`);
     assert.equal(introMetrics.primaryCount, 1, `${viewport.label}: intro has one primary action`);
     assert.equal(Math.round(introMetrics.primary.height), 58, `${viewport.label}: intro CTA height`);
-    assert.equal(introMetrics.primary.background, 'rgb(185, 67, 58)', `${viewport.label}: intro CTA is canonical coral`);
+    assert.equal(introMetrics.primary.minHeight, 58, `${viewport.label}: intro CTA minimum height token`);
+    assert.equal(introMetrics.primary.background, 'rgb(255, 137, 111)', `${viewport.label}: intro CTA is approved light coral`);
+    assert.equal(introMetrics.primary.foreground, 'rgb(52, 39, 35)', `${viewport.label}: intro CTA text`);
+    assert.equal(introMetrics.primary.beforeDisplay, 'none', `${viewport.label}: intro CTA has no arrow pseudo-element`);
+    assert.equal(introMetrics.primary.afterDisplay, 'none', `${viewport.label}: intro CTA has no trailing decoration`);
+    assert.ok(contrastRatio(introMetrics.primary.foreground, introMetrics.primary.background) >= 4.5,
+      `${viewport.label}: intro CTA text meets AA`);
     assert.equal(introMetrics.asyaOverlap, false, `${viewport.label}: Asya does not cover intro facts, status or CTA`);
     assert.equal(introMetrics.asyaChromeOverlap, false, `${viewport.label}: Asya does not cover Back or timer`);
   }
   await page.setViewportSize({ width: 320, height: 720 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.getByRole('button', { name: 'Проверить готовность' }).press('Enter');
   try {
     await page.getByRole('button', { name: 'Начать письменную часть' }).waitFor({ timeout: 15_000 });
@@ -299,17 +397,32 @@ try {
   }
   await page.getByRole('button', { name: 'Начать письменную часть' }).press('Enter');
   await page.getByRole('button', { name: 'Задание 1, пропущено' }).waitFor({ timeout: 15_000 });
-  await page.waitForFunction(() => {
-    const screen = document.getElementById('scr16');
-    const heading = document.querySelector('#ege_mock_area .ege-mock__task h2');
-    const chrome = document.querySelector('#scr16.on .ege-mock__top');
-    if (!screen || !heading || !chrome) return false;
-    const headingRect = heading.getBoundingClientRect();
-    return screen.scrollTop === 0 && document.activeElement === heading
-      && headingRect.top >= chrome.getBoundingClientRect().bottom
-      && headingRect.bottom <= innerHeight;
-  }, null, { timeout: 15_000 });
+  try {
+    await page.waitForFunction(() => {
+      const screen = document.getElementById('scr16');
+      const heading = document.querySelector('#ege_mock_area .ege-mock__task h2');
+      const chrome = document.querySelector('#scr16.on .ege-mock__top');
+      if (!screen || !heading || !chrome) return false;
+      const headingRect = heading.getBoundingClientRect();
+      return screen.scrollTop === 0 && document.activeElement === heading
+        && headingRect.top >= chrome.getBoundingClientRect().bottom
+        && headingRect.bottom <= innerHeight;
+    }, null, { timeout: 15_000 });
+  } catch (error) {
+    const focus = await page.evaluate(() => {
+      const heading = document.querySelector('#ege_mock_area .ege-mock__task h2');
+      return {
+        scrollTop: document.getElementById('scr16').scrollTop,
+        headingFocused: document.activeElement === heading,
+        heading: heading?.getBoundingClientRect().toJSON(),
+        chrome: document.querySelector('#scr16.on .ege-mock__top')?.getBoundingClientRect().toJSON(),
+        height: innerHeight,
+      };
+    });
+    throw new Error(`${error.message}\nExam focus: ${JSON.stringify(focus)}`);
+  }
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.getByRole('button', { name: 'Назад в раздел ЕГЭ' }).press('Enter');
   await page.locator('#aisy-ege.on').waitFor();
   await page.getByRole('button', { name: 'Продолжить пробник' }).waitFor({ timeout: 15_000 });
@@ -344,23 +457,30 @@ try {
   const backgrounds = new Map();
   for (const theme of ['light', 'dark']) {
     await page.evaluate((preference) => window.AisyTheme.set(preference), theme);
+    const coral = theme === 'light' ? 'rgb(255, 137, 111)' : 'rgb(255, 173, 151)';
     for (const viewport of matrixViewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const metrics = await paperExamMetrics(page);
       backgrounds.set(theme, metrics.background);
       assert.ok(metrics.documentWidth <= metrics.viewport.width, `${theme} ${viewport.label}: no horizontal overflow`);
-      assert.ok(metrics.frame.width <= 390.5, `${theme} ${viewport.label}: portrait canvas remains <=390px`);
+      assert.ok(Math.abs(metrics.frame.width - Math.min(metrics.viewport.width, 1280)) <= 1,
+        `${theme} ${viewport.label}: exam uses the viewport up to 1280px`);
       assert.equal(metrics.backs, 1, `${theme} ${viewport.label}: exactly one exam Back`);
       assert.deepEqual(metrics.nav, { hidden: true, inert: true }, `${theme} ${viewport.label}: bottom nav stays hidden`);
       assert.equal(metrics.primaryCount, 1, `${theme} ${viewport.label}: exactly one coral primary`);
       assert.equal(Math.round(metrics.primary.height), 58, `${theme} ${viewport.label}: CTA height`);
-      assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)), 28, `${theme} ${viewport.label}: CTA radius`);
-      assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)), 26, `${theme} ${viewport.label}: CTA left padding`);
-      assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)), 10, `${theme} ${viewport.label}: CTA right padding`);
-      assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceWidth)), 38, `${theme} ${viewport.label}: affordance width`);
-      assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceHeight)), 38, `${theme} ${viewport.label}: affordance height`);
-      assert.equal(metrics.primary.background, 'rgb(185, 67, 58)', `${theme} ${viewport.label}: CTA uses canonical coral`);
+      assert.equal(metrics.primary.minHeight, 58, `${theme} ${viewport.label}: CTA minimum height token`);
+      assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)), 15, `${theme} ${viewport.label}: CTA radius`);
+      assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)), 20, `${theme} ${viewport.label}: CTA left padding`);
+      assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)), 20, `${theme} ${viewport.label}: CTA right padding`);
+      assert.equal(metrics.primary.beforeDisplay, 'none', `${theme} ${viewport.label}: CTA has no arrow pseudo-element`);
+      assert.equal(metrics.primary.afterDisplay, 'none', `${theme} ${viewport.label}: CTA has no trailing decoration`);
+      assert.equal(metrics.primary.background, coral, `${theme} ${viewport.label}: CTA uses approved coral`);
+      assert.equal(metrics.primary.foreground, 'rgb(52, 39, 35)', `${theme} ${viewport.label}: CTA text`);
+      assert.ok(metrics.primary.fontSize >= 16, `${theme} ${viewport.label}: CTA type remains >=16px`);
+      assert.ok(contrastRatio(metrics.primary.foreground, metrics.primary.background) >= 4.5,
+        `${theme} ${viewport.label}: CTA text meets AA`);
       assert.equal(metrics.asyaOverlap, false,
         `${theme} ${viewport.label}: Asya must not cover content (${JSON.stringify({ overlaps: metrics.asyaOverlapLabels, launcher: metrics.asyaRect, chromeBottom: metrics.chromeBottom })})`);
       assert.equal(metrics.asyaChromeOverlap, false, `${theme} ${viewport.label}: Asya must not cover exam chrome`);
@@ -384,16 +504,21 @@ try {
       assert.equal(dialogMetrics.open, true, `${theme} ${viewport.label}: confirmation opens`);
       assert.equal(dialogMetrics.focusId, 'ege_mock_confirm_cancel', `${theme} ${viewport.label}: least destructive action receives focus`);
       assert.ok(dialogMetrics.dialog.left >= metrics.frame.left - 1 && dialogMetrics.dialog.right <= metrics.frame.right + 1,
-        `${theme} ${viewport.label}: dialog stays inside portrait stage`);
+        `${theme} ${viewport.label}: dialog stays inside the app frame`);
       assert.ok(dialogMetrics.dialog.top >= 0 && dialogMetrics.dialog.bottom <= viewport.height + 1,
         `${theme} ${viewport.label}: dialog stays vertically reachable`);
       assert.equal(Math.round(dialogMetrics.primary.height), 58, `${theme} ${viewport.label}: confirmation CTA height`);
-      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.radius)), 28, `${theme} ${viewport.label}: confirmation CTA radius`);
-      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.paddingLeft)), 26, `${theme} ${viewport.label}: confirmation CTA left padding`);
-      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.paddingRight)), 10, `${theme} ${viewport.label}: confirmation CTA right padding`);
-      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.affordanceWidth)), 38, `${theme} ${viewport.label}: confirmation affordance width`);
-      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.affordanceHeight)), 38, `${theme} ${viewport.label}: confirmation affordance height`);
-      assert.equal(dialogMetrics.primaryStyle.background, 'rgb(185, 67, 58)', `${theme} ${viewport.label}: confirmation uses canonical coral`);
+      assert.equal(dialogMetrics.primaryStyle.minHeight, 58, `${theme} ${viewport.label}: confirmation CTA minimum height token`);
+      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.radius)), 15, `${theme} ${viewport.label}: confirmation CTA radius`);
+      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.paddingLeft)), 20, `${theme} ${viewport.label}: confirmation CTA left padding`);
+      assert.equal(Math.round(Number.parseFloat(dialogMetrics.primaryStyle.paddingRight)), 20, `${theme} ${viewport.label}: confirmation CTA right padding`);
+      assert.equal(dialogMetrics.primaryStyle.beforeDisplay, 'none', `${theme} ${viewport.label}: confirmation CTA has no arrow pseudo-element`);
+      assert.equal(dialogMetrics.primaryStyle.afterDisplay, 'none', `${theme} ${viewport.label}: confirmation CTA has no trailing decoration`);
+      assert.equal(dialogMetrics.primaryStyle.background, coral, `${theme} ${viewport.label}: confirmation uses approved coral`);
+      assert.equal(dialogMetrics.primaryStyle.foreground, 'rgb(52, 39, 35)', `${theme} ${viewport.label}: confirmation CTA text`);
+      assert.ok(dialogMetrics.primaryStyle.fontSize >= 16, `${theme} ${viewport.label}: confirmation CTA type remains >=16px`);
+      assert.ok(contrastRatio(dialogMetrics.primaryStyle.foreground, dialogMetrics.primaryStyle.background) >= 4.5,
+        `${theme} ${viewport.label}: confirmation CTA text meets AA`);
       assert.ok(dialogMetrics.cancel.width >= 44 && dialogMetrics.cancel.height >= 44, `${theme} ${viewport.label}: cancel touch target`);
       assert.equal(dialogMetrics.colorScheme, theme, `${theme} ${viewport.label}: dialog inherits theme`);
       await page.locator('#ege_mock_confirm_dialog').press('Escape');
@@ -419,7 +544,8 @@ try {
   const failurePageErrors = [];
   failurePage.on('pageerror', (error) => failurePageErrors.push(error.message));
   await failurePage.goto(baseUrl, { waitUntil: 'networkidle' });
-  await failurePage.getByRole('button', { name: 'ЕГЭ', exact: true }).press('Enter');
+  await waitForLearningNavigation(failurePage);
+  await openEgeHub(failurePage);
   await failurePage.locator('#aisy-ege.on').waitFor();
   await failurePage.getByRole('button', { name: 'Открыть подготовку к пробнику' }).waitFor({ timeout: 15_000 });
   await failurePage.route('**/*ege-mock*.js', (route) => route.fulfill({
@@ -427,6 +553,7 @@ try {
     contentType: 'text/javascript',
     body: 'throw new Error("EGE_MOCK_CHUNK_UNAVAILABLE")',
   }));
+  await failurePage.locator('[data-ege-hub-start]:enabled').waitFor();
   await failurePage.getByRole('button', { name: 'Открыть подготовку к пробнику' }).press('Enter');
   await failurePage.getByText(/Не удалось открыть пробник/u).waitFor({ timeout: 15_000 });
   assert.equal(await failurePage.locator('#aisy-ege.on').count(), 1,
@@ -439,8 +566,10 @@ try {
     failurePage.waitForNavigation({ waitUntil: 'networkidle' }),
     recovery.press('Enter'),
   ]);
-  await failurePage.getByRole('button', { name: 'ЕГЭ', exact: true }).press('Enter');
+  await waitForLearningNavigation(failurePage);
+  await openEgeHub(failurePage);
   await failurePage.getByRole('button', { name: 'Открыть подготовку к пробнику' }).waitFor({ timeout: 15_000 });
+  await failurePage.locator('[data-ege-hub-start]:enabled').waitFor();
   await failurePage.getByRole('button', { name: 'Открыть подготовку к пробнику' }).press('Enter');
   await failurePage.locator('#scr16.on').waitFor({ timeout: 15_000 });
   await failurePage.getByRole('button', { name: 'Проверить готовность' }).waitFor({ timeout: 15_000 });

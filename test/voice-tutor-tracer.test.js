@@ -232,7 +232,7 @@ test('text fallback claims and settles the registered provider operation before 
   assert.equal(calls[0].operation, 'voice_tutor_text');
   assert.match(calls[0].system, /diagnose/u);
   assert.equal(claims[0].operation, 'voice_tutor_text');
-  assert.equal(claims[0].promptVersion, 'voice-tutor-error-v4');
+  assert.equal(claims[0].promptVersion, 'voice-tutor-error-v5');
   assert.equal(settlements[0].claimId, 'text-claim-0001');
   assert.equal(settlements[0].status, 'completed');
   const diagnosed = textTurnRequest(capsule, 'explain', { diagnosticReply: 'I confused two similar forms.' });
@@ -659,6 +659,49 @@ test('provider failure continues the same capsule by text and releases the voice
         };
       },
     },
+  });
+});
+
+test('an accepted incorrect check reaches only its next text explanation with the original learner answer', async () => {
+  const turns = [];
+  await withTracerApp(async ({ repository, username, request }) => {
+    const attemptId = '2591ec3d-ddf2-4cf9-b9bd-1763b8e4b8e7';
+    await repository.recordModuleAttempt(username, {
+      id: attemptId, module: 'vocabulary', activity: 'voice_tutor_error', score: 0, maxScore: 1,
+      metadata: { item_id: 'vocabulary.relationship.meaning', item_revision: 1, learner_answer: 'relation' },
+    });
+    const created = await request('/api/v1/voice-tutor/sessions', {
+      method: 'POST', headers: { 'Idempotency-Key': 'failed-check-context-0001' },
+      body: JSON.stringify({ attemptId, revision: 1 }),
+    });
+    assert.equal(created.status, 201);
+    let result = await created.json();
+    for (const event of [
+      { type: 'diagnosis_complete', answer: 'I confused the words.' },
+      { type: 'explanation_complete' },
+      { type: 'check_answer', answer: 'родственник' },
+    ]) {
+      const response = await request(`/api/v1/voice-tutor/sessions/${result.session.id}/events`, {
+        method: 'POST', body: JSON.stringify({ nonce: result.nonce, event }),
+      });
+      assert.equal(response.status, 200);
+      result = await response.json();
+    }
+    assert.equal(result.session.state, 'explain');
+    assert.equal(result.session.micro_check_passed, false);
+    assert.deepEqual(turns.at(-1).failedCheck, {
+      id: 'vocabulary.relationship.micro.v1',
+      prompt: 'Как перевести relationship в сочетании a close relationship?', answer: 'родственник',
+    });
+    assert.equal(turns.slice(0, -1).some((turn) => turn.failedCheck != null), false);
+    const session = await repository.getVoiceTutorSession(username, result.session.id);
+    assert.equal(JSON.stringify(session).includes('родственник'), false, 'failed answer is transient context, not retained conversation content');
+  }, {
+    realtimeEnabled: false,
+    textTutor: { async createTurn({ capsule, state, failedCheck }) {
+      turns.push({ state, failedCheck });
+      return { capsule_id: capsule.id, state, message: `Fixture turn: ${state}` };
+    } },
   });
 });
 

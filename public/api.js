@@ -7,17 +7,22 @@
   const responseServerTimes = new WeakMap();
 
   class ApiError extends Error {
-    constructor(message, { status = 0, code = 'REQUEST_FAILED', requestId = '' } = {}) {
+    constructor(message, { status = 0, code = 'REQUEST_FAILED', requestId = '', writingEvaluationState = '', writingRecoveryMode = '' } = {}) {
       super(message);
       this.name = 'ApiError';
       this.status = status;
       this.code = code;
       this.requestId = requestId;
+      if (['pending', 'completed', 'failed'].includes(writingEvaluationState)) this.writingEvaluationState = writingEvaluationState;
+    if (['status-only', 'expired'].includes(writingRecoveryMode)) this.writingRecoveryMode = writingRecoveryMode;
     }
   }
 
   async function request(url, options) {
-    try { return await global.fetch(url, options); }
+    try {
+      if (global.EasyBoostAndroidRuntime) return await global.EasyBoostAndroidRuntime.fetch(url, options);
+      return await global.fetch(url, options);
+    }
     catch (error) { throw new ApiError('Нет подключения к интернету.', { code: 'NETWORK_ERROR' }); }
   }
 
@@ -26,6 +31,8 @@
     const code = String((error && error.code) || 'REQUEST_FAILED');
     if (code === 'PRIVACY_CONSENT_REQUIRED') return 'Подтвердите согласие на обработку данных в профиле.';
     if (code === 'ADAPTIVE_SESSION_COVERAGE_GAP') return 'Из доступных встроенных заданий нельзя составить занятие выбранной длительности. Выберите другое время или обновите план.';
+    if (code === 'ADAPTIVE_INITIAL_DIAGNOSTIC_REQUIRED') return 'Чтобы составить первое занятие, пройдите короткую диагностику. Её можно начать ниже на этой странице.';
+    if (code === 'ADAPTIVE_GOAL_REQUIRED') return 'Сначала сохраните цель и дату экзамена, затем составьте занятие.';
     if (code === 'NETWORK_ERROR' || status === 0) return 'Нет подключения к интернету. Проверьте сеть и повторите попытку.';
     if (status === 401) return 'Сессия истекла. Войдите снова.';
     if (status === 402 || status === 403) return 'Доступ неактивен. Обратитесь к оператору, который выдал доступ.';
@@ -72,11 +79,15 @@
     }
 
     const details = payload && typeof payload.error === 'object' ? payload.error : {};
-    const message = details.message || payload.error || `Ошибка ${response.status}`;
+    const message = typeof details.message === 'string' && details.message
+      ? details.message : typeof payload.error === 'string' && payload.error
+        ? payload.error : `Ошибка ${response.status}`;
     throw new ApiError(message, {
       status: response.status,
       code: details.code,
       requestId: details.requestId || response.headers.get('x-request-id') || '',
+      writingEvaluationState: response.headers.get('x-easyboost-writing-evaluation-state') || '',
+      writingRecoveryMode: details.writingRecoveryMode,
     });
   }
 
@@ -85,12 +96,13 @@
     return parseResponse(response);
   }
 
-  async function post(path, body, headers = {}) {
+  async function post(path, body, headers = {}, { signal } = {}) {
     const response = await request(baseUrl + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       credentials: 'same-origin',
       body: JSON.stringify(body || {}),
+      signal,
     });
     return parseResponse(response);
   }

@@ -4648,9 +4648,10 @@ test('predecessor fixture commands are injectable and partial roots are removed 
       },
     });
     assert.deepEqual(calls.map(({ command }) => command), ['git', 'tar', process.execPath]);
-    assert.deepEqual(calls[0].args.slice(0, 3), [
-      '-c', `safe.directory=${path.resolve(project).replaceAll('\\', '/')}`, 'archive',
-    ], 'predecessor archive must trust only the exact release checkout for this command');
+    assert.deepEqual(calls[0].args.slice(0, 7), [
+      '-c', `safe.directory=${path.resolve(project).replaceAll('\\', '/')}`,
+      '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'archive',
+    ], 'predecessor archive must trust only this checkout and preserve canonical LF bytes');
     assert.match(calls[0].options.commandLabel, /git archive/iu);
     assert.match(calls[1].options.commandLabel, /tar extraction/iu);
     assert.match(calls[2].options.commandLabel, /frontend build/iu);

@@ -253,3 +253,93 @@ test('generated media decode or play failure falls back and reaches terminal err
   assert.equal(fallbackCalls, 1);
   assert.equal(transport.at(-1), 'error');
 });
+
+test('listening credits only first actual media start, including pause, replay events and later segments', async () => {
+  const audios = [];
+  let starts = 0;
+  configureTts({ loadListeningManifest: async () => manifest(),
+    createAudio() { const audio = { pause() {}, play: async () => {} }; audios.push(audio); return audio; },
+    slow: () => false, lStopFallback() {}, lPlayBtn() {}, listeningAudioStatus() {},
+  });
+  await lPlayListeningSet(set, lines, undefined, { onStarted() { starts += 1; } });
+  assert.equal(starts, 0, 'creating media or resolving play is not an actual playing event');
+  audios[0].onplaying();
+  audios[0].onplaying();
+  audios[0].onended();
+  await Promise.resolve();
+  audios[1].onplaying();
+  assert.equal(starts, 1);
+  lStop();
+  audios[1].onplaying();
+  assert.equal(starts, 1);
+});
+
+test('play rejection before start consumes no credit and fallback onstart consumes exactly one', async () => {
+  let starts = 0;
+  let fallbackOptions;
+  let finish;
+  configureTts({ loadListeningManifest: async () => manifest(),
+    createAudio: () => ({ pause() {}, play: async () => { throw new Error('blocked'); } }),
+    lPlayRawFallback(_lines, options) { fallbackOptions = options; return new Promise((resolve) => { finish = resolve; }); },
+    serverAvailable: () => false, slow: () => false, lStopFallback() {}, lPlayBtn() {}, listeningAudioStatus() {},
+  });
+  let settled = false;
+  const playback = lPlayListeningSet(set, lines, undefined, { onStarted() { starts += 1; } })
+    .then((result) => { settled = true; return result; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(starts, 0);
+  assert.equal(settled, false, 'fallback startup keeps the same in-flight reservation');
+  fallbackOptions.onStarted();
+  fallbackOptions.onStarted();
+  assert.equal(starts, 1);
+  finish(true);
+  assert.equal(await playback, false, 'fallback remains assisted rather than static playback');
+  lStop();
+});
+
+test('stale native speech callbacks after stop cannot consume a listening credit', async () => {
+  let starts = 0;
+  let callbacks;
+  let finish;
+  configureTts({ serverAvailable: () => false,
+    lPlayRawFallback(_lines, options) { callbacks = options; return new Promise((resolve) => { finish = resolve; }); },
+    lStopFallback() {}, lPlayBtn() {},
+  });
+  const playback = lPlayRaw(lines, { onStarted() { starts += 1; } });
+  lStop();
+  callbacks.onStarted();
+  finish(false);
+  assert.equal(await playback, false);
+  assert.equal(starts, 0);
+  assert.equal(callbacks.isCurrent(), false);
+});
+
+test('static media startup remains pending until native play starts and reports stop as false', async () => {
+  let audio;
+  let start;
+  let reject;
+  let starts = 0;
+  configureTts({ loadListeningManifest: async () => manifest(),
+    createAudio() {
+      audio = { pause() { reject(new Error('AbortError')); },
+        play() { return new Promise((resolve, fail) => { start = resolve; reject = fail; }); } };
+      return audio;
+    },
+    serverAvailable: () => false, slow: () => false, lStopFallback() {}, lPlayBtn() {}, listeningAudioStatus() {},
+  });
+  let settled = false;
+  const playback = lPlayListeningSet(set, lines, undefined, { onStarted() { starts += 1; } })
+    .then((result) => { settled = true; return result; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, 'the pending native media request still owns the attempt');
+  assert.equal(starts, 0);
+  audio.onplaying();
+  start();
+  assert.equal(await playback, true);
+  assert.equal(starts, 1);
+  lStop();
+  const cancelled = lPlayListeningSet(set, lines);
+  await new Promise((resolve) => setImmediate(resolve));
+  lStop();
+  assert.equal(await cancelled, false);
+});

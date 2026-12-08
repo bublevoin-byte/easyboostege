@@ -9,6 +9,16 @@ export const READING_KIND_RULES = Object.freeze({
 });
 export const READING_KINDS = Object.freeze(Object.keys(READING_KIND_RULES));
 
+export function readingSavedWorkMetadata({ readingKind, readingCatalogRevision, readingAnswers }) {
+  const expectedLength = readingKind === 'full_detail'
+    ? READING_KIND_RULES.task11.rawMaxScore + READING_KIND_RULES.task12_18.rawMaxScore
+    : READING_KIND_RULES[readingKind]?.rawMaxScore;
+  if (!Number.isInteger(readingCatalogRevision) || readingCatalogRevision < 1 || readingCatalogRevision > 10_000
+    || typeof readingAnswers !== 'string' || readingAnswers.length !== expectedLength
+    || /[^0-7-]/u.test(readingAnswers)) return {};
+  return { readingCatalogRevision, readingAnswers };
+}
+
 const KINDS = READING_KINDS;
 const CEFR_LEVELS = Object.freeze(['B1', 'B2', 'B2+/C1']);
 const EXPECTED_CEFR_COUNTS = Object.freeze({ B1: 4, B2: 12, 'B2+/C1': 4 });
@@ -456,6 +466,7 @@ export function readingSetForVoiceTutor(set) {
       prompt: `Какой заголовок подходит к тексту ${text.id}?`,
       options: set.task.headings.slice(), answer: set.task.answers[index],
       evidence: set.task.evidence[index].quote,
+      practiceContext: text.text,
       explanation: set.task.evidence[index].explanationRu,
       position: text.id,
     }));
@@ -465,6 +476,7 @@ export function readingSetForVoiceTutor(set) {
       prompt: `Какой фрагмент подходит в пропуск ${POSITION_LABELS[index]}?`,
       options: set.task.fragments.slice(), answer,
       evidence: set.task.evidence[index].quote,
+      practiceContext: `${set.task.evidence[index].leftContext} _____ ${set.task.evidence[index].rightContext}`,
       explanation: set.task.evidence[index].explanationRu,
       position: POSITION_LABELS[index],
     }));

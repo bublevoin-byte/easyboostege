@@ -129,6 +129,19 @@ test('Practice derives only explicit due work from existing learner state', () =
   assert.equal(byId.listening.state, 'available');
 });
 
+test('Practice recognizes the option-ID Grammar runner as work to continue', () => {
+  const view = projectPractice({
+    learnerState: {
+      grammarRunner: {
+        schema: 'grammar-runner-v6', sessionId: '00000000-0000-4000-8000-000000000045',
+        queue: [{ id: 'core.g.2.c.1', optionIdsInOrder: ['one', 'two', 'three', 'four'] }],
+        i: 0, phase: 'selected', mode: 'topic_practice', selectedOptionId: 'two',
+      },
+    },
+  });
+  assert.equal(view.skills.find((skill) => skill.id === 'grammar').state, 'continue');
+});
+
 test('Practice rejects completed, malformed and blank continuation markers', () => {
   const view = projectPractice({
     learnerState: {

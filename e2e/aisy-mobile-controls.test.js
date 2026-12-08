@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { availablePort, chromeExecutable, createActiveSubscriptionPage, openPracticeSkill, stopProcess, waitForReady } from './browser-server-harness.js';
+import { availablePort, chromeExecutable, createActiveSubscriptionPage, openEgeHub, openPracticeSkill, stopProcess, waitForReady } from './browser-server-harness.js';
 import { createReleaseServerEnvironment, prepareReleaseBrowserBoundary } from './aisy-learner-release-safety.js';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
@@ -43,7 +43,9 @@ try {
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => window.AisyTheme.set(value), theme);
       for (const [destination, id] of [['Сегодня', 'scr1'], ['Практика', 'aisy-practice'], ['ЕГЭ', 'aisy-ege'], ['Прогресс', 'scr10'], ['Профиль', 'scr11']]) {
-        await page.getByRole('navigation', { name: 'Основные разделы' }).getByRole('button', { name: destination, exact: true }).click();
+        if (id === 'aisy-ege') await openEgeHub(page);
+        else if (id === 'scr11') await page.locator('#aisy-shell-profile').click();
+        else await page.getByRole('navigation', { name: 'Основные разделы' }).getByRole('button', { name: destination, exact: true }).click();
         await page.locator(`#${id}.on`).waitFor({ state: 'visible' });
         await page.waitForLoadState('networkidle');
         const overlap = await launcherOverlap(page);

@@ -1,0 +1,4 @@
+{
+  "prompt": "SOURCEORIGIN: {\"type\": \"approved-generated-illustration\", \"master\": \".scratch/aisy-illustration-atlas/images/listen-portrait.png\", \"masterSha256\": \"33e219471535ea1755634a12433a4855b334edba3eb4f0b5e031614d074f8ddf\", \"reference\": \".scratch/aisy-red-panda/03-heroine.png\", \"catalogStatus\": \"reused\", \"generationTool\": \"built-in image_gen; exact model not exposed\", \"reusedFrom\": \".scratch/aisy-panda-design/prototype/assets/asya-listening.png\"}\r\n\r\nApproved reused master. Original generation prompt is not recorded in the atlas catalog; no new image was generated for this export.",
+  "createdAt": "2026-09-14T12:39:20.987Z"
+}

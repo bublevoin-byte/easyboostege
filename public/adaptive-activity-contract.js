@@ -34,6 +34,13 @@ const activityDefinitions = [
     launch: { version: ADAPTIVE_LAUNCH_CONTRACT_VERSION, kind: 'grammar_practice', screenId: 'scr3', topicId: 3 },
   },
   {
+    skillId: 'ege.grammar.forms', activityId: 'grammar_forms_topic_3',
+    activityLabel: 'Миссия: выбрать время по смыслу ситуации',
+    contentRef: 'builtin:grammar-mission:g3:pilot-v1', minimumMinutes: 15, recommendedMinutes: 15,
+    difficulty: 2, modality: 'visual_text', requiresAudio: false, requiresMicrophone: false,
+    launch: { version: ADAPTIVE_LAUNCH_CONTRACT_VERSION, kind: 'grammar_mission', screenId: 'scr3', topicId: 3 },
+  },
+  {
     skillId: 'ege.grammar.forms', activityId: 'grammar_forms_topic_4',
     activityLabel: 'Практика грамматических форм: будущее время',
     contentRef: 'builtin:grammar:topic:4', minimumMinutes: 15, recommendedMinutes: 15,
@@ -233,6 +240,18 @@ function exactIso(value) {
     && parsed.toISOString() === value;
 }
 
+const ADAPTIVE_BLOCK_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/asb_[0-9a-f]{16}_[0-9]{2}$/u;
+
+export function isAdaptiveBlockKey(value) {
+  return typeof value === 'string' && ADAPTIVE_BLOCK_KEY.test(value);
+}
+
+export function adaptiveBlockKey(binding) {
+  if (typeof binding?.sessionId !== 'string' || typeof binding?.blockId !== 'string') return null;
+  const key = binding.sessionId + '/' + binding.blockId;
+  return isAdaptiveBlockKey(key) ? key : null;
+}
+
 export function isAdaptiveLaunchDescriptor(value) {
   if (!value || value.version !== ADAPTIVE_LAUNCH_CONTRACT_VERSION) return false;
   if (value.kind === 'vocabulary_practice') {
@@ -244,6 +263,10 @@ export function isAdaptiveLaunchDescriptor(value) {
   if (value.kind === 'grammar_practice') {
     return exactKeys(value, ['kind', 'screenId', 'topicId', 'version'])
       && value.screenId === 'scr3' && [3, 4, 18].includes(value.topicId);
+  }
+  if (value.kind === 'grammar_mission') {
+    return exactKeys(value, ['kind', 'screenId', 'topicId', 'version'])
+      && value.screenId === 'scr3' && value.topicId === 3;
   }
   if (value.kind === 'exam_workflow') {
     return exactKeys(value, ['kind', 'screenId', 'section', 'version'])

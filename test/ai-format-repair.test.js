@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 
 import { buildRepairRequest, describeFormatFailure, isFormatFailure } from '../ai/format-repair.js';
+import { RELEASED_WRITING_PROMPT_VERSION } from '../ai/writing.js';
+import { readBuiltinTasks } from '../ai/task-bank.js';
+import { stopProcess, waitForReady } from '../e2e/browser-server-harness.js';
+import { createFileRepository } from '../storage/file-repository.js';
 
 /*
  * Section 10.3: an answer that does not fit the contract earns exactly one corrected attempt.
@@ -35,7 +39,7 @@ function findAvailablePort() {
 }
 
 /* A valid review for writing 37: three criteria, totals that add up, the real word count. */
-function validReview(words) {
+function validReview(words, quoted = 'a information') {
   return {
     words,
     in_range: words >= 90 && words <= 154,
@@ -48,7 +52,7 @@ function validReview(words) {
       { name: 'Организация текста', got: 1, max: 2 },
       { name: 'Языковое оформление', got: 1, max: 2 },
     ],
-    errors: [{ title: 'Артикль', wrong: 'a information', right: 'information', kind: 'err', note: 'неисчисляемое', example: 'This information is useful.' }],
+    errors: [{ title: 'Артикль', wrong: quoted, right: 'information', kind: 'err', note: 'неисчисляемое', example: 'This information is useful.' }],
   };
 }
 
@@ -128,8 +132,6 @@ async function startStack({ replies }) {
       }));
     });
   });
-  await new Promise((resolve) => providerServer.listen(providerPort, '127.0.0.1', resolve));
-
   await fs.writeFile(dataFile, JSON.stringify({
     users: {
       student: {
@@ -145,18 +147,36 @@ async function startStack({ replies }) {
     },
   }));
 
+  // Evaluation tests need two catalog records before the server starts. Startup seeding
+  // remains covered by the task-bank tests; load the exact built-ins into this isolated repository.
+  const writingIds = new Set(['builtin:writing_37:emily-new-flat', 'builtin:writing_38:teen-sport']);
+  const fixtures = readBuiltinTasks().filter(({ externalId }) => writingIds.has(externalId));
+  assert.equal(fixtures.length, writingIds.size);
+  const repository = createFileRepository(dataFile);
+  try {
+    for (const task of fixtures) {
+      await repository.upsertBankTask({ ...task, source: 'builtin', provider: '', promptVersion: 'builtin' });
+    }
+  } finally {
+    await repository.close();
+  }
+  await new Promise((resolve) => providerServer.listen(providerPort, '127.0.0.1', resolve));
+
   const output = [];
   const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      EASYBOOST_DISABLE_DOTENV: 'true',
       PORT: String(port),
       APP_URL: baseUrl,
       JWT_SECRET,
       DATABASE_PROVIDER: 'file',
       DATA_FILE: dataFile,
       TELEGRAM_BOT_TOKEN: '',
+      WRITING_DEFERRED_ENABLED: 'false',
+      XAI_ENABLED: 'true',
       XAI_API_KEY: 'xai-test-key',
       XAI_API_URL: `http://127.0.0.1:${providerPort}/xai`,
       XAI_MODEL: 'route-provenance-model',
@@ -168,16 +188,16 @@ async function startStack({ replies }) {
   child.stdout.on('data', (chunk) => output.push(String(chunk)));
   child.stderr.on('data', (chunk) => output.push(String(chunk)));
 
-  const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Сервер завершился: ${output.join('')}`);
-    try {
-      if ((await fetch(`${baseUrl}/health/ready`)).ok) break;
-    } catch { /* still starting */ }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  async function stop() {
+    await stopProcess(child);
+    await new Promise((resolve) => providerServer.close(resolve));
   }
-  /* The task bank is seeded after listen; the evaluation needs those rows. */
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  try {
+    await waitForReady(baseUrl, child, output);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 
   return {
     baseUrl,
@@ -242,19 +262,11 @@ async function startStack({ replies }) {
       });
       return { status: response.status, body: await response.json() };
     },
-    async stop() {
-      child.kill('SIGTERM');
-      await Promise.race([
-        new Promise((resolve) => child.once('exit', resolve)),
-        new Promise((resolve) => setTimeout(resolve, 3_000)),
-      ]);
-      if (child.exitCode === null) child.kill('SIGKILL');
-      await new Promise((resolve) => providerServer.close(resolve));
-    },
+    stop,
   };
 }
 
-const ANSWER = Array.from({ length: 110 }, (_, index) => `word${index}`).join(' ');
+const ANSWER = `a information ${Array.from({ length: 108 }, (_, index) => `word${index}`).join(' ')}`;
 const WORDS = 110;
 
 function vocabularySet() {
@@ -350,13 +362,46 @@ test('a second malformed answer ends the request instead of retrying forever', {
         status: 'failed',
         provider: 'grok',
         model: 'route-provenance-model',
-        promptVersion: 'writing-v9',
+        promptVersion: RELEASED_WRITING_PROMPT_VERSION,
         errorCode: 'AI_RESPONSE_INVALID',
       },
     );
   } finally {
     await stack.stop();
   }
+});
+
+test('an invented Writing quote receives exactly one grounded repair through the learner route', { timeout: 40_000 }, async () => {
+  const fabricated = validReview(WORDS);
+  fabricated.errors[0].wrong = 'Yesterday I go to the cinema.';
+  const stack = await startStack({ replies: [JSON.stringify(fabricated), JSON.stringify(validReview(WORDS))] });
+  try {
+    const { status, body } = await stack.evaluateWriting(ANSWER);
+    assert.equal(status, 200);
+    assert.equal(stack.providerCalls.length, 2);
+    assert.match(stack.providerCalls[1].user, /wrong.*нет в оцениваемом ответе/u);
+    assert.equal(body.review.errors[0].wrong, 'a information');
+    const attempts = await stack.attemptLog();
+    assert.equal(attempts.writing.length, 1, 'repair belongs to the same submitted learner attempt');
+    assert.equal(attempts.writing[0].status, 'completed');
+    assert.equal(attempts.writing[0].prompt_version, RELEASED_WRITING_PROMPT_VERSION);
+  } finally { await stack.stop(); }
+});
+
+test('two invented Writing quotes fail closed without discarding feedback into a success', { timeout: 40_000 }, async () => {
+  const fabricated = validReview(WORDS);
+  fabricated.errors[0].wrong = 'Yesterday I go to the cinema.';
+  const stack = await startStack({ replies: [JSON.stringify(fabricated), JSON.stringify(fabricated), JSON.stringify(validReview(WORDS))] });
+  try {
+    const { status, body } = await stack.evaluateWriting(ANSWER);
+    assert.equal(status, 502);
+    assert.equal(body.error.code, 'AI_RESPONSE_INVALID');
+    assert.equal(stack.providerCalls.length, 2, 'bounded repair cannot turn into a third call');
+    const attempts = await stack.attemptLog();
+    assert.equal(attempts.writing.length, 1, 'rejected repair must not create another attempt');
+    assert.equal(attempts.writing[0].status, 'failed');
+    assert.equal(attempts.writing[0].review, null);
+  } finally { await stack.stop(); }
 });
 
 test('a valid answer is not repaired and costs exactly one call', { timeout: 40_000 }, async () => {
@@ -374,7 +419,7 @@ test('a valid answer is not repaired and costs exactly one call', { timeout: 40_
 test('an overlength writing route evaluates only the allowed fragment and preserves both texts', { timeout: 40_000 }, async () => {
   const answer = Array.from({ length: 155 }, (_, index) => `word${String(index + 1).padStart(3, '0')}`).join(' ');
   const evaluatedAnswer = Array.from({ length: 140 }, (_, index) => `word${String(index + 1).padStart(3, '0')}`).join(' ');
-  const stack = await startStack({ replies: [JSON.stringify(validReview(155))] });
+  const stack = await startStack({ replies: [JSON.stringify(validReview(155, 'word001'))] });
   try {
     const { status, body } = await stack.evaluateWriting(answer);
 
@@ -434,7 +479,7 @@ test('the last tolerated words of tasks 37 and 38 reach the provider without tru
   const answer37 = Array.from({ length: 154 }, (_, index) => `letter${String(index + 1).padStart(3, '0')}`).join(' ');
   const answer38 = Array.from({ length: 275 }, (_, index) => `project${String(index + 1).padStart(3, '0')}`).join(' ');
   const stack = await startStack({
-    replies: [JSON.stringify(validReview(154)), JSON.stringify(validTask38Review(275))],
+    replies: [JSON.stringify(validReview(154, 'letter001')), JSON.stringify(validTask38Review(275))],
   });
   try {
     const task37Result = await stack.evaluateWriting(answer37);
@@ -498,7 +543,7 @@ test('writing keeps its approximate gate while legacy adaptive Speaking fails cl
     const attempts = await stack.attemptLog();
     assert.deepEqual(
       attempts.writing.map(({ provider, model, prompt_version: promptVersion }) => ({ provider, model, promptVersion })),
-      [{ provider: 'grok', model: 'route-provenance-model', promptVersion: 'writing-v9' }],
+      [{ provider: 'grok', model: 'route-provenance-model', promptVersion: RELEASED_WRITING_PROMPT_VERSION }],
     );
     assert.deepEqual(attempts.speaking, []);
   } finally {
@@ -539,8 +584,7 @@ test('both calls of a repaired request are reported, so the budget stays truthfu
     assert.match(rejected.fallbackReason, /format repair requested/u);
     assert.ok(rejected.completionTokens > 0, 'потраченные токены не должны потеряться');
     assert.ok(accepted, 'принятый разбор тоже записывается');
-    // Version string only: v6 adds the official token and sentence/question boundary rules.
-    assert.equal(accepted.promptVersion, 'writing-v9');
+    assert.equal(accepted.promptVersion, RELEASED_WRITING_PROMPT_VERSION);
   } finally {
     await stack.stop();
   }

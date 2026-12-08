@@ -8,6 +8,140 @@ servers:
 security:
   - cookieAuth: []
 paths:
+  /api/v1/writing-learning/options:
+    get:
+      summary: Discover the draft Writing37 narrow-goal learning pilot for an owned stored review
+      description: Default disabled by WRITING_LEARNING_ENABLED. Disabled discovery returns enabled=false before reading storage. Enabled discovery validates the owner's completed Writing37 review and conservatively matches supported source evidence. This reads an existing attempt without starting an AI operation.
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedOwner' }
+        - in: query
+          name: attemptId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Pilot availability and same-source resume identifier
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingLearningOptions' }
+        '400': { description: Invalid input or absent expected owner }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Owned source attempt is missing }
+        '409': { description: Authenticated owner changed }
+  /api/v1/writing-learning/sessions:
+    post:
+      summary: Start or resume a server-authored Writing37 learning cycle
+      description: Requires active access only for a new session. A source/goal combination resumes the same issued block. A new lesson atomically records source exposure and a fresh shared 24-hour learning boundary without awarding participation or success; resume/replay do not reset it. requestId binds the exact request hash; exact replay returns its original public snapshot. The draft content teaches direct questions with be and makes no EGE score or whole-Writing mastery claim. No model or voice calls are made.
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedOwner' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, sourceAttemptId, goalId]
+              properties:
+                requestId: { type: string, format: uuid }
+                sourceAttemptId: { type: integer, minimum: 1 }
+                goalId: { type: string, enum: [direct-wh-question-be] }
+              additionalProperties: false
+      responses:
+        '200':
+          description: New, resumed or replayed session
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingLearningSession' }
+        '400': { description: Invalid input or absent expected owner }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Active access is required for a new session }
+        '404': { description: Owned source attempt is missing }
+        '409': { description: 'Owner, request hash or source eligibility conflict' }
+        '503': { description: Pilot is disabled }
+  /api/v1/writing-learning/sessions/{id}:
+    get:
+      summary: Read an owned learning session after reload or access expiry
+      description: Read-only recovery remains available without an active-access gate, including when new pilot starts are disabled. The projection consults the latest shared goal due date and exposed families so an old source session cannot bypass more recent learning. Returns the currently issued instruction, never private answer keys. Does not create a new attempt or invoke AI.
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedOwner' }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Current owner-bound session
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingLearningSession' }
+        '400': { description: Invalid input or absent expected owner }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Owned session is missing }
+        '409': { description: Authenticated owner changed }
+  /api/v1/writing-learning/sessions/{id}/events:
+    post:
+      summary: Apply one owner-bound event to the current learning item
+      description: eventId and request hash replay atomically with session revision and independent narrow-goal evidence. Stale revisions return 409. The server owns task order, outcome, clock and due date; content help permanently marks the current control block assisted. Control feedback stays hidden until the complete block ends.
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedOwner' }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, expectedRevision, type]
+              properties:
+                eventId: { type: string, format: uuid }
+                expectedRevision: { type: integer, minimum: 0 }
+                type: { type: string, enum: [continue, answer, help, start_delayed] }
+                answer: { type: string, minLength: 1, maxLength: 300, description: Required only for an answer event; current item only. }
+              additionalProperties: false
+      responses:
+        '200':
+          description: Atomically accepted or exactly replayed public snapshot
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingLearningSession' }
+        '400': { description: Invalid input or absent expected owner }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Owned session is missing }
+        '409': { description: 'Owner, replay hash, revision, phase or due-date conflict' }
+        '503': { description: Pilot is disabled }
+  /api/v1/writing-learning/progress:
+    get:
+      summary: Read confirmed observations for the draft narrow writing goal
+      description: Independent observation storage preserves earlier successful evidence after later failed or assisted blocks. Participation, independent application and retained application are distinguished. This does not predict an EGE score or update whole-topic mastery.
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedOwner' }
+      responses:
+        '200':
+          description: Owner's narrow-goal observations
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingLearningProgress' }
+        '400': { description: Expected owner is required }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: Authenticated owner changed }
   /api/v1/admin/metrics:
     get:
       summary: Read process uptime plus bounded PII-free HTTP, Voice Tutor and adaptive-learning metrics
@@ -40,7 +174,7 @@ paths:
     get:
       security: []
       summary: Discover fail-closed learner identity providers
-      description: Returns only whether VK ID may be started. Configuration values and provider credentials are never exposed. The response is no-store.
+      description: Returns provider availability for the current transport. The Aisy password entry appears when enabled. The response is no-store.
       responses:
         '200':
           description: Provider availability
@@ -58,7 +192,131 @@ paths:
                     required: [enabled]
                     properties: { enabled: { type: boolean } }
                     additionalProperties: false
+                  android:
+                    type: object
+                    required: [enabled]
+                    properties: { enabled: { type: boolean } }
+                    additionalProperties: false
+                  aisy:
+                    type: object
+                    required: [enabled, androidEnabled]
+                    properties:
+                      enabled: { type: boolean }
+                      androidEnabled: { type: boolean }
+                    additionalProperties: false
                 additionalProperties: false
+  /api/v1/auth/aisy/register:
+    post:
+      security: []
+      summary: Register a learner account from the browser
+      description: Requires the exact same-origin HTTP Origin and returns a private HttpOnly session cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AisyPasswordCredentials' }
+      responses:
+        '201':
+          description: New learner session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AisyBrowserPasswordSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Wrong transport or origin }
+        '409': { description: AISY_LOGIN_UNAVAILABLE }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
+  /api/v1/auth/aisy/login:
+    post:
+      security: []
+      summary: Sign in by Aisy password from the browser
+      description: Requires the exact same-origin HTTP Origin and returns a private HttpOnly session cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AisyPasswordCredentials' }
+      responses:
+        '200':
+          description: Authenticated learner session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AisyBrowserPasswordSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: AISY_INVALID_CREDENTIALS for either unknown login or incorrect password }
+        '403': { description: Wrong transport or origin }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
+  /api/v1/auth/aisy/android/register:
+    post:
+      security: []
+      summary: Register a learner account from the Android app
+      description: Cookie-free native transport. The response is delivered to the native session store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AisyPasswordCredentials' }
+      responses:
+        '201':
+          description: New learner session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AisyAndroidPasswordSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Wrong transport or origin }
+        '409': { description: AISY_LOGIN_UNAVAILABLE }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
+  /api/v1/auth/aisy/android/login:
+    post:
+      security: []
+      summary: Sign in by Aisy password from the Android app
+      description: Cookie-free native transport. The response is delivered to the native session store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AisyPasswordCredentials' }
+      responses:
+        '200':
+          description: Authenticated learner session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AisyAndroidPasswordSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: AISY_INVALID_CREDENTIALS for either unknown login or incorrect password }
+        '403': { description: Wrong transport or origin }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
+  /api/v1/auth/aisy/link:
+    parameters:
+      - $ref: '#/components/parameters/ExpectedOwner'
+    get:
+      summary: Read the current learner account's password sign-in status
+      responses:
+        '200': { $ref: '#/components/responses/AisyPasswordLinkStatus' }
+        '400': { description: Expected owner is required }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Learner account required }
+        '409': { description: OWNER_CHANGED }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
+    post:
+      summary: Reserve an unused Aisy login and link it to the current learner account
+      description: Requires an active session created by a confirmed sign-in within the previous 15 minutes. A legacy session refresh cannot be used as fresh proof of sign-in. Linked access and learner data remain owned by the same account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AisyPasswordCredentials' }
+      responses:
+        '200': { $ref: '#/components/responses/AisyPasswordLinkStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: AISY_RECENT_LOGIN_REQUIRED, learner-only restriction or invalid origin }
+        '409': { description: AISY_LOGIN_UNAVAILABLE, AISY_ALREADY_LINKED or OWNER_CHANGED }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: AISY_AUTH_UNAVAILABLE }
   /api/v1/auth/vk/start:
     get:
       security: []
@@ -354,6 +612,7 @@ paths:
       summary: Assess one owner-bound task 1 recording with the server-owned reference text
       description: The server loads the pinned task text and never accepts reference text, rubric, tariff or provider settings from the client. The current production SDK seam accepts validated mono 16-bit PCM WAV at 16 kHz only; encoded WebM/MP4/MP3/Ogg requires a separately verified transcoder and is rejected before reservation. Duration is derived from the WAV data chunk, checked against the header and the server-owned 90-second task bound. A reservation is created atomically before Azure starts. Timeout or provider error after continuous recognition starts conservatively bills the full reservation, while a pre-start failure releases it. A five-minute lease reconciles interrupted pre-start work to a canonical zero-bill release and interrupted post-start work to a canonical full-reservation settlement. Exact idempotent replay returns that canonical result without a second charge.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - in: path
           name: sessionId
           required: true
@@ -375,6 +634,7 @@ paths:
         content:
           audio/wav: { schema: { type: string, format: binary, maxLength: 10485760, x-maxBytes: 10485760 } }
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200':
           description: Bounded normalized result, billing settlement and remaining quota; never raw provider payload, credentials or audio
           content:
@@ -394,6 +654,7 @@ paths:
       summary: Assess one owner-bound task 2 direct question
       description: Accepts only mono PCM16 16 kHz WAV. X-Speaking-Item binds the recording to one of the four server-owned supports. The server stores no audio and rejects an invalid owner, catalog revision or item before provider work.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-Speech-Locale, required: true, schema: { type: string, enum: [en-GB, en-US] } }
@@ -404,6 +665,7 @@ paths:
         content:
           audio/wav: { schema: { type: string, format: binary, maxLength: 10485760, x-maxBytes: 10485760 } }
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200': { description: Final normalized assessment, billing settlement and quota, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingPronunciationAssessment' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -419,6 +681,7 @@ paths:
       summary: Assess one owner-bound task 3 interview answer
       description: Accepts only mono PCM16 16 kHz WAV. X-Speaking-Item binds the recording to one of the five server-owned questions. The server stores no audio.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-Speech-Locale, required: true, schema: { type: string, enum: [en-GB, en-US] } }
@@ -429,6 +692,7 @@ paths:
         content:
           audio/wav: { schema: { type: string, format: binary, maxLength: 10485760, x-maxBytes: 10485760 } }
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200': { description: Final normalized assessment, billing settlement and quota, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingPronunciationAssessment' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -444,6 +708,7 @@ paths:
       summary: Assess one owner-bound task 4 monologue
       description: Accepts only mono PCM16 16 kHz WAV up to the official 180-second response bound. The server stores no audio and attaches the final assessment only to the exact pinned catalog session.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-Speech-Locale, required: true, schema: { type: string, enum: [en-GB, en-US] } }
@@ -453,6 +718,7 @@ paths:
         content:
           audio/wav: { schema: { type: string, format: binary, maxLength: 10485760, x-maxBytes: 10485760 } }
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200': { description: Final normalized assessment, billing settlement and quota, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingPronunciationAssessment' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -467,6 +733,12 @@ paths:
     post:
       summary: Assign one server-owned Speaking task 1 text to the current learner
       description: Selects from the versioned 60-item catalog using unseen, due, weak, then old rotation without immediately repeating a text when an alternative exists. Requires an active base subscription and a saved accent profile. For targeted practice the active base subscription is rechecked under the owner lock before Premium or pointer validation; an intervening Base expiry returns SUBSCRIPTION_REQUIRED and creates no session, while a Premium-only downgrade keeps Base access and makes the pointer stale. Premium may send the exact current targeted-practice pointer from the learning report; the server revalidates it and excludes the source material. The only first-run exception is the exact pending calibration setup owned by the learner; its setup ID permits task 1 only until the learner chooses en-GB or en-US.
+      parameters:
+        - in: header
+          name: X-EasyBoost-Expected-Owner
+          description: Required when adaptiveAssignment is supplied.
+          required: false
+          schema: { type: string, maxLength: 64 }
       requestBody:
         required: true
         content:
@@ -477,6 +749,7 @@ paths:
               properties:
                 calibrationSetupId: { type: string, format: uuid }
                 targetedPractice: { $ref: '#/components/schemas/SpeakingTargetedPracticeRequest' }
+                adaptiveAssignment: { $ref: '#/components/schemas/SpeakingAdaptiveAssignmentRequest' }
       responses:
         '201':
           description: Owner-bound task 1 session with official 90-second preparation and response stages; no answer key, source provenance, audio, transcript, or phonetic score is exposed
@@ -486,7 +759,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Accent profile is required, calibrationSetupId is not the learner's exact pending first-run setup, or the targeted-practice pointer is stale }
+        '409': { description: Accent profile is required, calibrationSetupId is not the learner's exact pending first-run setup, or the targeted-practice pointer is stale, or the adaptive block or its owner changed }
   /api/v1/speaking/task-1/sessions/{sessionId}:
     get:
       summary: Read the current learner's Speaking task 1 session
@@ -533,6 +806,12 @@ paths:
     post:
       summary: Assign one server-owned Speaking task 2 advertisement to the current learner
       description: Selects from the validated 60-item catalog. The server fixes the advertisement and exactly four communicative supports under the EGE-2026 60-second preparation and four-by-20-second contract. Premium may send the exact fresh targeted-practice pointer; under the owner lock the server first rechecks active Base access, then Premium and pointer freshness, so Base expiry returns SUBSCRIPTION_REQUIRED without creating a session. The source assignment is excluded and the selector uses a different suitable server-owned task. A saved accent profile is required.
+      parameters:
+        - in: header
+          name: X-EasyBoost-Expected-Owner
+          description: Required when adaptiveAssignment is supplied.
+          required: false
+          schema: { type: string, maxLength: 64 }
       requestBody:
         required: true
         content:
@@ -541,6 +820,7 @@ paths:
               type: object
               properties:
                 targetedPractice: { $ref: '#/components/schemas/SpeakingTargetedPracticeRequest' }
+                adaptiveAssignment: { $ref: '#/components/schemas/SpeakingAdaptiveAssignmentRequest' }
               additionalProperties: false
       responses:
         '201':
@@ -551,7 +831,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Accent profile is required, or the targeted-practice pointer is stale }
+        '409': { description: Accent profile is required, or the targeted-practice pointer is stale, or the adaptive block or its owner changed }
   /api/v1/speaking/task-2/sessions/{sessionId}:
     get:
       summary: Restore the current learner's Speaking task 2 session
@@ -604,6 +884,12 @@ paths:
     post:
       summary: Assign one server-owned Speaking task 3 interview to the current learner
       description: Selects from the validated 60-item catalog. The server fixes exactly five interview questions under the EGE-2026 no-preparation and five-by-40-second contract. Premium may send the exact fresh targeted-practice pointer; under the owner lock the server first rechecks active Base access, then Premium and pointer freshness, so Base expiry returns SUBSCRIPTION_REQUIRED without creating a session. The source assignment is excluded and the selector uses a different suitable server-owned task. A saved accent profile is required.
+      parameters:
+        - in: header
+          name: X-EasyBoost-Expected-Owner
+          description: Required when adaptiveAssignment is supplied.
+          required: false
+          schema: { type: string, maxLength: 64 }
       requestBody:
         required: true
         content:
@@ -612,6 +898,7 @@ paths:
               type: object
               properties:
                 targetedPractice: { $ref: '#/components/schemas/SpeakingTargetedPracticeRequest' }
+                adaptiveAssignment: { $ref: '#/components/schemas/SpeakingAdaptiveAssignmentRequest' }
               additionalProperties: false
       responses:
         '201':
@@ -622,7 +909,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Accent profile is required, or the targeted-practice pointer is stale }
+        '409': { description: Accent profile is required, or the targeted-practice pointer is stale, or the adaptive block or its owner changed }
   /api/v1/speaking/task-3/sessions/{sessionId}:
     get:
       summary: Restore the current learner's Speaking task 3 session
@@ -675,6 +962,12 @@ paths:
     post:
       summary: Assign one server-owned Speaking task 4 photo project to the current learner
       description: Selects from the validated 60-item original photo-pair catalog under the EGE-2026 150-second preparation and 180-second response contract. Premium may send the exact fresh targeted-practice pointer; under the owner lock the server first rechecks active Base access, then Premium and pointer freshness, so Base expiry returns SUBSCRIPTION_REQUIRED without creating a session. The source assignment is excluded and the selector uses a different suitable server-owned task. A saved accent profile is required.
+      parameters:
+        - in: header
+          name: X-EasyBoost-Expected-Owner
+          description: Required when adaptiveAssignment is supplied.
+          required: false
+          schema: { type: string, maxLength: 64 }
       requestBody:
         required: true
         content:
@@ -683,6 +976,7 @@ paths:
               type: object
               properties:
                 targetedPractice: { $ref: '#/components/schemas/SpeakingTargetedPracticeRequest' }
+                adaptiveAssignment: { $ref: '#/components/schemas/SpeakingAdaptiveAssignmentRequest' }
               additionalProperties: false
       responses:
         '201':
@@ -693,7 +987,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Accent profile is required, or the targeted-practice pointer is stale }
+        '409': { description: Accent profile is required, or the targeted-practice pointer is stale, or the adaptive block or its owner changed }
   /api/v1/speaking/task-4/sessions/{sessionId}:
     get:
       summary: Restore the current learner's Speaking task 4 session
@@ -805,6 +1099,7 @@ paths:
       summary: Assess one recorded response from a submitted full Speaking section
       description: Locked until the whole section is submitted. At response completion the client sends a SHA-256 fingerprint of the canonical PCM16 mono 16 kHz WAV; upload atomically requires the same fingerprint and submitted duration, then pins the first assessment idempotency key to that exact owner, task revision, accent and response position. Ordinary raw audio is never persisted. Tasks 2 and 3 require X-Speaking-Item. Exact replay with the pinned key does not spend quota twice; a fresh key, replacement take or duration mismatch is rejected before provider work.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-Speech-Locale, required: true, schema: { type: string, enum: [en-GB, en-US] } }
@@ -816,6 +1111,7 @@ paths:
         content:
           audio/wav: { schema: { type: string, format: binary, maxLength: 10485760, x-maxBytes: 10485760 } }
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200': { description: Final normalized assessment, billing settlement and quota, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingPronunciationAssessment' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -886,6 +1182,7 @@ paths:
       summary: Persist the approximate 0-20 full-section result from exact scored attempts
       description: Accepts only the current learner's completed or needs-retry Speaking attempts bound to this submitted full session and its four pinned task revisions. Missing recorded tasks, cross-owner attempts and mismatched task/catalog evidence fail closed. Ordinary training sessions score skipped or technical tasks as zero without a provider call; EGE experimental sessions preserve unavailable evidence as needs-retry with a null score and never invent a score or provider call. Replay returns the same canonical result.
       parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
@@ -903,7 +1200,8 @@ paths:
                   items: { type: integer, minimum: 1 }
               additionalProperties: false
       responses:
-        '200': { description: Canonical approximate per-task and 0-20 result, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingFullSubmission' } } } }
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
+        '200': { description: Canonical per-task result with either acoustic 0-20 score or separate transcript subtotal 0-19, content: { application/json: { schema: { $ref: '#/components/schemas/SpeakingFullSubmission' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -935,6 +1233,13 @@ paths:
                     type: object
                     properties: { adaptive_learning: { type: boolean } }
                     additionalProperties: true
+                  capabilities:
+                    type: object
+                    description: These capabilities are available with active learning access. Workshop also requires the server flag.
+                    properties:
+                      workshop: { type: boolean, enum: [true] }
+                      readingIncompleteHistory: { type: boolean, enum: [true], description: The server stores full Reading work with blanks as participation without affecting scored progress or rewards. }
+                      readingFullCommit: { type: boolean, enum: [true], description: The authenticated learner can atomically submit a full Reading section and receive its accepted result. }
                 additionalProperties: true
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/v1/payments/requests:
@@ -1714,7 +2019,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Session or block does not belong to the authenticated learner }
-        '409': { description: `ADAPTIVE_SESSION_REPLACEMENT_LOCKED` after execution has begun; otherwise the shared allowance was already used, no safe alternative exists, plan is unavailable, revision changed or the idempotency key conflicts }
+        '409': { description: '`ADAPTIVE_SESSION_REPLACEMENT_LOCKED` after execution has begun; otherwise the shared allowance was already used, no safe alternative exists, plan is unavailable, revision changed or the idempotency key conflicts' }
   /api/v1/adaptive-learning/sessions/{sessionId}/start:
     parameters:
       - $ref: '#/components/parameters/OptionalExpectedOwner'
@@ -1911,6 +2216,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: The stored diagnostic catalog version is unsupported; the server fails closed instead of applying a newer mapping }
         '404': { description: Adaptive Learning rollout is disabled; the route is not registered }
+  /api/v1/adaptive-learning/diagnostics/history:
+    parameters:
+      - $ref: '#/components/parameters/OptionalExpectedOwner'
+    get:
+      summary: List the learner's completed diagnostic receipts, newest first
+      description: Available independently of the adaptive rollout flag. Each entry contains only the diagnostic and result summary from the immutable completion receipt.
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 20, default: 10 }
+      responses:
+        '200':
+          description: The authenticated learner's completed diagnostic receipt summaries
+          headers: { X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [diagnostics, limit]
+                properties:
+                  diagnostics:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [diagnostic, result]
+                      properties:
+                        diagnostic: { $ref: '#/components/schemas/AdaptiveDiagnosticSession' }
+                        result: { $ref: '#/components/schemas/AdaptiveDiagnosticCompletionSummary' }
+                      additionalProperties: false
+                  limit: { type: integer, minimum: 1, maximum: 20 }
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: The account changed or a stored diagnostic catalog or result is unavailable }
+  /api/v1/adaptive-learning/diagnostics/{diagnosticId}/result:
+    parameters:
+      - $ref: '#/components/parameters/OptionalExpectedOwner'
+    get:
+      summary: Open a completed diagnostic receipt with the profile recorded at completion
+      description: Available independently of the adaptive rollout flag.
+      parameters:
+        - in: path
+          name: diagnosticId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Immutable completion receipt, headers: { X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AdaptiveDiagnosticCompletionResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No completed diagnostic with that identifier belongs to the authenticated learner }
+        '409': { description: The account changed or the stored diagnostic catalog or result is unavailable }
   /api/v1/adaptive-learning/diagnostics/{diagnosticId}/answers:
     parameters:
       - $ref: '#/components/parameters/OptionalExpectedOwner'
@@ -2273,6 +2630,7 @@ paths:
   /api/v1/progress:
     get:
       summary: Read complete progress document
+      description: readingFullProgress is present after a complete section is accepted by the atomic Reading endpoint. It contains only progress from sections accepted by that endpoint.
       parameters:
       - $ref: '#/components/parameters/ExpectedOwner'
       responses:
@@ -2284,6 +2642,7 @@ paths:
         '409': { description: OWNER_CHANGED; intended owner does not match the authenticated account }
     post:
       summary: Replace progress document (legacy compatibility)
+      description: The server preserves readingFullProgress independently of the submitted document.
       parameters:
       - $ref: '#/components/parameters/ExpectedOwner'
       requestBody:
@@ -2301,6 +2660,7 @@ paths:
   /api/v1/progress/modules:
     post:
       summary: Atomically merge changed top-level progress modules
+      description: The prog object merges supplied fields into the stored object. Listening clients can update prog.listen and lis in the same request. The server manages readingFullProgress separately.
       requestBody:
         required: true
         content:
@@ -2412,10 +2772,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: Intended queue owner no longer matches the authenticated account }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/reading/full-submissions:
+    post:
+      summary: Atomically accept a full Reading submission for the authenticated learner
+      description: The server validates exact canonical set revisions and answer choices, then atomically persists both slices and the scored progress contribution when applicable. The first accepted work is immutable. A replay returns the accepted answers and the latest server progress. A historical pair is preserved when its exact work can be reconstructed. A historical singleton must finish through its legacy queue.
+      parameters:
+        - $ref: '#/components/parameters/ExpectedOwner'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attempts]
+              properties:
+                attempts:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  description: Gist followed by the combined detail slice. Each has a stable UUID and the same logical Reading attempt ID.
+                  items: { $ref: '#/components/schemas/ReadingFullSubmissionSlice' }
+              additionalProperties: false
+      responses:
+        '200':
+          description: The previously accepted immutable work, with conflict true when the submitted work differs.
+          headers: { X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ReadingFullSubmissionReceipt' } } }
+        '201':
+          description: Newly accepted work.
+          headers: { X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ReadingFullSubmissionReceipt' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: SUBSCRIPTION_REQUIRED }
+        '409':
+          description: OWNER_CHANGED, READING_ATTEMPT_ID_CONFLICT or READING_LEGACY_PARTIAL_CONFLICT
+        '413': { description: JSON payload exceeds 8 KiB. }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/reading/report:
     get:
       summary: Build the authenticated learner's deterministic Reading report
-      description: Base is available with every active subscription. Expanded adds topic, CEFR, pace, repeat-error and time-allocation projections and requires a fresh server-side voice_tutor entitlement check. The response is derived from at most 120 persisted owner-bound completed canonical Reading rows; incomplete full sections, duplicates, legacy, generated and technical attempts are excluded. No learner answer, content, Voice payload or client entitlement is accepted or returned. The response is not cacheable.
+      description: Base is available with every active subscription. Expanded adds topic, CEFR, pace, repeat-error and time-allocation projections and requires a fresh server-side voice_tutor entitlement check. The response uses at most 120 persisted owner-bound canonical Reading rows. A submitted full section appears after both result slices are stored. Sections with blanks appear in history as participation and are excluded from scored metrics. Up to six recent attempts may include saved choice indexes and exact catalog and set revisions for reopening the work. Older attempts without saved choices still contribute to the report. The response is not cacheable.
       parameters:
         - $ref: '#/components/parameters/ExpectedOwner'
         - in: query
@@ -2433,6 +2830,42 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: SUBSCRIPTION_REQUIRED or READING_PREMIUM_REQUIRED }
+        '409': { description: OWNER_CHANGED; expected owner does not match the authenticated account }
+  /api/v1/listening/attempts/{id}/receipt:
+    get:
+      summary: Read the authenticated learner's exact Listening receipt
+      description: A matching Listening result returns aggregate scores and timing. A missing result returns a null receipt.
+      parameters:
+        - $ref: '#/components/parameters/ExpectedOwner'
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Receipt lookup for this owner and attempt UUID
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, receipt]
+                properties:
+                  id: { type: string, format: uuid }
+                  receipt:
+                    type: object
+                    nullable: true
+                    required: [activity, score, maxScore, durationMs, recordedAt]
+                    properties:
+                      activity: { type: string }
+                      score: { type: integer, minimum: 0 }
+                      maxScore: { type: integer, minimum: 1 }
+                      durationMs: { type: integer, minimum: 0 }
+                      recordedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: OWNER_CHANGED; expected owner does not match the authenticated account }
   /api/v1/module-attempts:
     post:
@@ -2460,7 +2893,7 @@ paths:
                 durationMs: { type: integer, minimum: 0, maximum: 14400000 }
                 metadata:
                   type: object
-                  description: For vocabulary_active_recall_session this is a strict flat summary with separate objective, guided and self-reported counters; raw words and answers are never accepted.
+                  description: For vocabulary_active_recall_session this is a strict flat summary with separate objective, guided and self-reported counters. Canonical Reading rows may carry an integer readingCatalogRevision and a readingAnswers string with one choice index per field and a hyphen for each blank in a submitted full section. Both full slices must carry readingIncomplete=true and readingIndependent=false when the section has blanks. Such slices cannot carry reward or adaptive execution data. The 13-field detail slice stores task11 then task12_18.
                   additionalProperties: true
       responses:
         '201': { description: Attempt created }
@@ -2491,7 +2924,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { description: OWNER_CHANGED; intended owner does not match the authenticated account }
     put:
-      summary: Upsert a bounded batch of legacy SRS or versioned word-mastery states
+      summary: Upsert word mastery and separately deliver bounded recall checks
       parameters:
       - $ref: '#/components/parameters/ExpectedOwner'
       requestBody:
@@ -2504,12 +2937,16 @@ paths:
               properties:
                 words:
                   type: array
-                  minItems: 1
                   maxItems: 500
                   items:
                     oneOf:
                       - { $ref: '#/components/schemas/LegacyWordProgress' }
                       - { $ref: '#/components/schemas/WordMastery' }
+                rewardChecks:
+                  type: array
+                  maxItems: 500
+                  description: Optional unsent recall evidence. At least one word or one check is required; retries with the same word, dimension and sessionId do not award twice.
+                  items: { $ref: '#/components/schemas/VocabularyRewardCheck' }
               additionalProperties: false
       responses:
         '200':
@@ -2590,17 +3027,94 @@ paths:
         '409': { description: OWNER_CHANGED; intended owner does not match the authenticated account }
         '428': { description: CLIENT_UPDATE_REQUIRED; the installed client must refresh before this owner-bound request }
         '503': { description: Task generation is unavailable after the bank is exhausted }
+  /api/v1/ai/writing-attempts:
+    get:
+      summary: Read the authenticated owner's completed Writing works
+      description: Non-paying history read, available without current subscription or AI consent. Uses descending immutable attempt IDs and an exclusive cursor. A corrupt archival review remains listed with reviewAvailable false and summary null. No task generation, provider call, evaluation mutation or AI budget reservation occurs.
+      parameters:
+        - $ref: '#/components/parameters/ExpectedOwner'
+        - { in: query, name: beforeId, schema: { type: integer, minimum: 1, maximum: 9007199254740991 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: A bounded page of completed works, with private no-store caching
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingAttemptHistory' }
+        '400': { description: WRITING_HISTORY_QUERY_INVALID; invalid, duplicate or unknown query parameter }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: OWNER_CHANGED; expected owner differs from the authenticated account }
+        '428': { description: CLIENT_UPDATE_REQUIRED; captured expected owner is required }
+  /api/v1/ai/writing-attempts/{id}:
+    get:
+      summary: Read one completed Writing work and its validated saved review
+      description: Returns the original server-resolved assignment, normalized submitted answer, evaluated fragment and current public evaluation DTO reconstructed with the stored prompt version. This read never rescores or modifies the work and never contacts a provider. Unowned, missing and unfinished IDs share one 404 response. Provider keys, request fingerprints, raw response snapshots and prompts are never returned.
+      parameters:
+        - $ref: '#/components/parameters/ExpectedOwner'
+        - { in: path, name: id, required: true, schema: { type: integer, minimum: 1, maximum: 9007199254740991 } }
+      responses:
+        '200':
+          description: Saved original and validated evaluation, with private no-store caching
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingAttemptDetail' }
+        '400': { description: WRITING_ATTEMPT_ID_INVALID }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WRITING_ATTEMPT_NOT_FOUND }
+        '409': { description: OWNER_CHANGED; expected owner differs from the authenticated account }
+        '428': { description: CLIENT_UPDATE_REQUIRED; captured expected owner is required }
+        '503': { description: WRITING_REPLAY_CONTRACT_UNAVAILABLE for an unsafe archive, or WRITING_PROGRESS_UNAVAILABLE for an unavailable progress projection; retry this GET without submitting another evaluation }
+  /api/v1/ai/writing-evaluation-status:
+    get:
+      summary: Observe one existing Writing evaluation without starting AI work
+      description: Reads the authenticated owner's exact UUID or its durable alias without a body or bank-task lookup. This private no-store observation never creates or settles an attempt, reserves AI budget, calls a provider or asks a provider to recover a response. It remains available without current subscription or text-processing consent. Saved completed reviews and failed terminal errors take precedence over an earlier ambiguity marker; only pending claims return in-progress or settlement-unknown. Pending deferred claims add error.writingRecoveryMode (status-only or expired). Both modes require observation by this same key and block new dispatch of the same unresolved work. An owned existing claim carries X-EasyBoost-Writing-Evaluation-State so a saved failed RATE_LIMITED response can be distinguished from a temporary request-level 429. The header is absent when a claim was not read. A missing claim stays missing and requires a separate learner submission.
+      parameters:
+        - $ref: '#/components/parameters/ExpectedOwner'
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The saved validated evaluation and fresh authoritative Writing progress
+          headers:
+            X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+            X-EasyBoost-Writing-Evaluation-State: { $ref: '#/components/headers/X-EasyBoost-Writing-Evaluation-State' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WritingSavedEvaluation' }
+        '400': { description: WRITING_EVALUATION_IDEMPOTENCY_INVALID; missing or invalid UUIDv4 header }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WRITING_EVALUATION_NOT_FOUND; no claim belongs to this owner and key }
+        '409':
+          description: OWNER_CHANGED, WRITING_EVALUATION_IN_PROGRESS, WRITING_EVALUATION_SETTLEMENT_UNKNOWN, or the saved WRITING_EVALUATION_REPEAT_ACKNOWLEDGED terminal error
+          headers:
+            X-EasyBoost-Writing-Evaluation-State: { $ref: '#/components/headers/X-EasyBoost-Writing-Evaluation-State' }
+        '428': { description: CLIENT_UPDATE_REQUIRED; captured expected owner is required }
+        '429':
+          description: Saved RATE_LIMITED terminal error; no new rate gate is entered
+          headers:
+            X-EasyBoost-Writing-Evaluation-State: { $ref: '#/components/headers/X-EasyBoost-Writing-Evaluation-State' }
+        '502':
+          description: Saved terminal error including AI_RESPONSE_INVALID, AI_UNAVAILABLE, a proven deferred create rejection, WRITING_DEFERRED_DISABLED or WRITING_RESULT_RECOVERY_EXPIRED
+          headers:
+            X-EasyBoost-Writing-Evaluation-State: { $ref: '#/components/headers/X-EasyBoost-Writing-Evaluation-State' }
+        '503':
+          description: Saved AI_NOT_CONFIGURED or AI_BUDGET_EXHAUSTED terminal error, WRITING_PROGRESS_UNAVAILABLE, or WRITING_REPLAY_CONTRACT_UNAVAILABLE; retry this GET without submitting another evaluation
+          headers:
+            X-EasyBoost-Writing-Evaluation-State: { $ref: '#/components/headers/X-EasyBoost-Writing-Evaluation-State' }
   /api/v1/ai/evaluate-writing:
     post:
       summary: Evaluate EGE writing task 37 or 38
-      description: The owner-bound UUIDv4 key identifies the exact taskType/taskId/answer payload. Exact completed requests revalidate and prompt-version-aware upcast their stored review into the current public DTO, then attach a fresh server-authoritative Writing progress projection; unsafe archival formats fail closed. Exact failed requests replay their terminal error before current subscription, consent, AI-budget and rate gates. A different payload, or a still-pending claim, returns 409. The client must reuse the same key after an ambiguous network or settlement outcome. A deliberate repeat after WRITING_EVALUATION_SETTLEMENT_UNKNOWN uses a fresh Idempotency-Key and sends the old ambiguous UUID in X-EasyBoost-Acknowledge-Provider-Repeat only after the learner accepts that paid provider work may repeat.
+      description: The owner-bound UUIDv4 key identifies the exact taskType/taskId/answer payload. Exact completed requests revalidate and prompt-version-aware upcast their stored review into the current public DTO, then attach a fresh server-authoritative Writing progress projection; unsafe archival formats fail closed. Exact failed requests replay their terminal error before current subscription, consent, AI-budget and rate gates. A different payload, or a still-pending claim, returns 409. After an ambiguous network or settlement outcome, observe the existing attempt with GET /api/v1/ai/writing-evaluation-status and the same key. With durable deferred writing enabled, task 37 atomically queues a writing-v9 evaluation and returns WRITING_EVALUATION_IN_PROGRESS until a result is available. Task 38 uses the synchronous owner-bound claim. A deliberate repeat for an eligible older synchronous claim after WRITING_EVALUATION_SETTLEMENT_UNKNOWN uses a fresh Idempotency-Key and sends the old ambiguous UUID in X-EasyBoost-Acknowledge-Provider-Repeat only after the learner accepts that paid provider work may repeat.
       parameters:
         - $ref: '#/components/parameters/ExpectedOwner'
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
         - in: header
           name: X-EasyBoost-Acknowledge-Provider-Repeat
           required: false
-          description: Old ambiguous evaluation UUID acknowledged by the learner; valid only with a fresh Idempotency-Key for the identical payload.
+          description: Old ambiguous evaluation UUID acknowledged by the learner; valid only with a fresh Idempotency-Key for the identical payload and ineligible for unresolved deferred work.
           schema: { type: string, format: uuid }
       requestBody:
         required: true
@@ -2660,10 +3174,10 @@ paths:
         '400': { description: Invalid body, task type, Idempotency-Key, or malformed repeat-acknowledgement header }
         '403': { description: SUBSCRIPTION_REQUIRED or PRIVACY_CONSENT_REQUIRED }
         '404': { description: UNKNOWN_TASK; the server-owned assignment was not found }
-        '409': { description: OWNER_CHANGED, WRITING_EVALUATION_IDEMPOTENCY_CONFLICT, WRITING_EVALUATION_IN_PROGRESS, WRITING_EVALUATION_SETTLEMENT_UNKNOWN, WRITING_EVALUATION_REPEAT_ACK_INVALID, WRITING_EVALUATION_REPEAT_ACK_NOT_READY, or WRITING_EVALUATION_REPEAT_ACKNOWLEDGED }
+        '409': { description: OWNER_CHANGED, WRITING_EVALUATION_IDEMPOTENCY_CONFLICT, WRITING_EVALUATION_IN_PROGRESS, WRITING_EVALUATION_SETTLEMENT_UNKNOWN, WRITING_EVALUATION_REPEAT_ACK_INVALID, WRITING_EVALUATION_REPEAT_ACK_NOT_READY, WRITING_EVALUATION_REPEAT_ACKNOWLEDGED, or WRITING_PENDING_LIMIT_REACHED }
         '428': { description: CLIENT_UPDATE_REQUIRED; the installed client must refresh before this owner-bound idempotent operation }
         '429': { $ref: '#/components/responses/RateLimited' }
-        '502': { description: AI_RESPONSE_INVALID failed strict writing-review validation, or AI_UNAVAILABLE was durably stored for this exact attempt }
+        '502': { description: AI_RESPONSE_INVALID failed strict writing-review validation, or a terminal provider/expiry error was durably stored for this exact attempt }
         '503': { description: AI is not configured or the daily AI budget is unavailable; WRITING_PROGRESS_UNAVAILABLE means the attempt is already stored and only its exact-key status should be retried; WRITING_REPLAY_CONTRACT_UNAVAILABLE means an unsafe archival review failed closed; a provider response whose durable settlement cannot be confirmed is marked settlement-unknown and subsequently returns the 409 recovery contract }
   /api/v1/ai/generate-content:
     post:
@@ -2721,8 +3235,11 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/ai/evaluate-speaking:
     post:
-      summary: Extract bounded speaking facts and apply the versioned server-owned EGE combiner
+      summary: Return transcript-only feedback or apply the acoustic EGE combiner when acoustic evidence exists
+      x-transcript-mode: Server-owned xai-stt evidenceType=transcript_only keeps legacy speaking-transcript-feedback-v1 claims unchanged. With SPEAKING_TEXT_ESTIMATES_ENABLED and a text-estimate-v1 client, new tasks 2-4 use speaking-text-estimate-v1, status estimated, and server-calculated 0-4, 0-5 or 0-10 text scores. Uncertain transcripts retain feedback_only with null scores. Task 1 stays unscored without an LLM call. Pronunciation and acoustic fluency are not assessed. Text estimates never contribute to mastery, accent calibration or the full mock total/forecast; the separate subtotal is out of 19. Client input cannot select or forge this mode.
       description: The browser identifies an owner-bound catalog session and never sends an assignment, transcript or rubric. Official task 1–4 requests include the exact finalized owner/session/item-bound Azure assessment key or keys; partial or context-mismatched evidence is rejected before xAI. Tasks 2–3 retain and validate each item duration instead of trusting only the aggregate. Azure pronunciation events receive an explicit owner and aligned transcript span; task-4 overlap with a semantic scoring span returns needs_retry rather than charging the same event twice. Identical requests are claimed by an owner-bound evaluation fingerprint and replay the canonical attempt without another provider call. Canonical replay and deterministic acoustic preflight run before AI budget and rate gates. A five-minute claim lease recovers ordinary interrupted work. For an EGE mock, any recoverable outcome that may follow a paid provider start is frozen until acknowledgePossibleProviderRepeat=true explicitly accepts the possible duplicate-call risk. The server assembles the transcript, xAI receives it as untrusted data under a strict JSON Schema and returns semantic/language facts only; it cannot return a score or phonetic fact. The server applies the 1/4/5/10 combiner. Low confidence returns needs_retry with a null score and no Voice Tutor pointer. Adaptive Speaking composition for tasks 1–4 is enabled only through a fresh owner-bound session assigned after the adaptive execution claim. An EGE mock result is experimental, approximate and not an expert conclusion; ordinary training results remain automatic_training, approximate and methodicallyValidated=false.
+      parameters:
+        - { $ref: '#/components/parameters/SpeakingTranscriptClient' }
       requestBody:
         required: true
         content:
@@ -2774,17 +3291,22 @@ paths:
                     acknowledgePossibleProviderRepeat: { type: boolean }
                   additionalProperties: false
       responses:
+        '428': { $ref: '#/components/responses/SpeakingClientUpdateRequired' }
         '200':
-          description: Deterministically scored review or a fail-closed needs_retry result
+          description: Transcript-only feedback without a score, a deterministically scored acoustic review, or a fail-closed needs_retry result
           content:
             application/json:
               schema:
                 type: object
                 required: [review, provider, promptVersion, attemptId, assessment]
                 properties:
-                  review: { $ref: '#/components/schemas/SpeakingAutomaticReview' }
+                  review:
+                    oneOf:
+                      - $ref: '#/components/schemas/SpeakingAutomaticReview'
+                      - $ref: '#/components/schemas/SpeakingTranscriptReview'
+                      - $ref: '#/components/schemas/SpeakingTextEstimateReview'
                   provider: { type: string, nullable: true }
-                  promptVersion: { type: string, enum: [speaking-semantic-v4] }
+                  promptVersion: { type: string, enum: [speaking-semantic-v4, speaking-transcript-feedback-v1, speaking-text-estimate-v1] }
                   attemptId: { type: integer }
                   voiceTutor:
                     type: object
@@ -2854,6 +3376,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   parameters:
+    SpeakingTranscriptClient:
+      in: header
+      name: X-EasyBoost-Speaking-Feedback
+      required: false
+      description: Use text-estimate-v1 when text estimates are enabled; it also supports legacy transcript feedback. Otherwise transcript-v1 remains supported before xAI transcription, transcript feedback or settlement. A missing or incompatible client capability returns 428 SPEAKING_CLIENT_UPDATE_REQUIRED before paid work or transcript-only replay. Legacy acoustic scoring remains compatible without this header.
+      schema: { type: string, enum: [transcript-v1, text-estimate-v1] }
     ExpectedOwner:
       in: header
       name: X-EasyBoost-Expected-Owner
@@ -2878,6 +3406,9 @@ components:
       description: Owner-global UUID. Exact operation and request replays return the original snapshot; reuse for another operation, attempt or payload fails closed.
       schema: { type: string, format: uuid }
   headers:
+    X-EasyBoost-Writing-Evaluation-State:
+      description: Persisted state of the owner's existing Writing claim. Absent on missing claims, authentication or owner errors, and lookup failures. A failed value confirms that a terminal error belongs to this attempt; an HTTP error alone does not.
+      schema: { type: string, enum: [completed, pending, failed] }
     X-EasyBoost-Response-Owner:
       required: true
       description: Exact authenticated account that owns this successful private response. The browser compares it with the pre-request owner incarnation before restoring, caching, or rendering private state.
@@ -2888,6 +3419,73 @@ components:
       in: cookie
       name: eb_token
   schemas:
+    WritingLearningOptions:
+      type: object
+      required: [contractVersion, enabled, eligible, goalId, contentStatus, sourceAttemptId, activeSessionId]
+      properties:
+        contractVersion: { type: string, enum: [writing-learning-options-v1] }
+        enabled: { type: boolean }
+        eligible: { type: boolean }
+        goalId: { type: string, enum: [direct-wh-question-be] }
+        contentStatus: { type: string, enum: [draft] }
+        sourceAttemptId: { type: integer, minimum: 1 }
+        activeSessionId: { type: string, format: uuid, nullable: true }
+      additionalProperties: false
+    WritingLearningSession:
+      type: object
+      required: [contractVersion, id, revision, goalId, contentVersion, contentStatus, sourceAttemptId, phase, currentItem, feedback, result, source, dueAt, helpUsed, canStartDelayed, canContinue, message]
+      properties:
+        contractVersion: { type: string, enum: [writing-learning-session-v1] }
+        id: { type: string, format: uuid }
+        revision: { type: integer, minimum: 0 }
+        goalId: { type: string, enum: [direct-wh-question-be] }
+        contentVersion: { type: string }
+        contentStatus: { type: string, enum: [draft] }
+        sourceAttemptId: { type: integer, minimum: 1 }
+        phase: { type: string, enum: [lesson, practice, correction, control, result, delayed_control] }
+        currentItem: { type: object, nullable: true, description: Current issued instruction only; private control answer keys and future items are excluded. }
+        feedback: { type: object, nullable: true, description: Feedback is absent during a control block until all responses are accepted. }
+        result: { type: object, nullable: true }
+        source: { type: object, nullable: true, description: Previously owned feedback is hidden during an unaided control block. }
+        dueAt: { type: integer, format: int64, nullable: true, description: Server-authored epoch milliseconds. }
+        helpUsed: { type: boolean }
+        canStartDelayed: { type: boolean }
+        canContinue: { type: boolean }
+        contentLocked:
+          type: boolean
+          description: When true, saved instructional content is replaced by metadata until an explicit help event. Reading metadata does not change the session or evidence.
+        message: { type: string, nullable: true }
+      additionalProperties: false
+    WritingLearningProgress:
+      type: object
+      description: Versioned narrow-goal observation projection. No estimated EGE score or whole-Writing mastery.
+      properties:
+        goalId: { type: string, enum: [direct-wh-question-be] }
+        contentVersion: { type: string }
+        contentStatus: { type: string, enum: [draft] }
+        stage: { type: string, enum: [participation, independent_application, retained_application] }
+        dueAt: { type: integer, format: int64, nullable: true }
+      additionalProperties: true
+    AisyPasswordCredentials:
+      type: object
+      required: [login, password]
+      properties:
+        login: { type: string, minLength: 3, maxLength: 32, pattern: '^[A-Za-z0-9][A-Za-z0-9_]{2,31}$', description: ASCII login compared in lowercase. }
+        password: { type: string, format: password, minLength: 12, maxLength: 128, writeOnly: true }
+      additionalProperties: false
+    AisyBrowserPasswordSession:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated: { type: boolean, enum: [true] }
+      additionalProperties: false
+    AisyAndroidPasswordSession:
+      type: object
+      required: [credential, expiresAt]
+      properties:
+        credential: { type: string, pattern: '^ad1_[A-Za-z0-9_-]{43}$', description: For the native store only. }
+        expiresAt: { type: integer, format: int64, description: Expiry as milliseconds since Unix epoch. }
+      additionalProperties: false
     AccountExport:
       type: object
       required: [exported_at, account, progress]
@@ -2906,6 +3504,7 @@ components:
                 - { type: object, nullable: true, enum: [null] }
             identity_provider: { type: string, nullable: true, description: Minimal learner identity provider; `vk` for VK ID accounts. }
             identity_subject: { type: string, nullable: true, description: Provider-scoped stable subject used for account binding. }
+            aisy_login: { type: string, description: Linked Aisy login when present. Credentials and password hashes are excluded. }
             display_name: { type: string, nullable: true, maxLength: 160 }
             role: { type: string }
             trial_used: { type: boolean }
@@ -3206,17 +3805,31 @@ components:
         runDisposition: { type: string, enum: [subscription_required] }
       additionalProperties: false
     EgeMockSpeakingAssessmentItem:
+      oneOf:
+        - { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItemLegacy' }
+        - { $ref: '#/components/schemas/EgeMockSpeakingEstimatedItem' }
+        - { $ref: '#/components/schemas/EgeMockSpeakingTerminalItem' }
+    EgeMockSpeakingAssessmentItemLegacy:
       type: object
       required: [position, maximum, status, score, mode, scoreKind]
       properties:
         position: { type: integer, minimum: 39, maximum: 42 }
         maximum: { type: integer, minimum: 1, maximum: 10 }
-        status: { type: string, enum: [pending, retryable, completed] }
+        status: { type: string, enum: [pending, retryable, completed, feedback_only] }
         score: { type: integer, minimum: 0, maximum: 10, nullable: true }
         mode: { type: string, enum: [experimental] }
         scoreKind: { type: string, enum: [approximate] }
         errorCode: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        criteria: { type: array, maxItems: 0 }
+        feedback: { $ref: '#/components/schemas/EgeMockTranscriptFeedback' }
       oneOf:
+        - required: [assessmentMode, pronunciationAssessed, criteria, feedback]
+          properties:
+            status: { type: string, enum: [feedback_only] }
+            score: { type: integer, nullable: true, enum: [null] }
+          not: { required: [errorCode] }
         - properties:
             status: { type: string, enum: [pending] }
             score: { type: integer, nullable: true, enum: [null] }
@@ -3287,33 +3900,62 @@ components:
             40: { properties: { status: { type: string, enum: [completed] } } }
             41: { properties: { status: { type: string, enum: [completed] } } }
             42: { properties: { status: { type: string, enum: [completed] } } }
-    EgeMockSpeakingAssessmentRetryableItems:
+    EgeMockTranscriptFeedback:
+      type: object
+      required: [verdict, nextStep]
+      properties:
+        verdict: { type: string, minLength: 1, maxLength: 160 }
+        nextStep: { type: string, minLength: 1, maxLength: 500 }
+      additionalProperties: false
+    EgeMockSpeakingAssessmentFeedbackItems:
       allOf:
         - { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
         - properties:
-            39: { properties: { status: { type: string, enum: [completed, retryable] } } }
-            40: { properties: { status: { type: string, enum: [completed, retryable] } } }
-            41: { properties: { status: { type: string, enum: [completed, retryable] } } }
-            42: { properties: { status: { type: string, enum: [completed, retryable] } } }
+            39: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+            40: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+            41: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+            42: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
           not:
             properties:
               39: { properties: { status: { type: string, enum: [completed] } } }
               40: { properties: { status: { type: string, enum: [completed] } } }
               41: { properties: { status: { type: string, enum: [completed] } } }
               42: { properties: { status: { type: string, enum: [completed] } } }
+    EgeMockSpeakingAssessmentRetryableItems:
+      allOf:
+        - { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
+        - properties:
+            39: { properties: { status: { type: string, enum: [completed, feedback_only, retryable] } } }
+            40: { properties: { status: { type: string, enum: [completed, feedback_only, retryable] } } }
+            41: { properties: { status: { type: string, enum: [completed, feedback_only, retryable] } } }
+            42: { properties: { status: { type: string, enum: [completed, feedback_only, retryable] } } }
+          not:
+            properties:
+              39: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+              40: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+              41: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
+              42: { properties: { status: { type: string, enum: [completed, feedback_only] } } }
     EgeMockSpeakingAssessmentState:
+      oneOf:
+        - { $ref: '#/components/schemas/EgeMockSpeakingAssessmentStateLegacy' }
+        - { $ref: '#/components/schemas/EgeMockSpeakingAssessmentStatePreliminary' }
+    EgeMockSpeakingAssessmentStateLegacy:
       type: object
       required: [status, mode, scoreKind, warning, label, retryAllowed, retryCount, items]
       properties:
-        status: { type: string, enum: [pending, retryable, completed] }
+        status: { type: string, enum: [pending, retryable, completed, feedback_only] }
         mode: { type: string, enum: [experimental] }
         scoreKind: { type: string, enum: [approximate] }
-        warning: { type: string, enum: ['Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.'] }
-        label: { type: string, enum: ['Предварительная автоматическая оценка'] }
+        warning: { type: string, enum: ['Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.', 'Произношение, интонация и беглость речи не оценивались. Балл ЕГЭ не выставляется.'] }
+        label: { type: string, enum: ['Предварительная автоматическая оценка', 'Разбор по расшифровке'] }
         retryAllowed: { type: boolean, enum: [false] }
         retryCount: { type: integer, minimum: 0, maximum: 3 }
         items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
       oneOf:
+        - properties:
+            status: { type: string, enum: [feedback_only] }
+            retryCount: { type: integer, enum: [0] }
+            items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentFeedbackItems' }
         - properties:
             status: { type: string, enum: [pending] }
             retryCount: { type: integer, enum: [0] }
@@ -3328,20 +3970,29 @@ components:
             items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentCompletedItems' }
       additionalProperties: false
     EgeMockSpeakingResult:
+      oneOf:
+        - { $ref: '#/components/schemas/EgeMockSpeakingResultLegacy' }
+        - { $ref: '#/components/schemas/EgeMockSpeakingResultPreliminary' }
+    EgeMockSpeakingResultLegacy:
       type: object
       required: [status, mode, scoreKind, warning, label, retryAllowed, retryCount, items, score, maximum]
       properties:
-        status: { type: string, enum: [pending, retryable, completed] }
+        status: { type: string, enum: [pending, retryable, completed, feedback_only] }
         mode: { type: string, enum: [experimental] }
         scoreKind: { type: string, enum: [approximate] }
-        warning: { type: string, enum: ['Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.'] }
-        label: { type: string, enum: ['Предварительная автоматическая оценка'] }
+        warning: { type: string, enum: ['Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.', 'Произношение, интонация и беглость речи не оценивались. Балл ЕГЭ не выставляется.'] }
+        label: { type: string, enum: ['Предварительная автоматическая оценка', 'Разбор по расшифровке'] }
         retryAllowed: { type: boolean, enum: [false] }
         retryCount: { type: integer, minimum: 0, maximum: 3 }
         items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
         score: { type: integer, minimum: 0, maximum: 20, nullable: true }
         maximum: { type: integer, enum: [20] }
       oneOf:
+        - properties:
+            status: { type: string, enum: [feedback_only] }
+            retryCount: { type: integer, enum: [0] }
+            items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentFeedbackItems' }
+            score: { type: integer, nullable: true, enum: [null] }
         - properties:
             status: { type: string, enum: [pending] }
             retryCount: { type: integer, enum: [0] }
@@ -3525,7 +4176,7 @@ components:
                 state: { type: string, enum: [completed] }
                 assessment: { properties: { status: { type: string, enum: [completed] } } }
                 writingAssessment: { properties: { status: { type: string, enum: [completed] } } }
-                speakingAssessment: { properties: { status: { type: string, enum: [completed] } } }
+                speakingAssessment: { properties: { status: { type: string, enum: [completed, feedback_only, preliminary] } } }
             - required: [state]
               properties: { state: { type: string, enum: [created, written_in_progress, written_submitted, oral_ready, expired] } }
       additionalProperties: false
@@ -4013,10 +4664,25 @@ components:
         revision: { type: integer, minimum: 1, maximum: 9007199254740991 }
       additionalProperties: false
     EgeMockCanonicalResultItem:
+      oneOf:
+        - { $ref: '#/components/schemas/EgeMockCanonicalResultItemLegacy' }
+        - { $ref: '#/components/schemas/EgeMockCanonicalEstimatedItem' }
+        - { $ref: '#/components/schemas/EgeMockCanonicalTerminalItem' }
+    EgeMockCanonicalResultItemLegacy:
       type: object
       required: [position, section, status, scoreKind, score, maximum, learnerAnswer, responseState, correctAnswer, contentRef]
       allOf:
         - oneOf:
+            - type: object
+              required: [position, status, score, assessmentMode, pronunciationAssessed, criteria, feedback]
+              properties:
+                position: { type: integer, enum: [39, 40, 41, 42] }
+                status: { type: string, enum: [feedback_only] }
+                score: { type: integer, nullable: true, enum: [null] }
+                assessmentMode: { type: string, enum: [transcript_only] }
+                pronunciationAssessed: { type: boolean, enum: [false] }
+                criteria: { type: array, maxItems: 0 }
+                feedback: { $ref: '#/components/schemas/EgeMockTranscriptFeedback' }
             - type: object
               required: [position]
               properties:
@@ -4053,10 +4719,12 @@ components:
       properties:
         position: { type: integer, minimum: 1, maximum: 42 }
         section: { type: string, enum: [listening, reading, grammar_lexis, writing, speaking] }
-        status: { type: string, enum: [not_started, pending, in_progress, retryable, ambiguous, technical_issue, completed] }
+        status: { type: string, enum: [not_started, pending, in_progress, retryable, ambiguous, technical_issue, completed, feedback_only] }
         scoreKind: { type: string, enum: [exact, approximate] }
         score: { type: integer, minimum: 0, maximum: 14, nullable: true }
         maximum: { type: integer, minimum: 1, maximum: 14 }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
         correct: { type: boolean }
         learnerAnswer:
           oneOf:
@@ -4074,7 +4742,7 @@ components:
         contentRef: { $ref: '#/components/schemas/EgeMockResultContentRef' }
         criteria:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 5
           items: { $ref: '#/components/schemas/EgeMockWritingCriterion' }
         feedback:
@@ -4149,7 +4817,8 @@ components:
               score: { type: integer, minimum: 0, maximum: 20, nullable: true }
               maximum: { type: integer, minimum: 12, maximum: 20 }
               scoreKind: { type: string, enum: [exact, approximate] }
-              status: { type: string, enum: [not_started, pending, in_progress, retryable, ambiguous, technical_issue, completed] }
+              status: { type: string, enum: [not_started, pending, in_progress, retryable, ambiguous, technical_issue, completed, feedback_only, preliminary] }
+              preliminary: { $ref: '#/components/schemas/SpeakingPreliminarySubtotal' }
             additionalProperties: false
         forecast:
           type: object
@@ -4263,7 +4932,7 @@ components:
                 state: { type: string, enum: [completed] }
                 assessment: { properties: { status: { type: string, enum: [completed] } } }
                 writingAssessment: { properties: { status: { type: string, enum: [completed] } } }
-                speakingAssessment: { properties: { status: { type: string, enum: [completed] } } }
+                speakingAssessment: { properties: { status: { type: string, enum: [completed, feedback_only, preliminary] } } }
       additionalProperties: false
     EgeMockResult:
       oneOf:
@@ -4413,7 +5082,9 @@ components:
       required: [available, provider, reason]
       properties:
         available: { type: boolean }
-        provider: { type: string, enum: [azure-speech, fake-azure] }
+        provider: { type: string, enum: [azure-speech, fake-azure, xai-stt, unknown] }
+        evidenceType: { type: string, enum: [transcript_only] }
+        mode: { type: string, enum: [xai_transcript] }
         reason:
           type: string
           nullable: true
@@ -4483,11 +5154,24 @@ components:
             status:
               description: Incomplete, malformed, interrupted or detail-truncated provider evidence is fail-closed as low_quality and is never eligible for official mastery; partial is retained only for legacy stored responses.
               type: string
-              enum: [success, low_quality, partial, timeout, unavailable, processing]
+              enum: [success, low_quality, partial, timeout, unavailable, processing, no_speech]
             isFinal:
               description: False only when provider recognition itself was interrupted; a detail-truncated settled result is partial and final.
               type: boolean
-            provider: { type: string, enum: [azure-speech, fake-azure] }
+            provider: { type: string, enum: [azure-speech, fake-azure, xai-stt] }
+            evidenceType:
+              type: string
+              enum: [transcript_only]
+              description: Server-stored transcription evidence for content feedback only. Acoustic scores, phonemes and full EGE scores are absent and must never be inferred from this marker.
+            providerModel: { type: string, enum: [grok-voice-transcribe-2.0] }
+            capabilities:
+              type: object
+              required: [pronunciation, fluency, prosody]
+              properties:
+                pronunciation: { type: boolean, enum: [false] }
+                fluency: { type: boolean, enum: [false] }
+                prosody: { type: boolean, enum: [false] }
+              additionalProperties: false
             providerVersion: { type: string, maxLength: 80 }
             locale: { type: string, enum: [en-GB, en-US] }
             mode: { type: string, enum: [scripted, unscripted] }
@@ -4521,7 +5205,7 @@ components:
                 warnings: { type: array, maxItems: 12, items: { type: string, maxLength: 80 } }
               additionalProperties: false
             available: { type: boolean }
-            reason: { type: string, maxLength: 80 }
+            reason: { type: string, nullable: true, maxLength: 80 }
             retryable: { type: boolean }
           additionalProperties: false
         billing:
@@ -4549,6 +5233,15 @@ components:
         - ege.speaking.pronunciation_words
         - ege.speaking.pronunciation_phonemes
         - ege.speaking.signal_quality
+    SpeakingAdaptiveAssignmentRequest:
+      description: Open or replay the assignment of the authenticated learner's active adaptive block. Cannot be combined with targetedPractice or calibrationSetupId.
+      type: object
+      required: [sessionId, blockId, expectedRevision]
+      additionalProperties: false
+      properties:
+        sessionId: { type: string, format: uuid }
+        blockId: { type: string, pattern: '^asb_[0-9a-f]{16}_[0-9]{2}$' }
+        expectedRevision: { type: integer, minimum: 1, maximum: 9007199254740991 }
     SpeakingTargetedPracticeRequest:
       type: object
       required: [sourceAttemptId, reportRevision, accentLocale, skillId, contentRef]
@@ -5180,6 +5873,10 @@ components:
       required: [id, catalog, task, selectionReason, targetedPractice, status, assistanceUsed, currentQuestion, questions, assignedAt, completedAt, assessment]
       properties:
         id: { type: string, format: uuid }
+        adaptiveAssessmentAttemptId:
+          type: integer
+          minimum: 1
+          description: ID of the previously saved assessment for this exact completed adaptive assignment.
         catalog:
           type: object
           required: [id, revision]
@@ -5254,6 +5951,10 @@ components:
       required: [id, catalog, task, selectionReason, targetedPractice, status, assistanceUsed, currentQuestion, answers, assignedAt, completedAt, assessment]
       properties:
         id: { type: string, format: uuid }
+        adaptiveAssessmentAttemptId:
+          type: integer
+          minimum: 1
+          description: ID of the previously saved assessment for this exact completed adaptive assignment.
         catalog:
           type: object
           required: [id, revision]
@@ -5338,6 +6039,10 @@ components:
       required: [id, catalog, task, selectionReason, targetedPractice, status, assistanceUsed, assignedAt, completedAt, practice, assessment]
       properties:
         id: { type: string, format: uuid }
+        adaptiveAssessmentAttemptId:
+          type: integer
+          minimum: 1
+          description: ID of the previously saved assessment for this exact completed adaptive assignment.
         catalog:
           type: object
           required: [id, revision]
@@ -5413,6 +6118,23 @@ components:
       oneOf:
         - $ref: '#/components/schemas/SpeakingFullAssessmentUnavailable'
         - $ref: '#/components/schemas/SpeakingFullAutomaticAssessment'
+        - $ref: '#/components/schemas/SpeakingFullTranscriptAssessment'
+        - $ref: '#/components/schemas/SpeakingFullPreliminaryAssessment'
+    SpeakingFullTranscriptAssessment:
+      type: object
+      required: [available, status, mode, scoreKind, pronunciationAssessed, allowNumericScore, methodicallyValidated, scoringVersion, warning, evaluatedAt]
+      properties:
+        available: { type: boolean, enum: [true] }
+        status: { type: string, enum: [feedback_only] }
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [none] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        allowNumericScore: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        scoringVersion: { type: string, enum: [speaking-transcript-feedback-v1] }
+        warning: { type: string }
+        evaluatedAt: { type: string, format: date-time }
+      additionalProperties: false
     SpeakingFullProgressResponse:
       type: object
       required: [responseNumber, status]
@@ -5435,6 +6157,21 @@ components:
         completedResponses: { type: integer, minimum: 0, maximum: 5 }
         status: { type: string, enum: [pending, in_progress, completed, skipped, technical_issue] }
         responses:
+    SpeakingClientUpdateRequired:
+      description: Update the app to display transcript-only feedback safely. No transcription, AI grading or transcript-only result replay occurs for a client that lacks X-EasyBoost-Speaking-Feedback transcript-v1. Local recordings are retained for an explicit retry after updating.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, enum: [SPEAKING_CLIENT_UPDATE_REQUIRED] }
+                  message: { type: string }
+                  requestId: { type: string }
           type: array
           minItems: 1
           maxItems: 5
@@ -5467,17 +6204,24 @@ components:
         recordingStatus: { type: string, enum: [completed, skipped, technical_issue] }
         usedSeconds: { type: number, minimum: 0, maximum: 200 }
         attemptId: { type: integer, nullable: true, minimum: 1 }
-        assessmentStatus: { type: string, enum: [scored, needs_retry, not_assessed] }
+        assessmentStatus: { type: string, enum: [scored, needs_retry, not_assessed, feedback_only, estimated] }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1] }
         recordingQuality: { type: string, enum: [good, acceptable, poor, unavailable] }
         review: { type: object, nullable: true, description: Bounded per-task review without raw audio, additionalProperties: true }
       additionalProperties: false
     SpeakingFullSubmission:
       type: object
+      x-easyboost-speaking-estimate: full-v1
       required: [status, maximumScore, earnedScore, assessment, taskResults, improvementPlan, submittedAt]
       properties:
         status: { type: string, enum: [submitted] }
         maximumScore: { type: integer, enum: [20] }
         earnedScore: { type: integer, nullable: true, minimum: 0, maximum: 20 }
+        preliminary: { $ref: '#/components/schemas/SpeakingPreliminarySubtotal' }
         assessment: { $ref: '#/components/schemas/SpeakingFullAssessment' }
         taskResults:
           type: array
@@ -5566,15 +6310,131 @@ components:
             independentAttempts: { type: integer, minimum: 0 }
             assistedAttempts: { type: integer, minimum: 0 }
             excludedRows: { type: integer, minimum: 0 }
+            participationAttempts: { type: integer, minimum: 1, description: Full sections submitted with blanks and available in history. }
           additionalProperties: false
         base:
           type: object
-          description: Accuracy, recent trend, weakest observed skill, up to six recent completed attempts and a useful Base recommendation. Empty evidence is represented explicitly rather than invented.
+          description: Accuracy, recent trend, weakest observed skill, recent completed attempts and a Base recommendation.
+          properties:
+            recentAttempts:
+              type: array
+              maxItems: 6
+              items: { $ref: '#/components/schemas/ReadingRecentAttempt' }
           additionalProperties: true
         expanded:
           type: object
           description: Present if and only if scope=expanded after the current entitlement check. Contains gist/detail skills, attributable topics, CEFR labels, pace, repeated errors, recent comparison, time allocation, sample sizes/confidence and the non-causal evidence disclosure.
           additionalProperties: true
+      additionalProperties: false
+    ReadingRecentAttempt:
+      type: object
+      required: [completedAt, kind, label, score, maxScore, accuracyPercent, durationMinutes, independent]
+      properties:
+        completedAt: { type: string, format: date-time }
+        kind: { type: string, enum: [task10, task11, task12_18, full] }
+        label: { type: string }
+        score: { type: integer, minimum: 0 }
+        maxScore: { type: integer, minimum: 1 }
+        accuracyPercent: { type: integer, minimum: 0, maximum: 100 }
+        durationMinutes: { type: number, minimum: 0 }
+        independent: { type: boolean }
+        incomplete: { type: boolean, enum: [true], description: Present for a full section submitted with blanks and excluded from scored metrics. }
+        work: { $ref: '#/components/schemas/ReadingSavedWork' }
+      additionalProperties: false
+    ReadingSavedWork:
+      type: object
+      required: [attemptId, catalogRevision, durationMs, sets]
+      properties:
+        attemptId: { type: string, minLength: 8, maxLength: 180 }
+        catalogRevision: { type: integer, minimum: 1 }
+        durationMs: { type: integer, minimum: 0 }
+        sets:
+          type: array
+          description: One set for training or three ordered sets for a full section.
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            required: [id, revision, kind, answers]
+            properties:
+              id: { type: string }
+              revision: { type: integer, minimum: 1 }
+              kind: { type: string, enum: [task10, task11, task12_18] }
+              answers:
+                type: array
+                minItems: 6
+                maxItems: 7
+                items: { type: integer, minimum: 0, maximum: 7, nullable: true }
+            additionalProperties: false
+      additionalProperties: false
+    ReadingFullSubmissionSlice:
+      type: object
+      required: [id, module, activity, score, maxScore, durationMs, metadata]
+      properties:
+        id: { type: string, format: uuid }
+        module: { type: string, enum: [reading] }
+        activity: { type: string, enum: [reading_headings, reading_detail] }
+        score: { type: integer, minimum: 0, maximum: 13 }
+        maxScore: { type: integer, enum: [7, 13] }
+        durationMs: { type: integer, minimum: 0, maximum: 14400000 }
+        metadata:
+          type: object
+          description: Canonical persisted Reading choice vector, exact set and catalog revisions, slice and logical attempt ID. Blanks require readingIncomplete and set readingIndependent false in both slices.
+          additionalProperties: true
+      additionalProperties: false
+    ReadingFullSubmissionReceipt:
+      type: object
+      required: [work, incomplete, duplicate, conflict, readingFullProgress, independent, score, maxScore]
+      properties:
+        work: { $ref: '#/components/schemas/ReadingSavedWork' }
+        incomplete: { type: boolean }
+        duplicate: { type: boolean }
+        conflict: { type: boolean }
+        readingFullProgress: { $ref: '#/components/schemas/ReadingFullProgress' }
+        independent: { type: boolean }
+        score: { type: integer, minimum: 0, maximum: 20 }
+        maxScore: { type: integer, enum: [20] }
+      additionalProperties: false
+    ReadingFullProgress:
+      type: object
+      required: [version, completedSections, totals, sets]
+      properties:
+        version: { type: integer, enum: [1] }
+        completedSections: { type: integer, minimum: 0 }
+        totals:
+          type: object
+          required: [task10, task11, task12_18]
+          properties:
+            task10: { $ref: '#/components/schemas/ReadingFullProgressTotal' }
+            task11: { $ref: '#/components/schemas/ReadingFullProgressTotal' }
+            task12_18: { $ref: '#/components/schemas/ReadingFullProgressTotal' }
+          additionalProperties: false
+        sets:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [id, revision, kind, attempts, score, maxScore, durationMs, firstAttemptAt, lastAttemptAt, assistance, source]
+            properties:
+              id: { type: string }
+              revision: { type: integer, minimum: 1 }
+              kind: { type: string, enum: [task10, task11, task12_18] }
+              attempts: { type: integer, minimum: 1 }
+              score: { type: integer, minimum: 0 }
+              maxScore: { type: integer, minimum: 1 }
+              durationMs: { type: integer, minimum: 0 }
+              firstAttemptAt: { type: integer, minimum: 0 }
+              lastAttemptAt: { type: integer, minimum: 0 }
+              assistance: { type: object }
+              source: { type: string, enum: [catalog] }
+            additionalProperties: false
+      additionalProperties: false
+    ReadingFullProgressTotal:
+      type: object
+      required: [correct, total]
+      properties:
+        correct: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
       additionalProperties: false
     WordMasteryDimension:
       type: object
@@ -5585,6 +6445,16 @@ components:
         independentSuccesses: { type: integer, minimum: 0, maximum: 1000000 }
         evidence: { type: string, enum: [none, preliminary, guided, self_reported, objective] }
         lastPracticedAt: { type: integer, nullable: true }
+      additionalProperties: false
+    VocabularyRewardCheck:
+      type: object
+      required: [word, dimension, sessionId, at]
+      properties:
+        word: { type: string, minLength: 1, maxLength: 120 }
+        dimension: { type: string, enum: [spelling, context] }
+        sessionId: { type: string, minLength: 1, maxLength: 120 }
+        at: { type: integer, minimum: 0, maximum: 8640000000000 }
+        contextId: { type: string, minLength: 1, maxLength: 120, description: Required when dimension is context }
       additionalProperties: false
     LegacyWordProgress:
       type: object
@@ -6606,8 +7476,8 @@ components:
       required: [version, catalogVersion, catalogRevision, topicId, errorCode, confusionPair, masteryRevision, eligibleAt, earlyPractice, stateFingerprint, ref]
       properties:
         version: { type: string, enum: [grammar-focus-v1] }
-        catalogVersion: { type: string, enum: [grammar-core-v3] }
-        catalogRevision: { type: integer, enum: [3] }
+        catalogVersion: { type: string, enum: [grammar-core-v5] }
+        catalogRevision: { type: integer, enum: [5] }
         topicId: { type: integer, minimum: 1, maximum: 20 }
         errorCode: { type: string, enum: [construction_choice, word_or_verb_form, auxiliary, agreement, word_order, negation_or_question, confusion_pair] }
         confusionPair: { type: string, nullable: true, pattern: '^[a-z0-9]+(?:_[a-z0-9]+)*__(?:[a-z0-9]+(?:_[a-z0-9]+)*)$' }
@@ -6652,8 +7522,8 @@ components:
           type: object
           required: [version, revision]
           properties:
-            version: { type: string, enum: [grammar-core-v3] }
-            revision: { type: integer, enum: [3] }
+            version: { type: string, enum: [grammar-core-v5] }
+            revision: { type: integer, enum: [5] }
           additionalProperties: false
         itemIds:
           type: array
@@ -6722,6 +7592,8 @@ components:
         - oneOf:
             - {"title":"grammar-core-v2 active catalog ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[1,2,3,13,4,5,6,7,8,9,18,10,11,12,16,17,20]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","description":"Registry-generated active catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v2"]},"revision":{"type":"integer","enum":[2]}},"additionalProperties":false}}}}}}}
             - {"title":"grammar-core-v3 active catalog ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[1,2,3,13,4,5,6,7,8,9,18,10,11,12,16,17,20,14,15,19]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","description":"Registry-generated active catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v3"]},"revision":{"type":"integer","enum":[3]}},"additionalProperties":false}}}}}}}
+            - {"title":"grammar-core-v4 active catalog ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[1,2,3,13,4,5,6,7,8,9,18,10,11,12,16,17,20,14,15,19]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","description":"Registry-generated active catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v4"]},"revision":{"type":"integer","enum":[4]}},"additionalProperties":false}}}}}}}
+            - {"title":"grammar-core-v5 active catalog ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[1,2,3,13,4,5,6,7,8,9,18,10,11,12,16,17,20,14,15,19]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","description":"Registry-generated active catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v5"]},"revision":{"type":"integer","enum":[5]}},"additionalProperties":false}}}}}}}
       oneOf:
         - {"title":"Active topic 1 pointer ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[1]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["items"],"properties":{"items":{"type":"array","items":{"type":"object","required":["id"],"properties":{"id":{"type":"string","pattern":"^core\\.g\\.1\\.(?:c|c2|f|correction|transform)\\.[1-9]\\d*$"},"diagnosticId":{"type":"string","nullable":true,"pattern":"^core\\.g\\.1\\.c\\.[1-9]\\d*\\.diagnostic\\.[1-9]\\d*$"}}}}}}}}}}
         - {"title":"Active topic 2 pointer ownership","required":["topicId","event"],"properties":{"topicId":{"type":"integer","enum":[2]},"event":{"type":"object","required":["session"],"properties":{"session":{"type":"object","required":["items"],"properties":{"items":{"type":"array","items":{"type":"object","required":["id"],"properties":{"id":{"type":"string","pattern":"^core\\.g\\.2\\.(?:c|c2|f|correction|transform)\\.[1-9]\\d*$"},"diagnosticId":{"type":"string","nullable":true,"pattern":"^core\\.g\\.2\\.c\\.[1-9]\\d*\\.diagnostic\\.[1-9]\\d*$"}}}}}}}}}}
@@ -7446,12 +8318,10 @@ components:
         mode: { type: string, enum: [exam_19_24] }
         source: { type: string, enum: [builtin, generated] }
         catalog:
-          type: object
-          required: [version, revision]
-          properties:
-            version: { type: string, enum: [grammar-core-v3] }
-            revision: { type: integer, enum: [3] }
-          additionalProperties: false
+          oneOf:
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v3] }, revision: { type: integer, enum: [3] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v4] }, revision: { type: integer, enum: [4] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v5] }, revision: { type: integer, enum: [5] } }, additionalProperties: false }
         items:
           type: array
           minItems: 6
@@ -7590,12 +8460,14 @@ components:
           oneOf:
             - {"type":"object","description":"Registry-generated active Grammar 2.0 catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v2"]},"revision":{"type":"integer","enum":[2]}},"additionalProperties":false}
             - {"type":"object","description":"Registry-generated active Grammar 2.0 catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v3"]},"revision":{"type":"integer","enum":[3]}},"additionalProperties":false}
+            - {"type":"object","description":"Registry-generated active Grammar 2.0 catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v4"]},"revision":{"type":"integer","enum":[4]}},"additionalProperties":false}
+            - {"type":"object","description":"Registry-generated active Grammar 2.0 catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v5"]},"revision":{"type":"integer","enum":[5]}},"additionalProperties":false}
         items:
           type: array
           minItems: 16
           maxItems: 32
           uniqueItems: true
-          description: Ordered completed item outcomes with exactly four non-transfer originals of every practice type plus at most sixteen distinct authored transfers. Every wrong original is immediately followed by its unique paired transfer, and a wrong transfer ends with due_next_session.
+          description: Ordered completed item outcomes with exactly four non-transfer originals of every practice type plus at most sixteen distinct authored transfers. Every classified wrong original is immediately followed by its unique paired transfer, and a classified wrong transfer ends with due_next_session. An unclassified text outcome has null diagnostic fields and cannot create a transfer or a due weakness.
           items:
             allOf:
               - $ref: '#/components/schemas/GrammarBuiltinPracticeSessionItem'
@@ -7615,12 +8487,10 @@ components:
         mode: { type: string, enum: [mixed_practice] }
         source: { type: string, enum: [builtin] }
         catalog:
-          type: object
-          required: [version, revision]
-          properties:
-            version: { type: string, enum: [grammar-core-v3] }
-            revision: { type: integer, enum: [3] }
-          additionalProperties: false
+          oneOf:
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v3] }, revision: { type: integer, enum: [3] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v4] }, revision: { type: integer, enum: [4] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v5] }, revision: { type: integer, enum: [5] } }, additionalProperties: false }
         items:
           type: array
           minItems: 16
@@ -7648,12 +8518,10 @@ components:
         mode: { type: string, enum: [targeted_practice] }
         source: { type: string, enum: [builtin] }
         catalog:
-          type: object
-          required: [version, revision]
-          properties:
-            version: { type: string, enum: [grammar-core-v3] }
-            revision: { type: integer, enum: [3] }
-          additionalProperties: false
+          oneOf:
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v3] }, revision: { type: integer, enum: [3] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v4] }, revision: { type: integer, enum: [4] } }, additionalProperties: false }
+            - { type: object, required: [version, revision], properties: { version: { type: string, enum: [grammar-core-v5] }, revision: { type: integer, enum: [5] } }, additionalProperties: false }
         items:
           type: array
           minItems: 8
@@ -7683,6 +8551,8 @@ components:
             - {"type":"object","description":"Registry-generated immutable Grammar catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v1"]},"revision":{"type":"integer","enum":[1]}},"additionalProperties":false}
             - {"type":"object","description":"Registry-generated immutable Grammar catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v2"]},"revision":{"type":"integer","enum":[2]}},"additionalProperties":false}
             - {"type":"object","description":"Registry-generated immutable Grammar catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v3"]},"revision":{"type":"integer","enum":[3]}},"additionalProperties":false}
+            - {"type":"object","description":"Registry-generated immutable Grammar catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v4"]},"revision":{"type":"integer","enum":[4]}},"additionalProperties":false}
+            - {"type":"object","description":"Registry-generated immutable Grammar catalog identity.","required":["version","revision"],"properties":{"version":{"type":"string","enum":["grammar-core-v5"]},"revision":{"type":"integer","enum":[5]}},"additionalProperties":false}
         items:
           type: array
           minItems: 1
@@ -8770,6 +9640,7 @@ components:
         - {"title":"Exact active text session weakness for core.g.9.transform.6","required":["id","correct","diagnosticId","errorCode","confusionPair"],"properties":{"id":{"type":"string","enum":["core.g.9.transform.6"]},"correct":{"type":"boolean","enum":[false]},"diagnosticId":{"nullable":true,"enum":[null]},"errorCode":{"type":"string","enum":["confusion_pair"]},"confusionPair":{"type":"string","enum":["bare_infinitive__to_infinitive"]}}}
         - {"title":"Exact active text session weakness for core.g.9.transform.7","required":["id","correct","diagnosticId","errorCode","confusionPair"],"properties":{"id":{"type":"string","enum":["core.g.9.transform.7"]},"correct":{"type":"boolean","enum":[false]},"diagnosticId":{"nullable":true,"enum":[null]},"errorCode":{"type":"string","enum":["word_or_verb_form"]},"confusionPair":{"nullable":true,"enum":[null]}}}
         - {"title":"Exact active text session weakness for core.g.9.transform.8","required":["id","correct","diagnosticId","errorCode","confusionPair"],"properties":{"id":{"type":"string","enum":["core.g.9.transform.8"]},"correct":{"type":"boolean","enum":[false]},"diagnosticId":{"nullable":true,"enum":[null]},"errorCode":{"type":"string","enum":["word_or_verb_form"]},"confusionPair":{"nullable":true,"enum":[null]}}}
+        - {"title":"Unclassified active typed answer with no error attribution","required":["id","correct","diagnosticId","errorCode","confusionPair","transferStatus"],"properties":{"id":{"type":"string","enum":["core.g.1.correction.1","core.g.1.correction.2","core.g.1.correction.3","core.g.1.correction.4","core.g.1.correction.5","core.g.1.correction.6","core.g.1.correction.7","core.g.1.correction.8","core.g.1.f.1","core.g.1.f.2","core.g.1.f.3","core.g.1.f.4","core.g.1.f.5","core.g.1.f.6","core.g.1.f.7","core.g.1.f.8","core.g.1.transform.1","core.g.1.transform.2","core.g.1.transform.3","core.g.1.transform.4","core.g.1.transform.5","core.g.1.transform.6","core.g.1.transform.7","core.g.1.transform.8","core.g.10.correction.1","core.g.10.correction.2","core.g.10.correction.3","core.g.10.correction.4","core.g.10.correction.5","core.g.10.correction.6","core.g.10.correction.7","core.g.10.correction.8","core.g.10.f.1","core.g.10.f.2","core.g.10.f.3","core.g.10.f.4","core.g.10.f.5","core.g.10.f.6","core.g.10.f.7","core.g.10.f.8","core.g.10.transform.1","core.g.10.transform.2","core.g.10.transform.3","core.g.10.transform.4","core.g.10.transform.5","core.g.10.transform.6","core.g.10.transform.7","core.g.10.transform.8","core.g.11.correction.1","core.g.11.correction.2","core.g.11.correction.3","core.g.11.correction.4","core.g.11.correction.5","core.g.11.correction.6","core.g.11.correction.7","core.g.11.correction.8","core.g.11.f.1","core.g.11.f.2","core.g.11.f.3","core.g.11.f.4","core.g.11.f.5","core.g.11.f.6","core.g.11.f.7","core.g.11.f.8","core.g.11.transform.1","core.g.11.transform.2","core.g.11.transform.3","core.g.11.transform.4","core.g.11.transform.5","core.g.11.transform.6","core.g.11.transform.7","core.g.11.transform.8","core.g.12.correction.1","core.g.12.correction.2","core.g.12.correction.3","core.g.12.correction.4","core.g.12.correction.5","core.g.12.correction.6","core.g.12.correction.7","core.g.12.correction.8","core.g.12.f.1","core.g.12.f.2","core.g.12.f.3","core.g.12.f.4","core.g.12.f.5","core.g.12.f.6","core.g.12.f.7","core.g.12.f.8","core.g.12.transform.1","core.g.12.transform.2","core.g.12.transform.3","core.g.12.transform.4","core.g.12.transform.5","core.g.12.transform.6","core.g.12.transform.7","core.g.12.transform.8","core.g.13.correction.1","core.g.13.correction.2","core.g.13.correction.3","core.g.13.correction.4","core.g.13.correction.5","core.g.13.correction.6","core.g.13.correction.7","core.g.13.correction.8","core.g.13.f.1","core.g.13.f.2","core.g.13.f.3","core.g.13.f.4","core.g.13.f.5","core.g.13.f.6","core.g.13.f.7","core.g.13.f.8","core.g.13.transform.1","core.g.13.transform.2","core.g.13.transform.3","core.g.13.transform.4","core.g.13.transform.5","core.g.13.transform.6","core.g.13.transform.7","core.g.13.transform.8","core.g.14.correction.1","core.g.14.correction.2","core.g.14.correction.3","core.g.14.correction.4","core.g.14.correction.5","core.g.14.correction.6","core.g.14.correction.7","core.g.14.correction.8","core.g.14.f.1","core.g.14.f.2","core.g.14.f.3","core.g.14.f.4","core.g.14.f.5","core.g.14.f.6","core.g.14.f.7","core.g.14.f.8","core.g.14.transform.1","core.g.14.transform.2","core.g.14.transform.3","core.g.14.transform.4","core.g.14.transform.5","core.g.14.transform.6","core.g.14.transform.7","core.g.14.transform.8","core.g.15.correction.1","core.g.15.correction.2","core.g.15.correction.3","core.g.15.correction.4","core.g.15.correction.5","core.g.15.correction.6","core.g.15.correction.7","core.g.15.correction.8","core.g.15.f.1","core.g.15.f.2","core.g.15.f.3","core.g.15.f.4","core.g.15.f.5","core.g.15.f.6","core.g.15.f.7","core.g.15.f.8","core.g.15.transform.1","core.g.15.transform.2","core.g.15.transform.3","core.g.15.transform.4","core.g.15.transform.5","core.g.15.transform.6","core.g.15.transform.7","core.g.15.transform.8","core.g.16.correction.1","core.g.16.correction.2","core.g.16.correction.3","core.g.16.correction.4","core.g.16.correction.5","core.g.16.correction.6","core.g.16.correction.7","core.g.16.correction.8","core.g.16.f.1","core.g.16.f.2","core.g.16.f.3","core.g.16.f.4","core.g.16.f.5","core.g.16.f.6","core.g.16.f.7","core.g.16.f.8","core.g.16.transform.1","core.g.16.transform.2","core.g.16.transform.3","core.g.16.transform.4","core.g.16.transform.5","core.g.16.transform.6","core.g.16.transform.7","core.g.16.transform.8","core.g.17.correction.1","core.g.17.correction.2","core.g.17.correction.3","core.g.17.correction.4","core.g.17.correction.5","core.g.17.correction.6","core.g.17.correction.7","core.g.17.correction.8","core.g.17.f.1","core.g.17.f.2","core.g.17.f.3","core.g.17.f.4","core.g.17.f.5","core.g.17.f.6","core.g.17.f.7","core.g.17.f.8","core.g.17.transform.1","core.g.17.transform.2","core.g.17.transform.3","core.g.17.transform.4","core.g.17.transform.5","core.g.17.transform.6","core.g.17.transform.7","core.g.17.transform.8","core.g.18.correction.1","core.g.18.correction.2","core.g.18.correction.3","core.g.18.correction.4","core.g.18.correction.5","core.g.18.correction.6","core.g.18.correction.7","core.g.18.correction.8","core.g.18.f.1","core.g.18.f.2","core.g.18.f.3","core.g.18.f.4","core.g.18.f.5","core.g.18.f.6","core.g.18.f.7","core.g.18.f.8","core.g.18.transform.1","core.g.18.transform.2","core.g.18.transform.3","core.g.18.transform.4","core.g.18.transform.5","core.g.18.transform.6","core.g.18.transform.7","core.g.18.transform.8","core.g.19.correction.1","core.g.19.correction.2","core.g.19.correction.3","core.g.19.correction.4","core.g.19.correction.5","core.g.19.correction.6","core.g.19.correction.7","core.g.19.correction.8","core.g.19.f.1","core.g.19.f.2","core.g.19.f.3","core.g.19.f.4","core.g.19.f.5","core.g.19.f.6","core.g.19.f.7","core.g.19.f.8","core.g.19.transform.1","core.g.19.transform.2","core.g.19.transform.3","core.g.19.transform.4","core.g.19.transform.5","core.g.19.transform.6","core.g.19.transform.7","core.g.19.transform.8","core.g.2.correction.1","core.g.2.correction.2","core.g.2.correction.3","core.g.2.correction.4","core.g.2.correction.5","core.g.2.correction.6","core.g.2.correction.7","core.g.2.correction.8","core.g.2.f.1","core.g.2.f.2","core.g.2.f.3","core.g.2.f.4","core.g.2.f.5","core.g.2.f.6","core.g.2.f.7","core.g.2.f.8","core.g.2.transform.1","core.g.2.transform.2","core.g.2.transform.3","core.g.2.transform.4","core.g.2.transform.5","core.g.2.transform.6","core.g.2.transform.7","core.g.2.transform.8","core.g.20.correction.1","core.g.20.correction.2","core.g.20.correction.3","core.g.20.correction.4","core.g.20.correction.5","core.g.20.correction.6","core.g.20.correction.7","core.g.20.correction.8","core.g.20.f.1","core.g.20.f.2","core.g.20.f.3","core.g.20.f.4","core.g.20.f.5","core.g.20.f.6","core.g.20.f.7","core.g.20.f.8","core.g.20.transform.1","core.g.20.transform.2","core.g.20.transform.3","core.g.20.transform.4","core.g.20.transform.5","core.g.20.transform.6","core.g.20.transform.7","core.g.20.transform.8","core.g.3.correction.1","core.g.3.correction.2","core.g.3.correction.3","core.g.3.correction.4","core.g.3.correction.5","core.g.3.correction.6","core.g.3.correction.7","core.g.3.correction.8","core.g.3.f.1","core.g.3.f.2","core.g.3.f.3","core.g.3.f.4","core.g.3.f.5","core.g.3.f.6","core.g.3.f.7","core.g.3.f.8","core.g.3.transform.1","core.g.3.transform.2","core.g.3.transform.3","core.g.3.transform.4","core.g.3.transform.5","core.g.3.transform.6","core.g.3.transform.7","core.g.3.transform.8","core.g.4.correction.1","core.g.4.correction.2","core.g.4.correction.3","core.g.4.correction.4","core.g.4.correction.5","core.g.4.correction.6","core.g.4.correction.7","core.g.4.correction.8","core.g.4.f.1","core.g.4.f.2","core.g.4.f.3","core.g.4.f.4","core.g.4.f.5","core.g.4.f.6","core.g.4.f.7","core.g.4.f.8","core.g.4.transform.1","core.g.4.transform.2","core.g.4.transform.3","core.g.4.transform.4","core.g.4.transform.5","core.g.4.transform.6","core.g.4.transform.7","core.g.4.transform.8","core.g.5.correction.1","core.g.5.correction.2","core.g.5.correction.3","core.g.5.correction.4","core.g.5.correction.5","core.g.5.correction.6","core.g.5.correction.7","core.g.5.correction.8","core.g.5.f.1","core.g.5.f.2","core.g.5.f.3","core.g.5.f.4","core.g.5.f.5","core.g.5.f.6","core.g.5.f.7","core.g.5.f.8","core.g.5.transform.1","core.g.5.transform.2","core.g.5.transform.3","core.g.5.transform.4","core.g.5.transform.5","core.g.5.transform.6","core.g.5.transform.7","core.g.5.transform.8","core.g.6.correction.1","core.g.6.correction.2","core.g.6.correction.3","core.g.6.correction.4","core.g.6.correction.5","core.g.6.correction.6","core.g.6.correction.7","core.g.6.correction.8","core.g.6.f.1","core.g.6.f.2","core.g.6.f.3","core.g.6.f.4","core.g.6.f.5","core.g.6.f.6","core.g.6.f.7","core.g.6.f.8","core.g.6.transform.1","core.g.6.transform.2","core.g.6.transform.3","core.g.6.transform.4","core.g.6.transform.5","core.g.6.transform.6","core.g.6.transform.7","core.g.6.transform.8","core.g.7.correction.1","core.g.7.correction.2","core.g.7.correction.3","core.g.7.correction.4","core.g.7.correction.5","core.g.7.correction.6","core.g.7.correction.7","core.g.7.correction.8","core.g.7.f.1","core.g.7.f.2","core.g.7.f.3","core.g.7.f.4","core.g.7.f.5","core.g.7.f.6","core.g.7.f.7","core.g.7.f.8","core.g.7.transform.1","core.g.7.transform.2","core.g.7.transform.3","core.g.7.transform.4","core.g.7.transform.5","core.g.7.transform.6","core.g.7.transform.7","core.g.7.transform.8","core.g.8.correction.1","core.g.8.correction.2","core.g.8.correction.3","core.g.8.correction.4","core.g.8.correction.5","core.g.8.correction.6","core.g.8.correction.7","core.g.8.correction.8","core.g.8.f.1","core.g.8.f.2","core.g.8.f.3","core.g.8.f.4","core.g.8.f.5","core.g.8.f.6","core.g.8.f.7","core.g.8.f.8","core.g.8.transform.1","core.g.8.transform.2","core.g.8.transform.3","core.g.8.transform.4","core.g.8.transform.5","core.g.8.transform.6","core.g.8.transform.7","core.g.8.transform.8","core.g.9.correction.1","core.g.9.correction.2","core.g.9.correction.3","core.g.9.correction.4","core.g.9.correction.5","core.g.9.correction.6","core.g.9.correction.7","core.g.9.correction.8","core.g.9.f.1","core.g.9.f.2","core.g.9.f.3","core.g.9.f.4","core.g.9.f.5","core.g.9.f.6","core.g.9.f.7","core.g.9.f.8","core.g.9.transform.1","core.g.9.transform.2","core.g.9.transform.3","core.g.9.transform.4","core.g.9.transform.5","core.g.9.transform.6","core.g.9.transform.7","core.g.9.transform.8"]},"correct":{"type":"boolean","enum":[false]},"diagnosticId":{"nullable":true,"enum":[null]},"errorCode":{"nullable":true,"enum":[null]},"confusionPair":{"nullable":true,"enum":[null]},"transferStatus":{"nullable":true,"enum":[null]}}}
         - {"title":"Exact current null-diagnostic independent error for core.g.1.correction.1","required":["itemId","diagnosticId","reason","confusionPair"],"properties":{"itemId":{"type":"string","enum":["core.g.1.correction.1"]},"diagnosticId":{"nullable":true,"enum":[null]},"reason":{"type":"string","enum":["agreement"]},"confusionPair":{"nullable":true,"enum":[null]}}}
         - {"title":"Exact current null-diagnostic independent error for core.g.1.correction.2","required":["itemId","diagnosticId","reason","confusionPair"],"properties":{"itemId":{"type":"string","enum":["core.g.1.correction.2"]},"diagnosticId":{"nullable":true,"enum":[null]},"reason":{"type":"string","enum":["confusion_pair"]},"confusionPair":{"type":"string","enum":["present_simple__present_continuous"]}}}
         - {"title":"Exact current null-diagnostic independent error for core.g.1.correction.3","required":["itemId","diagnosticId","reason","confusionPair"],"properties":{"itemId":{"type":"string","enum":["core.g.1.correction.3"]},"diagnosticId":{"nullable":true,"enum":[null]},"reason":{"type":"string","enum":["confusion_pair"]},"confusionPair":{"type":"string","enum":["stative_verb__present_continuous"]}}}
@@ -9379,7 +10250,7 @@ components:
           type: string
           nullable: true
           enum: [due_next_session]
-          description: Required as due_next_session exactly when the single authored active transfer or the one allowed legacy retry is wrong; otherwise null.
+          description: Required as due_next_session for a classified wrong active transfer or a wrong legacy retry. Null for an unclassified text outcome.
       allOf:
         - $ref: '#/components/schemas/GrammarActiveItemDiagnosticOwnership'
         - oneOf:
@@ -9429,6 +10300,15 @@ components:
             transfer: { type: boolean, enum: [false] }
             diagnosticId: { nullable: true, enum: [null] }
             errorCode: { type: string, enum: [construction_choice, word_or_verb_form, auxiliary, agreement, word_order, negation_or_question, confusion_pair] }
+            transferStatus: { nullable: true, enum: [null] }
+        - title: Wrong active typed outcome without an authored diagnosis
+          required: [type, correct, diagnosticId, errorCode, confusionPair, transferStatus]
+          properties:
+            type: { type: string, enum: [input, correction, transform] }
+            correct: { type: boolean, enum: [false] }
+            diagnosticId: { nullable: true, enum: [null] }
+            errorCode: { nullable: true, enum: [null] }
+            confusionPair: { nullable: true, enum: [null] }
             transferStatus: { nullable: true, enum: [null] }
         - title: Wrong active choice transfer
           required: [type, correct, transfer, diagnosticId, errorCode, transferStatus]
@@ -9744,6 +10624,273 @@ components:
           type: string
           enum: ['Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.']
       additionalProperties: false
+    SpeakingTextEstimateCriterion:
+      type: object
+      required: [name, score, maxScore, explanation]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        score: { type: integer, minimum: 0, maximum: 4 }
+        maxScore: { type: integer, enum: [1, 3, 4] }
+        explanation: { type: string, minLength: 1, maxLength: 2400 }
+      additionalProperties: false
+    SpeakingTextEstimateReview:
+      type: object
+      x-easyboost-speaking-estimate: review-v1
+      description: Server-calculated preliminary text score. Criterion order, task maximum, exact sum, evidence quotations and flags are checked by the shared strict review contract.
+      required: [taskType, status, assessmentMode, pronunciationAssessed, methodicallyValidated, masteryEligible, scoringVersion, transcript, verdict, good, fix, warning, got, max, criteria]
+      properties:
+        taskType: { type: integer, enum: [2, 3, 4] }
+        status: { type: string, enum: [estimated, feedback_only] }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1] }
+        transcript: { type: string, minLength: 1, maxLength: 20000 }
+        verdict: { type: string, minLength: 1, maxLength: 600 }
+        good: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 400 } }
+        fix:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [wrong, right, note]
+            properties:
+              wrong: { type: string, maxLength: 400 }
+              right: { type: string, maxLength: 500 }
+              note: { type: string, minLength: 1, maxLength: 600 }
+            additionalProperties: false
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        got: { type: integer, nullable: true, minimum: 0, maximum: 10 }
+        max: { type: integer, nullable: true, enum: [4, 5, 10, null] }
+        criteria: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SpeakingTextEstimateCriterion' } }
+        reason: { type: string, enum: [transcript_uncertain] }
+      oneOf:
+        - properties:
+            status: { type: string, enum: [estimated] }
+            got: { type: integer, minimum: 0, maximum: 10 }
+            max: { type: integer, enum: [4, 5, 10] }
+            criteria: { type: array, minItems: 3, maxItems: 5 }
+          not: { required: [reason] }
+        - required: [reason]
+          properties:
+            status: { type: string, enum: [feedback_only] }
+            got: { type: integer, nullable: true, enum: [null] }
+            max: { type: integer, nullable: true, enum: [null] }
+            criteria: { type: array, maxItems: 0 }
+      additionalProperties: false
+    SpeakingTextEstimateAssessment:
+      type: object
+      required: [mode, scoreKind, scoreUse, allowNumericScore, pronunciationAssessed, methodicallyValidated, masteryEligible, scoringVersion, warning]
+      properties:
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [approximate, none] }
+        scoreUse: { type: string, enum: [training_only] }
+        allowNumericScore: { type: boolean }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+      oneOf:
+        - properties:
+            scoreKind: { type: string, enum: [approximate] }
+            allowNumericScore: { type: boolean, enum: [true] }
+        - properties:
+            scoreKind: { type: string, enum: [none] }
+            allowNumericScore: { type: boolean, enum: [false] }
+      additionalProperties: false
+    SpeakingPreliminarySubtotal:
+      type: object
+      description: Separate subtotal for available tasks 2-4 only. Complete is true only for all three numeric estimates. It is never a full oral score or evidence for the exam forecast.
+      required: [score, maximum, assessedTaskTypes, complete, assessmentMode]
+      properties:
+        score: { type: integer, nullable: true, minimum: 0, maximum: 19 }
+        maximum: { type: integer, enum: [19] }
+        assessedTaskTypes: { type: array, maxItems: 3, uniqueItems: true, items: { type: integer, enum: [2, 3, 4] } }
+        complete: { type: boolean }
+        assessmentMode: { type: string, enum: [transcript_only] }
+      additionalProperties: false
+    EgeMockSpeakingTerminalItem:
+      type: object
+      description: Submitted skipped or technically unavailable recording. Terminal only alongside a new-version text assessment; no fabricated zero and no retry of an immutable missing recording.
+      required: [position, maximum, status, score, mode, scoreKind, assessmentMode, pronunciationAssessed, criteria, feedback, errorCode]
+      properties:
+        position: { type: integer, minimum: 39, maximum: 42 }
+        maximum: { type: integer, enum: [1, 4, 5, 10] }
+        status: { type: string, enum: [not_assessed] }
+        score: { type: integer, nullable: true, enum: [null] }
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [none] }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        criteria: { type: array, maxItems: 0 }
+        feedback: { $ref: '#/components/schemas/EgeMockTranscriptFeedback' }
+        errorCode: { type: string, enum: [recording_unavailable] }
+      additionalProperties: false
+    EgeMockCanonicalTerminalItem:
+      type: object
+      required: [position, section, status, scoreKind, score, maximum, learnerAnswer, responseState, correctAnswer, contentRef, criteriaRef, criteriaFingerprint, assessmentMode, pronunciationAssessed, criteria, feedback]
+      properties:
+        position: { type: integer, minimum: 39, maximum: 42 }
+        section: { type: string, enum: [speaking] }
+        status: { type: string, enum: [not_assessed] }
+        scoreKind: { type: string, enum: [approximate] }
+        score: { type: integer, nullable: true, enum: [null] }
+        maximum: { type: integer, enum: [1, 4, 5, 10] }
+        learnerAnswer: { type: object, nullable: true, enum: [null] }
+        responseState: { type: string, enum: [submitted_hidden, technical, blank] }
+        correctAnswer: { type: object, nullable: true, enum: [null] }
+        contentRef: { $ref: '#/components/schemas/EgeMockResultContentRef' }
+        criteriaRef: { type: string, minLength: 1, maxLength: 160 }
+        criteriaFingerprint: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        criteria: { type: array, maxItems: 0 }
+        feedback: { $ref: '#/components/schemas/EgeMockTranscriptFeedback' }
+      additionalProperties: false
+    EgeMockSpeakingEstimatedCriterion:
+      type: object
+      required: [name, got, max, explanation]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        got: { type: integer, minimum: 0, maximum: 4 }
+        max: { type: integer, enum: [1, 3, 4] }
+        explanation: { type: string, minLength: 1, maxLength: 2400 }
+      additionalProperties: false
+    EgeMockSpeakingEstimatedItem:
+      type: object
+      x-easyboost-speaking-estimate: item-v1
+      required: [position, maximum, status, score, mode, scoreKind, criteria, feedback, assessmentMode, pronunciationAssessed, methodicallyValidated, masteryEligible, scoreUse, scoringVersion, warning, review]
+      properties:
+        position: { type: integer, enum: [40, 41, 42] }
+        maximum: { type: integer, enum: [4, 5, 10] }
+        status: { type: string, enum: [estimated, feedback_only] }
+        score: { type: integer, nullable: true, enum: [null] }
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [approximate, none] }
+        criteria: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/EgeMockSpeakingEstimatedCriterion' } }
+        feedback: { $ref: '#/components/schemas/EgeMockTranscriptFeedback' }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoreUse: { type: string, enum: [training_only] }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        review: { $ref: '#/components/schemas/SpeakingTextEstimateReview' }
+      additionalProperties: false
+    EgeMockCanonicalEstimatedItem:
+      type: object
+      x-easyboost-speaking-estimate: item-v1
+      required: [position, section, status, scoreKind, score, maximum, learnerAnswer, responseState, correctAnswer, contentRef, criteria, feedback, assessmentMode, pronunciationAssessed, methodicallyValidated, masteryEligible, scoreUse, scoringVersion, warning, review]
+      properties:
+        position: { type: integer, enum: [40, 41, 42] }
+        section: { type: string, enum: [listening, reading, grammar_lexis, writing, speaking] }
+        status: { type: string, enum: [estimated, feedback_only] }
+        scoreKind: { type: string, enum: [exact, approximate] }
+        score: { type: integer, nullable: true, enum: [null] }
+        maximum: { type: integer, minimum: 1, maximum: 14 }
+        correct: { type: boolean }
+        learnerAnswer:
+          oneOf:
+            - { type: string, maxLength: 20000 }
+            - { type: array, maxItems: 20, items: { type: string, maxLength: 500 } }
+            - { type: object, nullable: true, enum: [null] }
+        responseState: { type: string, enum: [provided, submitted_hidden, technical, blank] }
+        correctAnswer:
+          oneOf:
+            - { type: string, maxLength: 20000 }
+            - { type: array, maxItems: 20, items: { type: string, maxLength: 500 } }
+            - { type: object, nullable: true, enum: [null] }
+        criteriaRef: { type: string, minLength: 1, maxLength: 160 }
+        criteriaFingerprint: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        contentRef: { $ref: '#/components/schemas/EgeMockResultContentRef' }
+        criteria:
+          type: array
+          minItems: 0
+          maxItems: 5
+          items: { $ref: '#/components/schemas/EgeMockSpeakingEstimatedCriterion' }
+        feedback:
+          type: object
+          required: [verdict, nextStep]
+          properties:
+            verdict: { type: string, minLength: 1, maxLength: 160 }
+            nextStep: { type: string, minLength: 1, maxLength: 500 }
+          additionalProperties: false
+        evidence:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/EgeMockWritingEvidence' }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoreUse: { type: string, enum: [training_only] }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        review: { $ref: '#/components/schemas/SpeakingTextEstimateReview' }
+      additionalProperties: false
+    EgeMockSpeakingAssessmentStatePreliminary:
+      type: object
+      x-easyboost-speaking-estimate: aggregate-v1
+      required: [status, mode, scoreKind, warning, label, retryAllowed, retryCount, items, preliminary, pronunciationAssessed, methodicallyValidated, masteryEligible, scoreUse]
+      properties:
+        status: { type: string, enum: [preliminary, feedback_only, retryable] }
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [approximate, none] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        label: { type: string, enum: ['Предварительно по расшифровке'] }
+        retryAllowed: { type: boolean, enum: [false] }
+        retryCount: { type: integer, minimum: 0, maximum: 3 }
+        items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
+        preliminary: { $ref: '#/components/schemas/SpeakingPreliminarySubtotal' }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoreUse: { type: string, enum: [training_only] }
+      additionalProperties: false
+    EgeMockSpeakingResultPreliminary:
+      type: object
+      x-easyboost-speaking-estimate: aggregate-v1
+      required: [status, mode, scoreKind, warning, label, retryAllowed, retryCount, items, preliminary, pronunciationAssessed, methodicallyValidated, masteryEligible, scoreUse, score, maximum]
+      properties:
+        status: { type: string, enum: [preliminary, feedback_only, retryable] }
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [approximate, none] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        label: { type: string, enum: ['Предварительно по расшифровке'] }
+        retryAllowed: { type: boolean, enum: [false] }
+        retryCount: { type: integer, minimum: 0, maximum: 3 }
+        items: { $ref: '#/components/schemas/EgeMockSpeakingAssessmentItems' }
+        preliminary: { $ref: '#/components/schemas/SpeakingPreliminarySubtotal' }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoreUse: { type: string, enum: [training_only] }
+        score: { type: integer, nullable: true, enum: [null] }
+        maximum: { type: integer, enum: [20] }
+      additionalProperties: false
+    SpeakingFullPreliminaryAssessment:
+      type: object
+      required: [available, status, mode, scoreKind, methodicallyValidated, scoringVersion, warning, evaluatedAt, preliminary, scoreUse, masteryEligible]
+      properties:
+        available: { type: boolean }
+        status: { type: string, enum: [preliminary, feedback_only, needs_retry] }
+        mode: { type: string, enum: [transcript_only, experimental, automatic_training] }
+        scoreKind: { type: string, enum: [approximate, none] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        allowNumericScore: { type: boolean, enum: [false] }
+        methodicallyValidated: { type: boolean, enum: [false] }
+        masteryEligible: { type: boolean, enum: [false] }
+        scoreUse: { type: string, enum: [training_only] }
+        preliminary: { $ref: '#/components/schemas/SpeakingPreliminarySubtotal' }
+        scoringVersion: { type: string, enum: [speaking-text-estimate-v1, speaking-fipi-combiner-v2] }
+        warning: { type: string, enum: ['Предварительная оценка по расшифровке. Произношение, интонация и беглость не проверены. Балл может отличаться от оценки на экзамене.'] }
+        reason: { type: string, enum: [evidence_needs_retry] }
+        message: { type: string, minLength: 1, maxLength: 300 }
+        evaluatedAt: { type: string, format: date-time }
+      additionalProperties: false
     SpeakingAutomaticReview:
       type: object
       required: [status, got, max, verdict, criteria, good, fix, confidence, needsRetryReason, scoringVersion]
@@ -9779,10 +10926,52 @@ components:
         needsRetryReason: { type: string, nullable: true, maxLength: 80 }
         scoringVersion: { type: string, enum: [speaking-fipi-combiner-v2] }
       additionalProperties: false
+    SpeakingTranscriptReview:
+      type: object
+      required: [status, assessmentMode, pronunciationAssessed, got, max, criteria, verdict, good, fix, transcript, limitations, warning, scoringVersion]
+      properties:
+        status: { type: string, enum: [feedback_only] }
+        assessmentMode: { type: string, enum: [transcript_only] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        got: { type: integer, nullable: true, enum: [null] }
+        max: { type: integer, nullable: true, enum: [null] }
+        criteria: { type: array, maxItems: 0, items: { type: object } }
+        verdict: { type: string, minLength: 1, maxLength: 600 }
+        good: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 400 } }
+        fix:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            required: [wrong, right, note]
+            properties:
+              wrong: { type: string, maxLength: 300 }
+              right: { type: string, maxLength: 300 }
+              note: { type: string, minLength: 1, maxLength: 500 }
+            additionalProperties: false
+        transcript: { type: string, minLength: 1, maxLength: 20000 }
+        limitations: { type: array, items: { type: string, enum: [pronunciation_not_assessed, ege_score_not_available] } }
+        warning: { type: string }
+        scoringVersion: { type: string, enum: [speaking-transcript-feedback-v1] }
+      additionalProperties: false
+    SpeakingTranscriptAssessment:
+      type: object
+      required: [mode, scoreKind, scoreUse, allowNumericScore, pronunciationAssessed, warning, scoringVersion]
+      properties:
+        mode: { type: string, enum: [transcript_only] }
+        scoreKind: { type: string, enum: [none] }
+        scoreUse: { type: string, enum: [feedback_only] }
+        allowNumericScore: { type: boolean, enum: [false] }
+        pronunciationAssessed: { type: boolean, enum: [false] }
+        warning: { type: string }
+        scoringVersion: { type: string, enum: [speaking-transcript-feedback-v1] }
+      additionalProperties: false
     SpeakingAutomaticAssessment:
       oneOf:
         - $ref: '#/components/schemas/SpeakingAutomaticTrainingAssessment'
         - $ref: '#/components/schemas/EgeSpeakingAutomaticAssessment'
+        - $ref: '#/components/schemas/SpeakingTranscriptAssessment'
+        - $ref: '#/components/schemas/SpeakingTextEstimateAssessment'
     SpeakingAutomaticTrainingAssessment:
       type: object
       required: [mode, scoreKind, methodicallyValidated, warning, scoringVersion]
@@ -9802,6 +10991,103 @@ components:
         methodicallyValidated: { type: boolean, enum: [false] }
         warning: { type: string }
         scoringVersion: { type: string, enum: [speaking-fipi-combiner-v2] }
+      additionalProperties: false
+    WritingAttemptHistory:
+      type: object
+      required: [contractVersion, items, nextBeforeId]
+      properties:
+        contractVersion: { type: string, enum: [writing-attempt-history-v1] }
+        items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/WritingAttemptHistoryItem' } }
+        nextBeforeId: { type: integer, nullable: true, minimum: 1, maximum: 9007199254740991 }
+      additionalProperties: false
+    WritingAttemptHistoryItem:
+      type: object
+      required: [attemptId, taskType, taskId, createdAt, evaluatedAt, reviewAvailable, summary]
+      properties:
+        attemptId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        taskType: { type: string, enum: [writing_37, writing_38] }
+        taskId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time, nullable: true }
+        evaluatedAt: { type: string, format: date-time, nullable: true }
+        reviewAvailable: { type: boolean }
+        summary:
+          type: object
+          nullable: true
+          required: [got, max, words, verdict]
+          properties:
+            got: { type: integer, minimum: 0, maximum: 14 }
+            max: { type: integer, enum: [6, 14] }
+            words: { type: integer, minimum: 0 }
+            verdict: { type: string, minLength: 1, maxLength: 160 }
+          additionalProperties: false
+      additionalProperties: false
+    WritingAttemptDetail:
+      type: object
+      required: [contractVersion, attemptId, taskType, taskId, createdAt, evaluatedAt, assignment, answer, evaluatedAnswer, evaluation]
+      properties:
+        contractVersion: { type: string, enum: [writing-attempt-detail-v1] }
+        attemptId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        taskType: { type: string, enum: [writing_37, writing_38] }
+        taskId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time, nullable: true }
+        evaluatedAt: { type: string, format: date-time, nullable: true }
+        answer: { type: string }
+        evaluatedAnswer: { type: string }
+        assignment:
+          oneOf:
+            - type: object
+              required: [from, stimulus, questionsTopic]
+              properties:
+                from: { type: string, minLength: 1, maxLength: 40 }
+                stimulus: { type: string, minLength: 20, maxLength: 1500 }
+                questionsTopic: { type: string, minLength: 1, maxLength: 120 }
+              additionalProperties: false
+            - type: object
+              required: [topic, rows]
+              properties:
+                topic: { type: string, minLength: 1, maxLength: 300 }
+                rows:
+                  type: array
+                  minItems: 3
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [label, percent]
+                    properties:
+                      label: { type: string, minLength: 1, maxLength: 160 }
+                      percent: { type: integer, minimum: 0, maximum: 100 }
+                    additionalProperties: false
+              additionalProperties: false
+        evaluation: { $ref: '#/components/schemas/WritingSavedEvaluation' }
+      additionalProperties: false
+    WritingSavedEvaluation:
+      type: object
+      description: The same public DTO as a successful exact evaluate-writing replay, including fresh authoritative progress.
+      required: [contractVersion, review, provider, attemptId, voiceTutor, assessment, evaluationScope, writingProgress]
+      properties:
+        contractVersion: { type: string, enum: [writing-evaluation-response-v1] }
+        review: { $ref: '#/components/schemas/WritingReview' }
+        provider: { type: string, nullable: true }
+        attemptId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        voiceTutor:
+          type: object
+          required: [source, attemptId, revision, criterionChoices]
+          properties:
+            source: { type: string, enum: [writing] }
+            attemptId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            revision: { type: integer, enum: [1] }
+            criterionChoices:
+              type: array
+              items:
+                type: object
+                required: [index, label]
+                properties:
+                  index: { type: integer, minimum: 0, maximum: 20 }
+                  label: { type: string, minLength: 1, maxLength: 120 }
+                additionalProperties: false
+        assessment: { $ref: '#/components/schemas/ExperimentalAssessment' }
+        evaluationScope: { $ref: '#/components/schemas/WritingEvaluationScope' }
+        writingProgress: { $ref: '#/components/schemas/WritingProgress' }
       additionalProperties: false
     WritingProgressWork:
       type: object
@@ -9876,5 +11162,19 @@ components:
     BadRequest: { description: Invalid request }
     Unauthorized: { description: Missing or expired session }
     Forbidden: { description: Subscription inactive }
+    AisyPasswordLinkStatus:
+      description: Password sign-in status for the expected owner
+      headers:
+        X-EasyBoost-Response-Owner: { $ref: '#/components/headers/X-EasyBoost-Response-Owner' }
+        Cache-Control: { schema: { type: string, example: 'no-store, max-age=0' } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [enabled, linked]
+            properties:
+              enabled: { type: boolean }
+              linked: { type: boolean }
+            additionalProperties: false
     RateLimited: { description: Rate limit exceeded }
     ServiceUnavailable: { description: Dependency unavailable }

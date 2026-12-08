@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import express from 'express';
 import {
   GRAMMAR_CATALOG,
+  GRAMMAR_CATALOG_V3,
   validateGeneratedGrammarSupplement,
 } from '../public/grammar-catalog.js';
 import { GRAMMAR_ERROR_CODES } from '../public/grammar-domain-contract.js';
@@ -37,11 +38,13 @@ function mastery(stage = 'not_started', revision = 0) {
 test('all three built-in 19–24 forms expose immutable versioned catalog pointers', () => {
   assert.equal(GRAMMAR_CATALOG.exams.length, 3);
   assert.equal(GRAMMAR_CATALOG.exams.flatMap((form) => form.gaps).length, 18);
-  for (const form of GRAMMAR_CATALOG.exams) {
-    assert.equal(form.revision, GRAMMAR_CATALOG.revision);
-    for (const gap of form.gaps) {
+  for (const [formIndex, form] of GRAMMAR_CATALOG.exams.entries()) {
+    assert.equal(form.revision, GRAMMAR_CATALOG_V3.exams[formIndex].revision,
+      'unchanged exam content keeps its authored revision across catalog versions');
+    assert.deepEqual(form.tx, GRAMMAR_CATALOG_V3.exams[formIndex].tx);
+    for (const [gapIndex, gap] of form.gaps.entries()) {
       assert.match(gap.id, /^core\.g\.exam\.[1-3]\.[1-6]$/u);
-      assert.equal(gap.revision, GRAMMAR_CATALOG.revision);
+      assert.equal(gap.revision, GRAMMAR_CATALOG_V3.exams[formIndex].gaps[gapIndex].revision);
       assert.equal(gap.type, 'input');
     }
   }
@@ -342,8 +345,13 @@ test('browser exam uses the owner-bound mastery seam and a device-local resumabl
   assert.match(examBlock, /oninput="gExamInput\(/u);
   assert.doesNotMatch(examBlock, /legacy\.err\+\+|S\.gram\[/u,
     'the old client-only counter cannot be the exam authority');
-  assert.match(sync, /NON_SYNC_PROGRESS_MODULES=new Set\(\['grammarMastery','grammarRunner','works','essays','writingAttemptIds'\]\)/u,
-    'the resumable exam uses the already isolated device-local Grammar workflow slot');
+  const excludedDeclaration = sync.match(/NON_SYNC_PROGRESS_MODULES=new Set\(\[([^\]]+)\]\)/u);
+  assert.ok(excludedDeclaration, 'generic progress synchronization declares its private exclusions');
+  const excluded = new Set([...excludedDeclaration[1].matchAll(/'([^']+)'/gu)].map((match) => match[1]));
+  for (const module of ['grammarMastery', 'grammarRunner', 'works', 'essays', 'writingAttemptIds']) {
+    assert.equal(excluded.has(module), true,
+      `${module} remains isolated when other device-local workflows join the exclusion list`);
+  }
 });
 
 test('Grammar map renders the release dashboard with stages, due queue, weak errors and both entry modes', async () => {

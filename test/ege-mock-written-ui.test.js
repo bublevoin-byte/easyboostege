@@ -120,7 +120,7 @@ test('oral UI announces its section, authoritative timer warnings and exact task
 
 test('cross-tab oral adoption discards the old response capture before starting the adopted one', () => {
   assert.match(screen, /createEgeMockOralRunner\(\{[\s\S]*?lockManager: navigator\.locks/u);
-  assert.match(screen, /async function cancelAutomaticOralRecording\([\s\S]*?media\?\.cancelRecording\?\.\([\s\S]*?oralRecordingActive = false[\s\S]*?oralCaptured = null/u);
+  assert.match(screen, /async function cancelAutomaticOralRecording\([\s\S]*?media\?\.cancelRecording\?\.\([\s\S]*?oralActiveRecordingStage = ''[\s\S]*?oralCaptured = null/u);
   const storageHandler = screen.slice(screen.indexOf("window.addEventListener('storage'"));
   assert.match(storageHandler,
     /const beforeIdentity = oralProjectionIdentity\(candidateRunner\.snapshot\(\)\)[\s\S]*?const incomingIdentity = oralStoredProjectionIdentity\(event\.newValue\)[\s\S]*?const captureNeedsRebinding = incomingIdentity !== '' && incomingIdentity !== beforeIdentity/u,
@@ -263,7 +263,7 @@ test('oral initialization is epoch-bound across every asynchronous media boundar
     /finally\(\(\) => \{[\s\S]*?if \(oralOpening === guardedOpening\) oralOpening = null/u,
     'an old opening promise cannot clear a newer oral opening');
   assert.match(screen,
-    /await media\.startRecording\(remainingSeconds\);[\s\S]*?if \(media !== oralMedia\)[\s\S]*?cancelRecording/u,
+    /await media\.startRecording\(remainingSeconds\);[\s\S]*?if \(media !== oralMedia \|\| !runnerOperationCurrent\(operation\)[\s\S]*?cancelRecording/u,
     'a recorder resolved after route invalidation is cancelled instead of reviving capture state');
 });
 

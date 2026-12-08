@@ -76,7 +76,7 @@ try {
     const catalog = await window.EasyBoostReading.loadPilotCatalog();
     const selected = window.S.readingPilot.history.lastSelected.task10;
     const set = catalog.sets.find((item) => item.id === selected.id);
-    return { id: set.id, revision: set.revision, cefr: set.cefr, answers: set.task.answers };
+    return { id: set.id, revision: set.revision, cefr: set.cefr, answers: set.task.answers, catalogRevision: catalog.revision };
   });
   for (let index = 0; index < readingSet.answers.length; index += 1) {
     await page.locator(`[data-reading-kind="task10"] [data-reading-answer][data-position="${index}"]`)
@@ -100,12 +100,15 @@ try {
   assert.equal(queued.activity, 'reading_headings');
   assert.equal(queued.maxScore, 7);
   assert.deepEqual(Object.keys(queued.metadata).sort(), [
-    'helpUsed', 'hintsUsed', 'mode', 'readingAttemptId', 'readingCefr', 'readingContentRef',
+    'helpUsed', 'hintsUsed', 'mode', 'readingAnswers', 'readingAttemptId', 'readingCatalogRevision',
+    'readingCefr', 'readingContentRef',
     'readingIndependent', 'readingKind', 'readingProvenance', 'readingSetId',
     'readingSetRevision', 'readingSlice', 'source',
   ]);
   assert.equal(queued.metadata.readingSetId, readingSet.id);
   assert.equal(queued.metadata.readingSetRevision, readingSet.revision);
+  assert.equal(queued.metadata.readingCatalogRevision, readingSet.catalogRevision);
+  assert.equal(queued.metadata.readingAnswers, readingSet.answers.join(''));
   assert.equal(queued.metadata.readingCefr, readingSet.cefr);
   assert.equal(queued.metadata.readingContentRef, `builtin:reading:task10:${readingSet.cefr === 'B1' ? 'b1' : readingSet.cefr === 'B2' ? 'b2' : 'b2-plus-c1'}:v1`);
   assert.equal(queued.metadata.readingKind, 'task10');
@@ -123,12 +126,14 @@ try {
   for (let index = 0; index < 6; index += 1) {
     await page.locator(`#lmt_row_${index} button`).nth(index).press('Enter');
   }
+  await page.waitForFunction(() => window.S.listeningRunner?.answers?.[0]?.every(Number.isInteger));
   const matchingResponsePromise = page.waitForResponse((response) => (
     response.request().method() === 'POST' && response.url().endsWith('/api/v1/module-attempts')
   ));
   await page.locator('button[onclick="lMtCheck()"]').press('Enter');
   assert.equal((await matchingResponsePromise).status(), 201);
   await page.getByRole('button', { name: 'Следующий комплект' }).press('Enter');
+  await page.waitForFunction((previous) => window.S.listeningPilotHistory.lastSelected.matching.id !== previous, firstMatchingId);
   const secondMatchingId = await page.evaluate(() => window.S.listeningPilotHistory.lastSelected.matching.id);
   assert.notEqual(secondMatchingId, firstMatchingId);
   await page.locator('button[onclick="lHub()"]').last().press('Enter');
@@ -141,6 +146,7 @@ try {
   for (let index = 0; index < 7; index += 1) {
     await page.locator(`#ltf_row_${index} button`).first().press('Enter');
   }
+  await page.waitForFunction(() => window.S.listeningRunner?.answers?.[0]?.every(Number.isInteger));
   const responsePromise = page.waitForResponse((response) => (
     response.request().method() === 'POST' && response.url().endsWith('/api/v1/module-attempts')
   ));
@@ -148,6 +154,7 @@ try {
   assert.equal((await responsePromise).status(), 201);
 
   await page.getByRole('button', { name: 'Следующий комплект' }).press('Enter');
+  await page.waitForFunction((previous) => window.S.listeningPilotHistory.lastSelected.true_false.id !== previous, firstTrueFalseId);
   const secondTrueFalseId = await page.evaluate(() => window.S.listeningPilotHistory.lastSelected.true_false.id);
   assert.notEqual(secondTrueFalseId, firstTrueFalseId);
   await page.locator('button[onclick="lHub()"]').last().press('Enter');
@@ -162,9 +169,10 @@ try {
     assert.equal(await page.locator(`#liq_row_${index} button`).count(), 4);
     await page.locator(`#liq_row_${index} button`).first().press('Enter');
   }
+  await page.waitForFunction(() => window.S.listeningRunner?.answers?.[0]?.every(Number.isInteger));
   for (let playback = 0; playback < 3; playback += 1) {
     await page.locator('#l_playbtn').press('Enter');
-    await page.waitForTimeout(100);
+    await page.waitForFunction((plays) => window.S.listeningRunner?.plays?.[0] === plays, playback + 1);
   }
   const interviewResponsePromise = page.waitForResponse((response) => (
     response.request().method() === 'POST' && response.url().endsWith('/api/v1/module-attempts')
@@ -173,6 +181,7 @@ try {
   assert.equal((await interviewResponsePromise).status(), 201);
   await page.getByRole('heading', { name: 'Транскрипт · нажми слово для перевода' }).waitFor({ state: 'visible', timeout: 5_000 });
   await page.getByRole('button', { name: 'Следующий комплект' }).press('Enter');
+  await page.waitForFunction((previous) => window.S.listeningPilotHistory.lastSelected.interview.id !== previous, firstInterviewId);
   const secondInterviewId = await page.evaluate(() => window.S.listeningPilotHistory.lastSelected.interview.id);
   assert.notEqual(secondInterviewId, firstInterviewId);
 
@@ -203,6 +212,9 @@ try {
     'listening_interview', 'listening_matching', 'listening_true_false', 'reading_headings',
   ]);
   assert.equal(learnerAttempts.every((attempt) => attempt.evidence_quality === 'client_reported'), true);
+  const savedReading = learnerAttempts.find((attempt) => attempt.activity === 'reading_headings');
+  assert.equal(savedReading.metadata.readingCatalogRevision, readingSet.catalogRevision);
+  assert.equal(savedReading.metadata.readingAnswers, readingSet.answers.join(''));
   assert.equal(learnerAttempts.find((attempt) => attempt.activity === 'listening_true_false')?.max_score, 7);
   assert.equal(learnerAttempts.find((attempt) => attempt.activity === 'listening_interview')?.max_score, 7);
   assert.equal(learnerAttempts.find((attempt) => attempt.activity === 'listening_matching')?.max_score, 6);

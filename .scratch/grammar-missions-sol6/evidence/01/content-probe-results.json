@@ -1,0 +1,434 @@
+{
+  "verdict": "FAIL",
+  "failedCorrectAnswerCases": 12,
+  "totalCases": 12,
+  "cases": [
+    {
+      "id": "core.g.1.correction.5",
+      "prompt": "Исправьте ошибку: We is not waiting for anyone.",
+      "accepted": [
+        "We are not waiting for anyone.",
+        "We aren't waiting for anyone."
+      ],
+      "answer": "We're not waiting for anyone.",
+      "rationale": "Equivalent standard contraction; keeps required are and negation.",
+      "actual": {
+        "correct": false,
+        "normalized": "we're not waiting for anyone",
+        "diagnosticId": null,
+        "errorCode": "agreement",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.4.transform.4",
+      "prompt": "Выразите подтверждённую договорённость: We / meet / the guide at ten tomorrow.",
+      "accepted": [
+        "We are meeting the guide at ten tomorrow."
+      ],
+      "answer": "We're meeting the guide at ten tomorrow.",
+      "rationale": "Equivalent standard contraction of the full canonical answer.",
+      "actual": {
+        "correct": false,
+        "normalized": "we're meeting the guide at ten tomorrow",
+        "diagnosticId": null,
+        "errorCode": "construction_choice",
+        "confusionPair": "present_continuous_arrangement__will"
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.4.correction.6",
+      "prompt": "Перепишите обещание с will: I promise I am calling you tonight.",
+      "accepted": [
+        "I promise I will call you tonight."
+      ],
+      "answer": "I promise I'll call you tonight.",
+      "rationale": "Equivalent standard contraction of will.",
+      "actual": {
+        "correct": false,
+        "normalized": "i promise i'll call you tonight",
+        "diagnosticId": null,
+        "errorCode": "construction_choice",
+        "confusionPair": "will__be_going_to"
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.13.correction.8",
+      "prompt": "Исправьте вспомогательный глагол: We hasn't eaten before the trip.",
+      "accepted": [
+        "We hadn't eaten before the trip."
+      ],
+      "answer": "We had not eaten before the trip.",
+      "rationale": "Full form of canonical had not contraction.",
+      "actual": {
+        "correct": false,
+        "normalized": "we had not eaten before the trip",
+        "diagnosticId": null,
+        "errorCode": "auxiliary",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.6.correction.8",
+      "prompt": "Исправьте отрицание в результате: If she had called, I would not answered her.",
+      "accepted": [
+        "If she had called, I would not have answered her."
+      ],
+      "answer": "If she had called, I wouldn't have answered her.",
+      "rationale": "Equivalent standard contraction of would not.",
+      "actual": {
+        "correct": false,
+        "normalized": "if she had called, i wouldn't have answered her",
+        "diagnosticId": null,
+        "errorCode": "negation_or_question",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.3.transform.3",
+      "prompt": "Добавьте yesterday и выберите время: I have sent the parcel.",
+      "accepted": [
+        "I sent the parcel yesterday.",
+        "Yesterday, I sent the parcel."
+      ],
+      "answer": "Yesterday I sent the parcel.",
+      "rationale": "Optional comma after short introductory yesterday.",
+      "actual": {
+        "correct": false,
+        "normalized": "yesterday i sent the parcel",
+        "diagnosticId": null,
+        "errorCode": "confusion_pair",
+        "confusionPair": "present_perfect__past_simple"
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.1.transform.4",
+      "prompt": "Замените on Mondays на usually: Kate goes to the gym on Mondays.",
+      "accepted": [
+        "Kate usually goes to the gym.",
+        "Usually, Kate goes to the gym."
+      ],
+      "answer": "Usually Kate goes to the gym.",
+      "rationale": "Optional comma after introductory frequency adverb.",
+      "actual": {
+        "correct": false,
+        "normalized": "usually kate goes to the gym",
+        "diagnosticId": null,
+        "errorCode": "word_order",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.8.correction.1",
+      "prompt": "Исправьте значение: You must not pay; admission is free.",
+      "accepted": [
+        "You don't have to pay; admission is free.",
+        "You do not have to pay; admission is free."
+      ],
+      "answer": "You needn't pay; admission is free.",
+      "rationale": "Same meaning of lack of necessity; task does not require have to.",
+      "actual": {
+        "correct": false,
+        "normalized": "you needn't pay; admission is free",
+        "diagnosticId": null,
+        "errorCode": "confusion_pair",
+        "confusionPair": "must_not__do_not_have_to"
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.1.f.8",
+      "prompt": "_____ your cousins _____ (WAIT) outside right now?",
+      "accepted": [
+        "are your cousins waiting"
+      ],
+      "answer": "are waiting",
+      "rationale": "Both blank forms; instruction says write the word form.",
+      "actual": {
+        "correct": false,
+        "normalized": "are waiting",
+        "diagnosticId": null,
+        "errorCode": "negation_or_question",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.1.f.8",
+      "prompt": "_____ your cousins _____ (WAIT) outside right now?",
+      "accepted": [
+        "are your cousins waiting"
+      ],
+      "answer": "Are your cousins waiting outside right now?",
+      "rationale": "Complete grammatical sentence; task never explains required internal fragment.",
+      "actual": {
+        "correct": false,
+        "normalized": "are your cousins waiting outside right now",
+        "diagnosticId": null,
+        "errorCode": "negation_or_question",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.2.f.8",
+      "prompt": "_____ Maya _____ (CALL) you after the lesson yesterday?",
+      "accepted": [
+        "did Maya call"
+      ],
+      "answer": "did call",
+      "rationale": "Both blank forms; instruction says write the word form.",
+      "actual": {
+        "correct": false,
+        "normalized": "did call",
+        "diagnosticId": null,
+        "errorCode": "negation_or_question",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    },
+    {
+      "id": "core.g.3.f.8",
+      "prompt": "_____ you ever _____ (TRY) snowboarding?",
+      "accepted": [
+        "have you ever tried"
+      ],
+      "answer": "have tried",
+      "rationale": "Both blank forms; instruction says write the word form.",
+      "actual": {
+        "correct": false,
+        "normalized": "have tried",
+        "diagnosticId": null,
+        "errorCode": "auxiliary",
+        "confusionPair": null
+      },
+      "expectedCorrect": true
+    }
+  ],
+  "diagnosticExamples": [
+    {
+      "answer": "watchse",
+      "correct": false,
+      "normalized": "watchse",
+      "diagnosticId": null,
+      "errorCode": "agreement",
+      "confusionPair": null
+    },
+    {
+      "answer": "watch",
+      "correct": false,
+      "normalized": "watch",
+      "diagnosticId": null,
+      "errorCode": "agreement",
+      "confusionPair": null
+    },
+    {
+      "answer": "is watching",
+      "correct": false,
+      "normalized": "is watching",
+      "diagnosticId": null,
+      "errorCode": "agreement",
+      "confusionPair": null
+    },
+    {
+      "answer": "banana",
+      "correct": false,
+      "normalized": "banana",
+      "diagnosticId": null,
+      "errorCode": "agreement",
+      "confusionPair": null
+    }
+  ],
+  "predictableTopics": [
+    {
+      "topic": 2,
+      "trials": 100,
+      "totalTrials": 100
+    },
+    {
+      "topic": 5,
+      "trials": 100,
+      "totalTrials": 100
+    },
+    {
+      "topic": 16,
+      "trials": 100,
+      "totalTrials": 100
+    },
+    {
+      "topic": 17,
+      "trials": 100,
+      "totalTrials": 100
+    }
+  ],
+  "englishByTopic": [
+    {
+      "topic": 1,
+      "englishOnlyExplanation": 6,
+      "total": 32
+    },
+    {
+      "topic": 2,
+      "englishOnlyExplanation": 15,
+      "total": 32
+    },
+    {
+      "topic": 3,
+      "englishOnlyExplanation": 17,
+      "total": 32
+    },
+    {
+      "topic": 4,
+      "englishOnlyExplanation": 16,
+      "total": 32
+    },
+    {
+      "topic": 5,
+      "englishOnlyExplanation": 22,
+      "total": 32
+    },
+    {
+      "topic": 6,
+      "englishOnlyExplanation": 24,
+      "total": 32
+    },
+    {
+      "topic": 7,
+      "englishOnlyExplanation": 23,
+      "total": 32
+    },
+    {
+      "topic": 8,
+      "englishOnlyExplanation": 28,
+      "total": 32
+    },
+    {
+      "topic": 9,
+      "englishOnlyExplanation": 29,
+      "total": 32
+    },
+    {
+      "topic": 10,
+      "englishOnlyExplanation": 26,
+      "total": 32
+    },
+    {
+      "topic": 11,
+      "englishOnlyExplanation": 23,
+      "total": 32
+    },
+    {
+      "topic": 12,
+      "englishOnlyExplanation": 25,
+      "total": 32
+    },
+    {
+      "topic": 13,
+      "englishOnlyExplanation": 15,
+      "total": 32
+    },
+    {
+      "topic": 14,
+      "englishOnlyExplanation": 29,
+      "total": 32
+    },
+    {
+      "topic": 15,
+      "englishOnlyExplanation": 27,
+      "total": 32
+    },
+    {
+      "topic": 16,
+      "englishOnlyExplanation": 30,
+      "total": 32
+    },
+    {
+      "topic": 17,
+      "englishOnlyExplanation": 22,
+      "total": 32
+    },
+    {
+      "topic": 18,
+      "englishOnlyExplanation": 28,
+      "total": 32
+    },
+    {
+      "topic": 19,
+      "englishOnlyExplanation": 29,
+      "total": 32
+    },
+    {
+      "topic": 20,
+      "englishOnlyExplanation": 24,
+      "total": 32
+    }
+  ],
+  "contracts": {
+    "multiBlankInputs": [
+      {
+        "id": "core.g.1.f.8",
+        "prompt": "_____ your cousins _____ (WAIT) outside right now?",
+        "canonical": "are your cousins waiting"
+      },
+      {
+        "id": "core.g.2.f.8",
+        "prompt": "_____ Maya _____ (CALL) you after the lesson yesterday?",
+        "canonical": "did Maya call"
+      },
+      {
+        "id": "core.g.3.f.8",
+        "prompt": "_____ you ever _____ (TRY) snowboarding?",
+        "canonical": "have you ever tried"
+      }
+    ],
+    "choiceLeakageFuture": [
+      {
+        "id": "core.g.4.c.1",
+        "prompt": "Use will for this neutral opinion prediction: I think it  _____  tomorrow.",
+        "correct": "will rain"
+      },
+      {
+        "id": "core.g.4.c.2",
+        "prompt": "Use be going to for this prediction from visible clouds: Look at the clouds! It  _____ .",
+        "correct": "is going to rain"
+      },
+      {
+        "id": "core.g.4.c.3",
+        "prompt": "Use Present Simple for the fixed weekday timetable: the train  _____  at 6:30.",
+        "correct": "leaves"
+      },
+      {
+        "id": "core.g.4.c.4",
+        "prompt": "Use Present Continuous for the confirmed arrangement: We  _____  to the cinema tonight — I have the tickets.",
+        "correct": "are going"
+      },
+      {
+        "id": "core.g.4.c.5",
+        "prompt": "Complete the promise with will: I promise I  _____  you.",
+        "correct": "will help"
+      },
+      {
+        "id": "core.g.4.c.6",
+        "prompt": "Use be going to for this prediction from visible evidence: Look at those black clouds! It  _____  rain.",
+        "correct": "is going to"
+      },
+      {
+        "id": "core.g.4.c.7",
+        "prompt": "Use Present Simple for the published schedule: the ferry  _____  at noon.",
+        "correct": "leaves"
+      },
+      {
+        "id": "core.g.4.c.8",
+        "prompt": "Use Present Continuous for the confirmed appointment: We  _____  the designer tomorrow at four.",
+        "correct": "are meeting"
+      }
+    ]
+  }
+}

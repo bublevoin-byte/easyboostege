@@ -1,0 +1,1799 @@
+{
+  "source": "aisy-core-v2",
+  "words": {
+    "abroad": [
+      {
+        "tr": "за границей",
+        "partOfSpeech": "adv"
+      }
+    ],
+    "accommodation": [
+      {
+        "tr": "жильё, размещение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "achieve": [
+      {
+        "tr": "достигать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "achievement": [
+      {
+        "tr": "достижение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "acquire": [
+      {
+        "tr": "приобретать (знания)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "addiction": [
+      {
+        "tr": "зависимость",
+        "partOfSpeech": "n"
+      }
+    ],
+    "admire": [
+      {
+        "tr": "восхищаться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "adventure": [
+      {
+        "tr": "приключение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "advertise": [
+      {
+        "tr": "рекламировать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "advertisement": [
+      {
+        "tr": "реклама",
+        "partOfSpeech": "n"
+      }
+    ],
+    "afford": [
+      {
+        "tr": "позволить себе",
+        "partOfSpeech": "v"
+      }
+    ],
+    "affordable": [
+      {
+        "tr": "доступный по цене",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "ambitious": [
+      {
+        "tr": "амбициозный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "ancestor": [
+      {
+        "tr": "предок",
+        "partOfSpeech": "n"
+      }
+    ],
+    "ancient": [
+      {
+        "tr": "древний",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "applause": [
+      {
+        "tr": "аплодисменты",
+        "partOfSpeech": "n"
+      }
+    ],
+    "application": [
+      {
+        "tr": "заявление, заявка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "apply for": [
+      {
+        "tr": "подавать заявку на",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "appreciate": [
+      {
+        "tr": "ценить",
+        "partOfSpeech": "v"
+      }
+    ],
+    "argue": [
+      {
+        "tr": "спорить, ссориться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "argument": [
+      {
+        "tr": "ссора, спор",
+        "partOfSpeech": "n"
+      }
+    ],
+    "article": [
+      {
+        "tr": "статья",
+        "partOfSpeech": "n"
+      }
+    ],
+    "artificial": [
+      {
+        "tr": "искусственный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "assignment": [
+      {
+        "tr": "задание",
+        "partOfSpeech": "n"
+      }
+    ],
+    "attend": [
+      {
+        "tr": "посещать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "audience": [
+      {
+        "tr": "зрители, публика",
+        "partOfSpeech": "n"
+      }
+    ],
+    "author": [
+      {
+        "tr": "автор",
+        "partOfSpeech": "n"
+      }
+    ],
+    "awareness": [
+      {
+        "tr": "осведомлённость",
+        "partOfSpeech": "n"
+      }
+    ],
+    "bargain": [
+      {
+        "tr": "выгодная покупка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "battery": [
+      {
+        "tr": "батарея",
+        "partOfSpeech": "n"
+      }
+    ],
+    "be in charge of": [
+      {
+        "tr": "руководить, отвечать за",
+        "partOfSpeech": "id"
+      }
+    ],
+    "be keen on": [
+      {
+        "tr": "увлекаться чем-то",
+        "partOfSpeech": "id"
+      }
+    ],
+    "board": [
+      {
+        "tr": "садиться (на транспорт)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "boarding school": [
+      {
+        "tr": "школа-интернат",
+        "partOfSpeech": "n"
+      }
+    ],
+    "bond": [
+      {
+        "tr": "связь, узы",
+        "partOfSpeech": "n"
+      }
+    ],
+    "book": [
+      {
+        "tr": "бронировать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "brand": [
+      {
+        "tr": "бренд",
+        "partOfSpeech": "n"
+      }
+    ],
+    "breakthrough": [
+      {
+        "tr": "прорыв",
+        "partOfSpeech": "n"
+      }
+    ],
+    "bring up": [
+      {
+        "tr": "воспитывать",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "broadcast": [
+      {
+        "tr": "транслировать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "browse": [
+      {
+        "tr": "просматривать (сайты)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "campaign": [
+      {
+        "tr": "кампания",
+        "partOfSpeech": "n"
+      }
+    ],
+    "cancel": [
+      {
+        "tr": "отменять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "career": [
+      {
+        "tr": "карьера",
+        "partOfSpeech": "n"
+      }
+    ],
+    "carry out": [
+      {
+        "tr": "проводить (исследование)",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "championship": [
+      {
+        "tr": "чемпионат",
+        "partOfSpeech": "n"
+      }
+    ],
+    "character": [
+      {
+        "tr": "персонаж; характер",
+        "partOfSpeech": "n"
+      }
+    ],
+    "charge": [
+      {
+        "tr": "заряжать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "charity": [
+      {
+        "tr": "благотворительность",
+        "partOfSpeech": "n"
+      }
+    ],
+    "cheat": [
+      {
+        "tr": "списывать, жульничать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "check in": [
+      {
+        "tr": "регистрироваться",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "chores": [
+      {
+        "tr": "домашние обязанности",
+        "partOfSpeech": "n"
+      }
+    ],
+    "citizen": [
+      {
+        "tr": "гражданин",
+        "partOfSpeech": "n"
+      }
+    ],
+    "climate change": [
+      {
+        "tr": "изменение климата",
+        "partOfSpeech": "n"
+      }
+    ],
+    "coach": [
+      {
+        "tr": "тренер",
+        "partOfSpeech": "n"
+      }
+    ],
+    "colleague": [
+      {
+        "tr": "коллега",
+        "partOfSpeech": "n"
+      }
+    ],
+    "community": [
+      {
+        "tr": "сообщество",
+        "partOfSpeech": "n"
+      }
+    ],
+    "commute": [
+      {
+        "tr": "ездить на работу/учёбу",
+        "partOfSpeech": "v"
+      }
+    ],
+    "compete": [
+      {
+        "tr": "соревноваться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "competition": [
+      {
+        "tr": "соревнование",
+        "partOfSpeech": "n"
+      }
+    ],
+    "compulsory": [
+      {
+        "tr": "обязательный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "concentrate": [
+      {
+        "tr": "сосредотачиваться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "connect": [
+      {
+        "tr": "подключать(ся)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "conserve": [
+      {
+        "tr": "сохранять, беречь",
+        "partOfSpeech": "v"
+      }
+    ],
+    "convenient": [
+      {
+        "tr": "удобный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "convince": [
+      {
+        "tr": "убеждать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "crew": [
+      {
+        "tr": "экипаж",
+        "partOfSpeech": "n"
+      }
+    ],
+    "crowded": [
+      {
+        "tr": "переполненный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "currency": [
+      {
+        "tr": "валюта",
+        "partOfSpeech": "n"
+      }
+    ],
+    "curriculum": [
+      {
+        "tr": "учебная программа",
+        "partOfSpeech": "n"
+      }
+    ],
+    "customer": [
+      {
+        "tr": "покупатель, клиент",
+        "partOfSpeech": "n"
+      }
+    ],
+    "customs": [
+      {
+        "tr": "таможня",
+        "partOfSpeech": "n"
+      }
+    ],
+    "data": [
+      {
+        "tr": "данные",
+        "partOfSpeech": "n"
+      }
+    ],
+    "deadline": [
+      {
+        "tr": "крайний срок",
+        "partOfSpeech": "n"
+      }
+    ],
+    "defeat": [
+      {
+        "tr": "побеждать (кого-то)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "degree": [
+      {
+        "tr": "учёная степень, диплом",
+        "partOfSpeech": "n"
+      }
+    ],
+    "delay": [
+      {
+        "tr": "задерживать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "deliver": [
+      {
+        "tr": "доставлять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "demanding": [
+      {
+        "tr": "требовательный, тяжёлый",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "destination": [
+      {
+        "tr": "пункт назначения",
+        "partOfSpeech": "n"
+      }
+    ],
+    "develop": [
+      {
+        "tr": "развивать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "device": [
+      {
+        "tr": "устройство",
+        "partOfSpeech": "n"
+      }
+    ],
+    "digital": [
+      {
+        "tr": "цифровой",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "disaster": [
+      {
+        "tr": "катастрофа",
+        "partOfSpeech": "n"
+      }
+    ],
+    "discount": [
+      {
+        "tr": "скидка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "discover": [
+      {
+        "tr": "открывать, обнаруживать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "discovery": [
+      {
+        "tr": "открытие",
+        "partOfSpeech": "n"
+      }
+    ],
+    "disease": [
+      {
+        "tr": "заболевание",
+        "partOfSpeech": "n"
+      }
+    ],
+    "donate": [
+      {
+        "tr": "жертвовать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "download": [
+      {
+        "tr": "скачивать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "drought": [
+      {
+        "tr": "засуха",
+        "partOfSpeech": "n"
+      }
+    ],
+    "earn": [
+      {
+        "tr": "зарабатывать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "efficient": [
+      {
+        "tr": "эффективный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "effort": [
+      {
+        "tr": "усилие",
+        "partOfSpeech": "n"
+      }
+    ],
+    "elderly": [
+      {
+        "tr": "пожилой",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "emission": [
+      {
+        "tr": "выброс",
+        "partOfSpeech": "n"
+      }
+    ],
+    "employ": [
+      {
+        "tr": "нанимать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "employee": [
+      {
+        "tr": "сотрудник",
+        "partOfSpeech": "n"
+      }
+    ],
+    "employer": [
+      {
+        "tr": "работодатель",
+        "partOfSpeech": "n"
+      }
+    ],
+    "encourage": [
+      {
+        "tr": "поощрять, вдохновлять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "endangered": [
+      {
+        "tr": "находящийся под угрозой",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "entertain": [
+      {
+        "tr": "развлекать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "entertainment": [
+      {
+        "tr": "развлечение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "environment": [
+      {
+        "tr": "окружающая среда",
+        "partOfSpeech": "n"
+      }
+    ],
+    "environmental": [
+      {
+        "tr": "экологический",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "equality": [
+      {
+        "tr": "равенство",
+        "partOfSpeech": "n"
+      }
+    ],
+    "evidence": [
+      {
+        "tr": "доказательство",
+        "partOfSpeech": "n"
+      }
+    ],
+    "exchange": [
+      {
+        "tr": "обменивать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "exhausted": [
+      {
+        "tr": "измотанный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "exhibition": [
+      {
+        "tr": "выставка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "experience": [
+      {
+        "tr": "опыт",
+        "partOfSpeech": "n"
+      }
+    ],
+    "experiment": [
+      {
+        "tr": "эксперимент",
+        "partOfSpeech": "n"
+      }
+    ],
+    "explore": [
+      {
+        "tr": "исследовать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "express": [
+      {
+        "tr": "выражать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "extinct": [
+      {
+        "tr": "вымерший",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "facilities": [
+      {
+        "tr": "инфраструктура, удобства",
+        "partOfSpeech": "n"
+      }
+    ],
+    "fail": [
+      {
+        "tr": "провалить (экзамен)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "fascinating": [
+      {
+        "tr": "увлекательный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "festival": [
+      {
+        "tr": "фестиваль",
+        "partOfSpeech": "n"
+      }
+    ],
+    "fit": [
+      {
+        "tr": "подходить по размеру",
+        "partOfSpeech": "v"
+      }
+    ],
+    "flight": [
+      {
+        "tr": "рейс, полёт",
+        "partOfSpeech": "n"
+      }
+    ],
+    "flood": [
+      {
+        "tr": "наводнение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "foreign": [
+      {
+        "tr": "иностранный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "forgive": [
+      {
+        "tr": "прощать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "freedom": [
+      {
+        "tr": "свобода",
+        "partOfSpeech": "n"
+      }
+    ],
+    "gadget": [
+      {
+        "tr": "гаджет",
+        "partOfSpeech": "n"
+      }
+    ],
+    "generation": [
+      {
+        "tr": "поколение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "get around": [
+      {
+        "tr": "передвигаться (по городу)",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "get on with": [
+      {
+        "tr": "ладить с кем-то",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "give up": [
+      {
+        "tr": "бросать (привычку); сдаваться",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "global warming": [
+      {
+        "tr": "глобальное потепление",
+        "partOfSpeech": "n"
+      }
+    ],
+    "government": [
+      {
+        "tr": "правительство",
+        "partOfSpeech": "n"
+      }
+    ],
+    "grade": [
+      {
+        "tr": "оценка, класс",
+        "partOfSpeech": "n"
+      }
+    ],
+    "graduate": [
+      {
+        "tr": "оканчивать (вуз)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "groceries": [
+      {
+        "tr": "продукты",
+        "partOfSpeech": "n"
+      }
+    ],
+    "grow up": [
+      {
+        "tr": "вырастать",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "guidebook": [
+      {
+        "tr": "путеводитель",
+        "partOfSpeech": "n"
+      }
+    ],
+    "habit": [
+      {
+        "tr": "привычка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "habitat": [
+      {
+        "tr": "среда обитания",
+        "partOfSpeech": "n"
+      }
+    ],
+    "harmful": [
+      {
+        "tr": "вредный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "headline": [
+      {
+        "tr": "заголовок",
+        "partOfSpeech": "n"
+      }
+    ],
+    "healthy": [
+      {
+        "tr": "здоровый",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "heritage": [
+      {
+        "tr": "наследие",
+        "partOfSpeech": "n"
+      }
+    ],
+    "hire": [
+      {
+        "tr": "нанимать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "honest": [
+      {
+        "tr": "честный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "household": [
+      {
+        "tr": "домохозяйство, семья",
+        "partOfSpeech": "n"
+      }
+    ],
+    "illness": [
+      {
+        "tr": "болезнь",
+        "partOfSpeech": "n"
+      }
+    ],
+    "impress": [
+      {
+        "tr": "впечатлять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "impressive": [
+      {
+        "tr": "впечатляющий",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "influence": [
+      {
+        "tr": "влиять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "inherit": [
+      {
+        "tr": "наследовать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "injure": [
+      {
+        "tr": "травмировать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "injury": [
+      {
+        "tr": "травма",
+        "partOfSpeech": "n"
+      }
+    ],
+    "insurance": [
+      {
+        "tr": "страховка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "interview": [
+      {
+        "tr": "собеседование",
+        "partOfSpeech": "n"
+      }
+    ],
+    "invent": [
+      {
+        "tr": "изобретать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "invention": [
+      {
+        "tr": "изобретение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "issue": [
+      {
+        "tr": "проблема, вопрос",
+        "partOfSpeech": "n"
+      }
+    ],
+    "journalist": [
+      {
+        "tr": "журналист",
+        "partOfSpeech": "n"
+      }
+    ],
+    "journey": [
+      {
+        "tr": "поездка, путь",
+        "partOfSpeech": "n"
+      }
+    ],
+    "keep fit": [
+      {
+        "tr": "поддерживать форму",
+        "partOfSpeech": "id"
+      }
+    ],
+    "knowledge": [
+      {
+        "tr": "знания",
+        "partOfSpeech": "n"
+      }
+    ],
+    "law": [
+      {
+        "tr": "закон",
+        "partOfSpeech": "n"
+      }
+    ],
+    "leisure": [
+      {
+        "tr": "досуг",
+        "partOfSpeech": "n"
+      }
+    ],
+    "litter": [
+      {
+        "tr": "мусор (на улице)",
+        "partOfSpeech": "n"
+      }
+    ],
+    "log in": [
+      {
+        "tr": "входить в систему",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "look after": [
+      {
+        "tr": "присматривать за",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "luggage": [
+      {
+        "tr": "багаж",
+        "partOfSpeech": "n"
+      }
+    ],
+    "make progress": [
+      {
+        "tr": "делать успехи",
+        "partOfSpeech": "id"
+      }
+    ],
+    "manage": [
+      {
+        "tr": "управлять; справляться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "marriage": [
+      {
+        "tr": "брак",
+        "partOfSpeech": "n"
+      }
+    ],
+    "masterpiece": [
+      {
+        "tr": "шедевр",
+        "partOfSpeech": "n"
+      }
+    ],
+    "medicine": [
+      {
+        "tr": "лекарство; медицина",
+        "partOfSpeech": "n"
+      }
+    ],
+    "memorable": [
+      {
+        "tr": "запоминающийся",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "memorise": [
+      {
+        "tr": "заучивать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "miss": [
+      {
+        "tr": "опоздать на; скучать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "mutual": [
+      {
+        "tr": "взаимный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "neighbourhood": [
+      {
+        "tr": "район, окрестности",
+        "partOfSpeech": "n"
+      }
+    ],
+    "network": [
+      {
+        "tr": "сеть",
+        "partOfSpeech": "n"
+      }
+    ],
+    "novel": [
+      {
+        "tr": "роман",
+        "partOfSpeech": "n"
+      }
+    ],
+    "nutrition": [
+      {
+        "tr": "питание",
+        "partOfSpeech": "n"
+      }
+    ],
+    "obey": [
+      {
+        "tr": "подчиняться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "opinion": [
+      {
+        "tr": "мнение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "opponent": [
+      {
+        "tr": "соперник",
+        "partOfSpeech": "n"
+      }
+    ],
+    "opportunity": [
+      {
+        "tr": "возможность",
+        "partOfSpeech": "n"
+      }
+    ],
+    "orchestra": [
+      {
+        "tr": "оркестр",
+        "partOfSpeech": "n"
+      }
+    ],
+    "pack": [
+      {
+        "tr": "собирать вещи",
+        "partOfSpeech": "v"
+      }
+    ],
+    "part-time": [
+      {
+        "tr": "на неполный день",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "pay in cash": [
+      {
+        "tr": "платить наличными",
+        "partOfSpeech": "id"
+      }
+    ],
+    "pedestrian": [
+      {
+        "tr": "пешеход",
+        "partOfSpeech": "n"
+      }
+    ],
+    "perform": [
+      {
+        "tr": "выступать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "performance": [
+      {
+        "tr": "выступление, спектакль",
+        "partOfSpeech": "n"
+      }
+    ],
+    "persuade": [
+      {
+        "tr": "уговаривать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "plant": [
+      {
+        "tr": "сажать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "plot": [
+      {
+        "tr": "сюжет",
+        "partOfSpeech": "n"
+      }
+    ],
+    "pollute": [
+      {
+        "tr": "загрязнять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "pollution": [
+      {
+        "tr": "загрязнение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "poverty": [
+      {
+        "tr": "бедность",
+        "partOfSpeech": "n"
+      }
+    ],
+    "prescribe": [
+      {
+        "tr": "выписывать (лекарство)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "prevent": [
+      {
+        "tr": "предотвращать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "promotion": [
+      {
+        "tr": "повышение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "protect": [
+      {
+        "tr": "защищать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "publish": [
+      {
+        "tr": "издавать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "pupil": [
+      {
+        "tr": "ученик",
+        "partOfSpeech": "n"
+      }
+    ],
+    "purchase": [
+      {
+        "tr": "покупка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "qualification": [
+      {
+        "tr": "квалификация",
+        "partOfSpeech": "n"
+      }
+    ],
+    "quarrel": [
+      {
+        "tr": "ссориться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "queue": [
+      {
+        "tr": "стоять в очереди",
+        "partOfSpeech": "v"
+      }
+    ],
+    "quit": [
+      {
+        "tr": "увольняться",
+        "partOfSpeech": "v"
+      }
+    ],
+    "receipt": [
+      {
+        "tr": "чек",
+        "partOfSpeech": "n"
+      }
+    ],
+    "recover": [
+      {
+        "tr": "выздоравливать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "recycle": [
+      {
+        "tr": "перерабатывать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "reduce": [
+      {
+        "tr": "сокращать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "referee": [
+      {
+        "tr": "судья (в спорте)",
+        "partOfSpeech": "n"
+      }
+    ],
+    "refund": [
+      {
+        "tr": "возврат денег",
+        "partOfSpeech": "n"
+      }
+    ],
+    "rehearsal": [
+      {
+        "tr": "репетиция",
+        "partOfSpeech": "n"
+      }
+    ],
+    "relationship": [
+      {
+        "tr": "отношения",
+        "partOfSpeech": "n"
+      }
+    ],
+    "reliable": [
+      {
+        "tr": "надёжный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "rely on": [
+      {
+        "tr": "полагаться на",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "renewable": [
+      {
+        "tr": "возобновляемый",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "rent": [
+      {
+        "tr": "снимать, арендовать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "research": [
+      {
+        "tr": "исследование",
+        "partOfSpeech": "n"
+      }
+    ],
+    "resemble": [
+      {
+        "tr": "быть похожим на",
+        "partOfSpeech": "v"
+      }
+    ],
+    "resident": [
+      {
+        "tr": "житель",
+        "partOfSpeech": "n"
+      }
+    ],
+    "respect": [
+      {
+        "tr": "уважать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "responsibility": [
+      {
+        "tr": "ответственность",
+        "partOfSpeech": "n"
+      }
+    ],
+    "responsible": [
+      {
+        "tr": "ответственный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "retire": [
+      {
+        "tr": "выходить на пенсию",
+        "partOfSpeech": "v"
+      }
+    ],
+    "reuse": [
+      {
+        "tr": "использовать повторно",
+        "partOfSpeech": "v"
+      }
+    ],
+    "review": [
+      {
+        "tr": "рецензия, отзыв",
+        "partOfSpeech": "n"
+      }
+    ],
+    "revise": [
+      {
+        "tr": "повторять (материал)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "revision": [
+      {
+        "tr": "повторение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "rewarding": [
+      {
+        "tr": "приносящий удовлетворение",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "route": [
+      {
+        "tr": "маршрут",
+        "partOfSpeech": "n"
+      }
+    ],
+    "rubbish": [
+      {
+        "tr": "мусор",
+        "partOfSpeech": "n"
+      }
+    ],
+    "run a business": [
+      {
+        "tr": "вести бизнес",
+        "partOfSpeech": "id"
+      }
+    ],
+    "run out of": [
+      {
+        "tr": "остаться без; исчерпать запас",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "salary": [
+      {
+        "tr": "зарплата",
+        "partOfSpeech": "n"
+      }
+    ],
+    "save up": [
+      {
+        "tr": "копить",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "scenery": [
+      {
+        "tr": "пейзаж",
+        "partOfSpeech": "n"
+      }
+    ],
+    "scholarship": [
+      {
+        "tr": "стипендия",
+        "partOfSpeech": "n"
+      }
+    ],
+    "scientist": [
+      {
+        "tr": "учёный",
+        "partOfSpeech": "n"
+      }
+    ],
+    "set off": [
+      {
+        "tr": "отправляться в путь",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "shop assistant": [
+      {
+        "tr": "продавец-консультант",
+        "partOfSpeech": "n"
+      }
+    ],
+    "sibling": [
+      {
+        "tr": "брат или сестра",
+        "partOfSpeech": "n"
+      }
+    ],
+    "sightseeing": [
+      {
+        "tr": "осмотр достопримечательностей",
+        "partOfSpeech": "n"
+      }
+    ],
+    "skill": [
+      {
+        "tr": "навык",
+        "partOfSpeech": "n"
+      }
+    ],
+    "society": [
+      {
+        "tr": "общество",
+        "partOfSpeech": "n"
+      }
+    ],
+    "software": [
+      {
+        "tr": "программное обеспечение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "source": [
+      {
+        "tr": "источник",
+        "partOfSpeech": "n"
+      }
+    ],
+    "souvenir": [
+      {
+        "tr": "сувенир",
+        "partOfSpeech": "n"
+      }
+    ],
+    "species": [
+      {
+        "tr": "биологический вид",
+        "partOfSpeech": "n"
+      }
+    ],
+    "spend": [
+      {
+        "tr": "тратить",
+        "partOfSpeech": "v"
+      }
+    ],
+    "staff": [
+      {
+        "tr": "персонал",
+        "partOfSpeech": "n"
+      }
+    ],
+    "stage": [
+      {
+        "tr": "сцена",
+        "partOfSpeech": "n"
+      }
+    ],
+    "store": [
+      {
+        "tr": "хранить",
+        "partOfSpeech": "v"
+      }
+    ],
+    "strict": [
+      {
+        "tr": "строгий",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "subtitles": [
+      {
+        "tr": "субтитры",
+        "partOfSpeech": "n"
+      }
+    ],
+    "suburb": [
+      {
+        "tr": "пригород",
+        "partOfSpeech": "n"
+      }
+    ],
+    "succeed": [
+      {
+        "tr": "преуспевать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "successful": [
+      {
+        "tr": "успешный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "suffer from": [
+      {
+        "tr": "страдать от",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "suit": [
+      {
+        "tr": "идти, быть к лицу",
+        "partOfSpeech": "v"
+      }
+    ],
+    "support": [
+      {
+        "tr": "поддерживать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "supportive": [
+      {
+        "tr": "поддерживающий",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "switch off": [
+      {
+        "tr": "выключать",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "symptom": [
+      {
+        "tr": "симптом",
+        "partOfSpeech": "n"
+      }
+    ],
+    "take care of": [
+      {
+        "tr": "заботиться о",
+        "partOfSpeech": "id"
+      }
+    ],
+    "take on": [
+      {
+        "tr": "нанимать (людей); брать на себя (работу)",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "take up": [
+      {
+        "tr": "увлечься, начать заниматься",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "term": [
+      {
+        "tr": "четверть, семестр",
+        "partOfSpeech": "n"
+      }
+    ],
+    "threat": [
+      {
+        "tr": "угроза",
+        "partOfSpeech": "n"
+      }
+    ],
+    "threaten": [
+      {
+        "tr": "угрожать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "throw away": [
+      {
+        "tr": "выбрасывать",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "timetable": [
+      {
+        "tr": "расписание",
+        "partOfSpeech": "n"
+      }
+    ],
+    "tradition": [
+      {
+        "tr": "традиция",
+        "partOfSpeech": "n"
+      }
+    ],
+    "traffic jam": [
+      {
+        "tr": "пробка",
+        "partOfSpeech": "n"
+      }
+    ],
+    "train": [
+      {
+        "tr": "тренировать(ся)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "treat": [
+      {
+        "tr": "лечить",
+        "partOfSpeech": "v"
+      }
+    ],
+    "treatment": [
+      {
+        "tr": "лечение",
+        "partOfSpeech": "n"
+      }
+    ],
+    "trust": [
+      {
+        "tr": "доверять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "try on": [
+      {
+        "tr": "примерять",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "unemployed": [
+      {
+        "tr": "безработный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "upbringing": [
+      {
+        "tr": "воспитание",
+        "partOfSpeech": "n"
+      }
+    ],
+    "update": [
+      {
+        "tr": "обновлять",
+        "partOfSpeech": "v"
+      }
+    ],
+    "upload": [
+      {
+        "tr": "загружать (в сеть)",
+        "partOfSpeech": "v"
+      }
+    ],
+    "victory": [
+      {
+        "tr": "победа",
+        "partOfSpeech": "n"
+      }
+    ],
+    "virtual": [
+      {
+        "tr": "виртуальный",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "volunteer": [
+      {
+        "tr": "работать волонтёром",
+        "partOfSpeech": "v"
+      }
+    ],
+    "vote": [
+      {
+        "tr": "голосовать",
+        "partOfSpeech": "v"
+      }
+    ],
+    "voyage": [
+      {
+        "tr": "морское путешествие",
+        "partOfSpeech": "n"
+      }
+    ],
+    "wage": [
+      {
+        "tr": "заработная плата; оплата труда",
+        "partOfSpeech": "n"
+      }
+    ],
+    "warm up": [
+      {
+        "tr": "разминаться",
+        "partOfSpeech": "ph"
+      }
+    ],
+    "waste": [
+      {
+        "tr": "отходы",
+        "partOfSpeech": "n"
+      }
+    ],
+    "wealthy": [
+      {
+        "tr": "богатый",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "wildlife": [
+      {
+        "tr": "дикая природа",
+        "partOfSpeech": "n"
+      }
+    ],
+    "window shopping": [
+      {
+        "tr": "разглядывание витрин",
+        "partOfSpeech": "n"
+      }
+    ],
+    "wireless": [
+      {
+        "tr": "беспроводной",
+        "partOfSpeech": "adj"
+      }
+    ],
+    "work out": [
+      {
+        "tr": "тренироваться",
+        "partOfSpeech": "ph"
+      }
+    ]
+  }
+}

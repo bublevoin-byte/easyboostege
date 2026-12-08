@@ -1,7 +1,7 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru" data-aisy-app-shell="v1"><head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Aisy"><meta name="theme-color" content="#fff9f3">
 <link rel="manifest" href="/manifest.json"><link rel="icon" href="/pwa-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
 <title>Aisy ЕГЭ — Английский · Aisy.space</title>
@@ -122,6 +122,11 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 <link rel="stylesheet" href="/ege-hub.css">
 <link rel="stylesheet" href="/ege-mock.css">
 <link rel="stylesheet" href="/progress-profile.css">
+<link rel="stylesheet" href="/aisy-ui.css">
+<link rel="stylesheet" href="/aisy-experience.css">
+<link rel="stylesheet" href="/aisy-practice-art.css">
+<link rel="stylesheet" href="/aisy-learning-art.css">
+<link rel="stylesheet" href="/aisy-secondary-art.css">
 </head><body>
 <button id="navfab" onclick="document.getElementById('navmenu').classList.toggle('open')">Экраны ▾</button>
 <div id="navmenu"></div>
@@ -152,7 +157,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
     <div class="first-launch__stage">
       <section class="first-launch__view" data-first-launch-step="0" aria-labelledby="first_launch_title_0">
         <div class="first-launch__art">
-          <img src="/assets/opening/map.webp" width="638" height="600" alt="" fetchpriority="high">
+          <img src="/assets/asya/route-guide-320.webp" srcset="/assets/asya/route-guide-320.webp 320w, /assets/asya/route-guide-640.webp 640w" sizes="(max-width:640px) 220px, 350px" width="640" height="640" alt="" loading="eager" data-asya-image="route-guide">
         </div>
         <div class="first-launch__copy">
           <p class="first-launch__eyebrow">Личный маршрут</p>
@@ -167,7 +172,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 
       <section class="first-launch__view" data-first-launch-step="1" aria-labelledby="first_launch_title_1" hidden inert aria-hidden="true">
         <div class="first-launch__art">
-          <img src="/assets/opening/practice.webp" width="640" height="585" alt="" loading="lazy">
+          <img src="/assets/asya/explain-320.webp" srcset="/assets/asya/explain-320.webp 320w, /assets/asya/explain-640.webp 640w" sizes="(max-width:640px) 220px, 350px" width="640" height="640" alt="" loading="lazy" data-asya-image="explain">
         </div>
         <div class="first-launch__copy">
           <p class="first-launch__eyebrow">Практика ЕГЭ</p>
@@ -182,7 +187,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 
       <section class="first-launch__view" data-first-launch-step="2" aria-labelledby="first_launch_title_2" hidden inert aria-hidden="true">
         <div class="first-launch__art">
-          <img src="/assets/opening/answer.webp" width="600" height="600" alt="" loading="lazy">
+          <img src="/assets/asya/progress-folder-320.webp" srcset="/assets/asya/progress-folder-320.webp 320w, /assets/asya/progress-folder-640.webp 640w" sizes="(max-width:640px) 220px, 350px" width="640" height="640" alt="" loading="lazy" data-asya-image="progress-folder">
         </div>
         <div class="first-launch__copy">
           <p class="first-launch__eyebrow">Честная статистика</p>
@@ -197,7 +202,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 
       <section class="first-launch__view first-launch__login-view" data-first-launch-step="3" aria-labelledby="first_launch_title_3" hidden inert aria-hidden="true">
         <div class="first-launch__art">
-          <img src="/assets/opening/login.webp" width="640" height="591" alt="" loading="lazy">
+          <img src="/assets/asya/welcome-320.webp" srcset="/assets/asya/welcome-320.webp 320w, /assets/asya/welcome-640.webp 640w" sizes="(max-width:640px) 220px, 350px" width="640" height="640" alt="" loading="lazy" data-asya-image="welcome">
         </div>
         <div class="first-launch__copy first-launch__login-panel">
           <h1 id="first_launch_title_3" tabindex="-1">Войди — и продолжим с твоего шага</h1>
@@ -216,6 +221,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
     <footer class="first-launch__actions">
       <button type="button" class="aisy-button first-launch__next" data-first-launch-next aria-label="Далее">Далее</button>
       <div class="first-launch__login-actions" data-first-launch-login-actions hidden inert>
+        <button type="button" class="aisy-button first-launch__password-button" data-first-launch-password aria-haspopup="dialog" hidden>Войти с логином Aisy</button>
         <button type="button" class="aisy-button first-launch__vk-button" data-first-launch-login aria-label="Войти через VK ID" disabled>
           <span data-first-launch-login-label>Войти через VK ID</span>
           <span class="first-launch__vk-mark" aria-hidden="true">VK</span>
@@ -231,20 +237,13 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 </div>
 <div class="screen" id="aisy-practice" data-name="Практика" data-aisy-shell-host>
   <main class="practice aisy-reading-canvas" tabindex="-1" aria-labelledby="aisy-practice-title">
-    <header class="practice__header">
-      <p class="practice__eyebrow">Aisy ЕГЭ — Английский</p>
-      <h1 id="aisy-practice-title">Практика</h1>
-      <p class="practice__intro" id="practice-intro">Выберите навык для дополнительной работы. Незавершённые задания останутся на месте.</p>
-    </header>
+    <header class="practice__header"><p class="practice__eyebrow">В своём темпе</p><h1 id="aisy-practice-title">Практика</h1><p class="practice__intro" id="practice-intro">Выберите, что потренировать.</p></header>
     <p id="practice-network-state" class="practice__network" role="status" aria-live="polite" hidden></p>
-    <article id="practice-recommendation" class="practice-recommendation aisy-surface" aria-live="polite" aria-labelledby="practice-recommendation-title">
-      <p class="practice-recommendation__eyebrow">Следующий шаг</p>
-      <h2 id="practice-recommendation-title">Подбираем практику…</h2>
-    </article>
-    <h2 class="practice__section-title">Все навыки</h2>
-    <ul id="practice-skills" class="practice__list" aria-label="Навыки английского">
-      <li class="practice-row aisy-surface" role="status">Готовим список навыков…</li>
-    </ul>
+    <article class="practice-exam" aria-labelledby="practice-exam-title"><p class="practice-exam__eyebrow">Все разделы в одном варианте</p><h2 id="practice-exam-title">Пробный ЕГЭ</h2><p>38 письменных и 4 устных задания.<br>С правилами и экзаменационным таймером.</p><p class="practice-exam__meta"><span>190 мин + 17 мин</span><span>Авторский вариант</span></p><button type="button" id="practice-open-exam" class="aisy-button">Открыть пробный ЕГЭ</button></article>
+    <div class="practice__section-heading"><h2 class="practice__section-title">По разделам</h2><span>Выбирайте любой</span></div>
+    <ul id="practice-skills" class="practice__list" aria-label="Навыки английского"><li class="practice-row" role="status">Готовим список навыков…</li></ul>
+    <article id="practice-recommendation" class="practice-recommendation" aria-live="polite" aria-labelledby="practice-recommendation-title"><p class="practice-recommendation__eyebrow">Следующий шаг</p><h2 id="practice-recommendation-title">Подбираем практику…</h2></article>
+    <section id="practice-diagnostic" class="practice-diagnostic" aria-labelledby="practice-diagnostic-title" hidden><h2 id="practice-diagnostic-title">Короткая диагностика</h2><p>Самостоятельные ответы помогут уточнить, с чего начать подготовку.</p><button type="button" id="practice-diagnostic-open" class="aisy-button aisy-button--secondary">Уточнить уровень</button><p id="practice-diagnostic-notice" role="status"></p></section>
   </main>
 </div>
 <div class="screen" id="aisy-ege" data-name="ЕГЭ" data-aisy-shell-host>
@@ -254,7 +253,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       <h1 id="aisy-ege-title">ЕГЭ</h1>
       <p>Раздельная тренировка разделов, строгий полный пробник и ваши точные результаты.</p>
     </header>
-    <p id="ege-hub-state" class="ege-hub__state" role="status" aria-live="polite">Проверяем попытки и результаты…</p>
+    <p id="ege-hub-state" class="ege-hub__state" data-state="loading" role="status" aria-live="polite">Проверяем попытки и результаты…</p>
     <section id="ege-hub-current" class="ege-hub__card aisy-surface" aria-label="Текущая попытка" hidden></section>
     <section id="ege-hub-full-mock" class="ege-hub__card aisy-surface" aria-labelledby="ege-hub-full-title">
       <div>
@@ -264,11 +263,12 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       </div>
       <p class="ege-hub__assessment" data-ege-hub-assessment></p>
       <p class="ege-hub__reason" data-ege-hub-start-reason hidden></p>
-      <button type="button" class="aisy-button ege-hub__action" data-ege-hub-start>Открыть подготовку к пробнику</button>
+      <button type="button" class="aisy-button ege-hub__action" data-ege-hub-start disabled>Открыть подготовку к пробнику</button>
     </section>
     <ul id="ege-hub-latest" class="ege-hub__latest" aria-label="Последний результат" hidden></ul>
     <section id="ege-hub-history" class="ege-hub__history" aria-labelledby="ege-hub-history-title" hidden>
       <h2 id="ege-hub-history-title" class="ege-hub__section-heading">История пробников</h2>
+      <p id="ege-hub-history-empty" hidden>Здесь появятся результаты завершённых пробников.</p>
       <ol id="ege-hub-history-list" class="ege-hub__history-list"></ol>
     </section>
     <section aria-labelledby="ege-hub-sections-title">
@@ -282,80 +282,44 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 <div class="screen today-screen" id="scr1" data-name="Сегодня">
   <main class="homeScroll today aisy-reading-canvas" aria-labelledby="today-title">
     <header class="today__header">
-      <p class="today__eyebrow">Aisy ЕГЭ · Сегодня</p>
+      <p class="today__eyebrow">Сегодня</p>
       <h1 id="today-title" tabindex="-1">Здравствуйте</h1>
       <p id="today-context" class="today__context">Собираем контекст на сегодня</p>
     </header>
-
-    <article id="today-hero" class="today-hero aisy-surface is-settling" aria-labelledby="today-title" aria-busy="true" data-state="loading" data-skeleton>
+    <article id="today-hero" class="today-hero is-settling" aria-labelledby="today-recommendation-label" aria-busy="true" data-state="loading" data-skeleton>
       <div id="today-ready" class="today-ready" data-state="loading">
         <section id="today-state" class="today-state" aria-labelledby="today-state-title">
           <span class="today-state__pulse" aria-hidden="true"></span>
-          <div>
-            <p class="today-plan__label">Маршрут на сегодня</p>
-            <h2 id="today-state-title">Собираем план на сегодня</h2>
-            <p id="today-state-message">Проверяем прогресс и незавершённые занятия.</p>
-          </div>
+          <div><p class="today-plan__label">Маршрут на сегодня</p><h2 id="today-state-title">Собираем план на сегодня</h2><p id="today-state-message">Проверяем прогресс и незавершённые занятия.</p></div>
         </section>
-
-        <section id="today-content" class="today-content" role="region" aria-labelledby="today-recommendation-label" tabindex="0" hidden>
+        <section id="today-content" class="today-content" role="region" aria-labelledby="today-recommendation-label" hidden>
           <p id="today-source-note" class="today-source" hidden></p>
-        <div class="today-plan__intro">
-          <div>
-            <p id="today-recommendation-label" class="today-plan__label">Рекомендация на сегодня</p>
-            <h2 id="today-recommendation-title">—</h2>
+          <div class="today-plan__intro">
+            <div><p id="today-recommendation-label" class="today-plan__label">Ваш следующий шаг</p><h2 id="today-recommendation-title">—</h2></div>
+            <span id="today-estimate" class="today-plan__estimate">—</span>
           </div>
-          <span id="today-estimate" class="today-plan__estimate">—</span>
-        </div>
-        <p id="today-recommendation-reason" class="today-plan__reason">—</p>
-        <p id="today-recommendation-outcome" class="today-plan__outcome">—</p>
-
-        <div class="today-duration">
-          <div class="today-duration__heading">
-            <span id="today-duration-label">Сколько времени есть?</span>
-            <span>мин</span>
+          <div class="today-asya">
+            <div class="today-asya__copy"><p class="today-asya__name">Ася · почему это сегодня</p><p id="today-recommendation-reason" class="today-plan__reason">—</p></div>
+            <div class="today-asya__figure" aria-hidden="true"><span></span><img src="/assets/asya/neutral-320.webp" width="170" height="255" alt=""></div>
           </div>
-          <div id="today-duration-options" class="today-duration__options" role="radiogroup" aria-labelledby="today-duration-label"></div>
-          <p id="today-duration-help" class="today-duration__help"></p>
-        </div>
-
-          <section id="today-route" class="today-route" aria-labelledby="today-route-label">
-            <p id="today-route-label" class="today-route__label">Маршрут занятия</p>
-            <ol id="today-route-steps" class="today-route__steps"></ol>
-          </section>
+          <div id="today-duration" class="today-duration">
+            <div class="today-duration__heading"><span id="today-duration-label">Сколько времени есть?</span></div>
+            <div id="today-duration-options" class="today-duration__options" role="radiogroup" aria-labelledby="today-duration-label"></div>
+            <p id="today-duration-help" class="today-duration__help"></p>
+          </div>
+          <section id="today-route" class="today-route" aria-labelledby="today-route-label" hidden><p id="today-route-label" class="today-route__label">Маршрут занятия</p><ol id="today-route-steps" class="today-route__steps"></ol></section>
+          <p id="today-route-guidance" class="today-route__guidance"></p>
         </section>
-
-        <div class="today-action-slot">
-          <button id="today-primary" class="aisy-button today-plan__primary" type="button" aria-busy="true" disabled>Собираем маршрут</button>
-          <p id="today-action-notice" class="today-plan__notice"></p>
-        </div>
+        <div class="today-action-slot"><button id="today-primary" class="aisy-button today-plan__primary" type="button" aria-busy="true" disabled>Собираем маршрут</button><p id="today-action-notice" class="today-plan__notice" role="status"></p></div>
         <p id="today-live" class="aisy-visually-hidden" role="status" aria-live="polite" aria-atomic="true">Собираем план на сегодня</p>
       </div>
     </article>
-
+    <button type="button" id="today-choose-practice" class="aisy-button aisy-button--secondary today-choose-practice">Выбрать раздел</button>
+    <button type="button" id="today-open-workshop" class="aisy-button aisy-button--secondary today-choose-practice" hidden>Открыть мастерскую</button>
     <div id="today-support" class="today-support" hidden>
-      <section class="today-week" aria-label="Учебный ритм">
-        <div>
-          <p>Ритм недели</p>
-          <strong id="today-rhythm">—</strong>
-          <span id="today-rhythm-detail">—</span>
-        </div>
-        <div>
-          <p>До экзамена</p>
-          <strong id="today-countdown">—</strong>
-          <span>ЕГЭ · английский</span>
-        </div>
-      </section>
-
-      <section id="today-diagnostic" class="today-diagnostic" aria-labelledby="today-diagnostic-title" hidden>
-        <div>
-          <p class="today-diagnostic__label">Точность маршрута</p>
-          <h2 id="today-diagnostic-title">—</h2>
-          <p id="today-diagnostic-copy">—</p>
-          <button id="today-diagnostic-defer" class="adaptive-action adaptive-action--secondary" type="button" hidden>Позже</button>
-          <button id="today-diagnostic-return" class="adaptive-action adaptive-action--secondary" type="button" hidden>Вернуться к диагностике</button>
-        </div>
-      </section>
+      <p id="today-recommendation-outcome" class="today-plan__outcome"></p>
+      <section class="today-week" aria-label="Учебный ритм"><div><p>Ритм недели</p><strong id="today-rhythm">—</strong><span id="today-rhythm-detail">—</span></div><div><p>До выбранной даты</p><strong id="today-countdown">—</strong><span>Цель · ЕГЭ по английскому</span></div></section>
+      <section id="today-diagnostic" class="today-diagnostic" aria-labelledby="today-diagnostic-title" hidden><div><p class="today-diagnostic__label">Точность маршрута</p><h2 id="today-diagnostic-title">—</h2><p id="today-diagnostic-copy">—</p><button id="today-diagnostic-defer" class="adaptive-action adaptive-action--secondary" type="button" hidden>Позже</button><button id="today-diagnostic-return" class="adaptive-action adaptive-action--secondary" type="button" hidden>Вернуться к диагностике</button></div></section>
     </div>
   </main>
 </div>
@@ -367,7 +331,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
         <p class="words-route__eyebrow">Практика · личный маршрут</p>
         <p id="w_header_title" class="words-route__title">Слова</p>
       </div>
-      <button type="button" class="words-route__library aisy-button aisy-button--secondary" aria-label="Открыть библиотеку слов" onclick="wShowLibrary()">Библиотека</button>
+      <button type="button" class="words-route__library aisy-button aisy-button--secondary" aria-label="Открыть библиотеку слов" onclick="wOpenFullLibrary()">Библиотека</button>
       <p id="w_sumline" class="words-route__summary">Выучено 0 из 299 слов</p>
       <div class="words-route__progress" role="progressbar" aria-label="Изучено слов" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2"><span id="w_bar"></span></div>
       <p id="w_today" class="words-route__session-progress" role="status" aria-live="polite">0 / 0 сегодня</p>
@@ -401,6 +365,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       <p id="l_sumline" class="learning-route__summary">Три формата — как на экзамене</p>
       <div class="learning-route__progress" role="progressbar" aria-label="Точность аудирования" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="l_bar"></span></div>
       <p id="l_today" class="learning-route__session-progress" role="status" aria-live="polite">3 тренажёра</p>
+      <p id="l_clock_state" class="learning-route__clock-state" role="status" aria-live="polite" hidden></p>
     </header>
     <p id="l_network_state" class="learning-route__network aisy-alert aisy-alert--warning" role="status" aria-live="polite" hidden></p>
     <div id="l_area" class="learning-route__content"></div>
@@ -424,9 +389,10 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 <div class="screen" id="scr8" data-name="Письмо">
   <main class="learning-route writing-route" aria-labelledby="writing_title" tabindex="-1" data-aisy-shell-focus>
     <header class="writing-route__header aisy-surface">
-      <p class="writing-route__eyebrow">Практика · бумажный маршрут</p>
+      <p class="writing-route__eyebrow">Письменная практика</p>
       <h1 id="writing_title" class="writing-route__title">Письмо</h1>
-      <p class="writing-route__summary">Черновик хранится на этом устройстве; синхронизация с аккаунтом выполняется отдельно</p>
+      <div id="w_header_illustration"></div>
+      <p class="writing-route__summary" hidden></p>
       <p id="w_route_status" class="writing-route__status">Задания 37–38 · проверка по критериям ЕГЭ</p>
     </header>
     <div class="writing-task-tabs" role="radiogroup" aria-label="Тип письменного задания">
@@ -435,18 +401,20 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
     </div>
     <div id="w8_area">
       <div class="writing-stack">
-        <section class="writing-card" aria-labelledby="w_tasklabel">
+        <section class="writing-card" id="writing_task_card" aria-labelledby="w_tasklabel">
           <p id="w_tasklabel" class="writing-card__eyebrow">ЗАДАНИЕ 38 · ПРОЕКТ С ДАННЫМИ</p>
           <div id="w_prompt" class="writing-prompt"></div>
           <span id="w_tablehint" hidden></span>
         </section>
+        <section id="w_revision_panel" class="writing-revision" hidden aria-label="Работа над исправлением"></section>
         <section class="writing-card" id="w_edglow" aria-labelledby="w_editor_label">
           <div class="writing-editor-head">
             <label id="w_editor_label" for="w_editor">Письменный ответ</label>
             <span id="w_count">0 / 200–250 слов · мало</span>
             <span id="w_limit_status" class="aisy-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></span>
           </div>
-          <textarea id="w_editor" aria-describedby="w_count w_draft_status w_editor_error" placeholder="Пиши свой ответ здесь…" spellcheck="true"></textarea>
+          <p id="w_editor_comparison" class="writing-editor-comparison" hidden></p>
+          <textarea id="w_editor" aria-describedby="w_count w_draft_status w_editor_error w_editor_comparison" placeholder="Пиши свой ответ здесь…" spellcheck="true"></textarea>
           <p id="w_draft_status" role="status" aria-live="polite">Черновик сохраняется на этом устройстве</p>
           <p id="w_editor_error" role="alert" hidden></p>
         </section>
@@ -475,13 +443,15 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 <div class="screen" id="scr12" data-name="Разбор ИИ">
   <main class="learning-route writing-route" aria-labelledby="writing_review_title" tabindex="-1" data-aisy-shell-focus>
     <header class="writing-route__header aisy-surface">
-      <p class="writing-route__eyebrow">Письмо · серверная проверка</p>
+      <p class="writing-route__eyebrow">Письменная практика</p>
       <h1 id="writing_review_title" class="writing-route__title">Разбор работы</h1>
-      <p id="rv_saved_notice" class="writing-route__summary" hidden>Разбор сохранён на сервере · сводка прогресса готовится к синхронизации</p>
-      <p class="writing-route__status">Критерии, доказательства и исправления</p>
+      <p id="rv_saved_notice" class="writing-route__summary" hidden>Разбор сохранён. Прогресс обновляется.</p>
+      <p class="writing-route__status" hidden></p>
     </header>
     <p id="rv_status" class="writing-review-live" role="status" aria-live="polite"></p>
     <div id="rv_content">
+      <div id="rv_archive_illustration" hidden></div>
+      <p id="rv_archive_notice" class="writing-review__warning" hidden></p>
       <div id="rv_result" class="writing-review">
         <section class="writing-review__score" aria-labelledby="rv_verdict">
           <div class="writing-score" aria-label="Балл за работу">
@@ -504,11 +474,25 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
           <h2 id="rv_errhdr" class="writing-section-label">Разбор ошибок</h2>
           <div id="rv_err"></div>
         </section>
+        <details id="rv_assignment" class="writing-original" hidden>
+          <summary>Условие этого задания</summary>
+          <pre id="rv_assignment_text"></pre>
+        </details>
+        <details id="rv_original" class="writing-original" hidden>
+          <summary>Моё письмо целиком</summary>
+          <p id="rv_original_notice"></p>
+          <pre id="rv_original_text"></pre>
+        </details>
       </div>
       <section id="rv_error_state" class="writing-error" aria-labelledby="rv_error_title" hidden>
+        <div id="rv_error_illustration" hidden></div>
         <span id="rv_error_kind" class="writing-error__kind">Проверка не выполнена</span>
         <h2 id="rv_error_title">Разбор пока не готов</h2>
         <p id="rv_error_copy">Черновик остаётся на этом устройстве.</p>
+        <details id="rv_expired_original" class="writing-original" hidden>
+          <summary>Исходный текст отправки</summary>
+          <pre id="rv_expired_original_text"></pre>
+        </details>
       </section>
     </div>
     <div id="rv_action_dock" class="learning-action-dock writing-action-dock">
@@ -522,14 +506,15 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
 <div class="screen" id="scr13" data-name="ИИ проверяет">
   <main class="learning-route writing-route" aria-labelledby="writing_waiting_title" aria-busy="true" tabindex="-1" data-aisy-shell-focus>
     <header class="writing-route__header aisy-surface">
-      <p class="writing-route__eyebrow">Письмо · серверная проверка</p>
+      <p class="writing-route__eyebrow">Письменная практика</p>
       <h1 class="writing-route__title">Проверяем работу</h1>
-      <p id="writing_waiting_summary" class="writing-route__summary">Готовим безопасную отправку ответа</p>
-      <p class="writing-route__status">Можно вернуться назад — поздний ответ не изменит другой экран или аккаунт</p>
+      <p id="writing_waiting_summary" class="writing-route__summary">Готовим отправку ответа</p>
+      <p class="writing-route__status">Работа останется здесь, если вернёшься к другим заданиям.</p>
     </header>
     <p class="writing-review-live" aria-hidden="true"></p>
     <div id="w_waiting_content" class="writing-waiting" role="status" aria-live="polite" aria-busy="true">
       <div class="writing-waiting__card">
+        <div id="w_waiting_illustration"></div>
         <span class="writing-waiting__mark" aria-hidden="true"></span>
         <h2 id="writing_waiting_title">Готовим проверку</h2>
         <p id="writing_waiting_copy">Проверяем безопасный повтор и возможность отправки. Ответ ещё не передан на проверку.</p>
@@ -556,9 +541,14 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       <header class="paper-page-header">
         <p class="paper-page-header__eyebrow">Твоя траектория</p>
       <h1 id="progress_page_title" class="aisy-route-title">Прогресс</h1>
-        <p class="paper-page-header__copy">Сначала — изменение результата, слабое место и один понятный следующий шаг.</p>
+        <p class="paper-page-header__copy">Твои работы и навыки. Показываем, на чём основан результат.</p>
       </header>
-      <section id="progress_guidance" class="progress-guidance" data-state="loading" aria-label="Главная сводка прогресса" aria-busy="true">
+      <div id="progress_tabs" class="progress-tabs" role="tablist" aria-label="Что посмотреть в прогрессе">
+  <button id="progress_tab_skills" type="button" role="tab" data-progress-tab="skills" aria-controls="progress_skills_panel" aria-selected="true" tabindex="0">Навыки</button>
+  <button id="progress_tab_works" type="button" role="tab" data-progress-tab="works" aria-controls="progress_works_panel" aria-selected="false" tabindex="-1">Мои работы</button>
+</div>
+<div id="progress_skills_panel" role="tabpanel" aria-labelledby="progress_tab_skills">
+  <section id="progress_guidance" class="progress-guidance" data-state="loading" aria-label="Главная сводка прогресса" aria-busy="true">
         <p id="progress_state_label" class="progress-state-label" role="status" aria-live="polite" aria-atomic="true">Загрузка · сверяем подтверждённые результаты</p>
         <div class="progress-guidance__signals">
           <article id="progress_change_card" class="aisy-surface" data-progress-signal="change">
@@ -596,7 +586,33 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
          <div id="ege_mock_dashboard_summary" class="progress-paper-section__lead"></div>
          <div id="ege_mock_dashboard_forecast" class="progress-paper-section__detail"></div>
       </section>
-       <section id="adaptive_plan" hidden aria-label="Мой план подготовки" class="adaptive-plan progress-paper-section" aria-labelledby="adaptive_plan_title">
+
+       <section id="voice_recovery_map" class="progress-paper-section" aria-label="Карта освоенных ошибок" aria-live="polite">
+         <h2>Карта освоенных ошибок</h2>
+         <p class="progress-paper-section__detail">Загружаем проверенные переносы навыков…</p>
+       </section>
+</div>
+<div id="progress_works_panel" role="tabpanel" aria-labelledby="progress_tab_works" hidden>
+  <section id="progress_history" class="progress-history" aria-labelledby="progress_work_title" aria-busy="false">
+    <h2 id="progress_work_title">Проверенные работы</h2>
+    <p class="progress-history__intro">Открой отправленный ответ и его разбор. Изменения в черновике не меняют прошлую оценку.</p>
+    <p id="progress_work_status" class="progress-history__status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <ul id="progress_work_list" class="progress-work-list" aria-label="Сохранённые письменные работы"></ul>
+    <button id="progress_work_retry" class="profile-quiet-action" type="button" hidden>Обновить историю</button>
+    <button id="progress_work_more" class="profile-quiet-action" type="button" hidden>Показать ещё</button>
+  </section>
+  <section class="progress-history" aria-labelledby="progress_draft_title">
+    <h2 id="progress_draft_title">Черновики</h2>
+    <p class="progress-history__intro">Сохранённый текст можно продолжить. Новая оценка появится после отправки на проверку.</p>
+    <p id="progress_draft_empty" class="progress-history__status">Сохранённых черновиков пока нет.</p>
+    <ul id="progress_draft_list" class="progress-work-list" aria-label="Сохранённые черновики"></ul>
+  </section>
+</div>
+
+     </div>
+</div>
+
+<div class="screen" id="aisy-plan" data-name="Мой план" role="main" aria-labelledby="plan_page_title"><div class="progress-page plan-page aisy-paper-transition" data-aisy-shell-focus tabindex="-1"><header class="paper-page-header"><p class="paper-page-header__eyebrow">Подготовка к ЕГЭ</p><h1 id="plan_page_title" class="aisy-route-title">Мой план</h1><p class="paper-page-header__copy">Настрой цель и время. План поможет выбрать следующее занятие.</p></header><section id="adaptive_plan" hidden aria-label="Мой план подготовки" class="adaptive-plan progress-paper-section" aria-labelledby="adaptive_plan_title">
         <h2 id="adaptive_plan_title" tabindex="-1">Мой план подготовки</h2>
         <div id="adaptive_plan_summary" class="adaptive-copy">Загружаем предварительный профиль…</div>
         <div id="adaptive_grammar_focus" class="adaptive-callout" role="status" hidden></div>
@@ -605,29 +621,49 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
           <div id="adaptive_access_copy" class="adaptive-access__copy">Загружаем возможности вашего доступа…</div>
         </div>
         <form id="adaptive_goal_form" class="adaptive-form">
-          <div class="adaptive-field">
-            <label for="adaptive_target_score">Цель ЕГЭ</label>
-            <input id="adaptive_target_score" name="targetScore" type="number" min="0" max="100" value="85" inputmode="numeric" required aria-label="Целевой балл ЕГЭ">
+          <div class="adaptive-field adaptive-field--wide">
+            <p id="adaptive_goal_grade" class="adaptive-caption">Класс можно указать в Профиле. Уровень английского определяем по твоим ответам.</p>
+            <button id="adaptive_goal_profile" class="adaptive-action adaptive-action--quiet" type="button">Указать класс в Профиле</button>
           </div>
           <div class="adaptive-field">
-            <label for="adaptive_exam_date">Дата экзамена</label>
-            <input id="adaptive_exam_date" name="examDate" type="date" required aria-label="Дата экзамена ЕГЭ">
+            <label for="adaptive_target_score">Цель ЕГЭ</label>
+            <div class="adaptive-duration-grid" role="group" aria-label="Быстрый выбор целевого балла">
+              <button type="button" class="adaptive-action adaptive-action--quiet" data-goal-score="80" aria-pressed="false">80+</button>
+              <button type="button" class="adaptive-action adaptive-action--quiet" data-goal-score="85" aria-pressed="true">85+</button>
+              <button type="button" class="adaptive-action adaptive-action--quiet" data-goal-score="90" aria-pressed="false">90+</button>
+              <button type="button" class="adaptive-action adaptive-action--quiet" data-goal-score="95" aria-pressed="false">95+</button>
+            </div>
+            <input id="adaptive_target_score" name="targetScore" type="number" min="0" max="100" step="1" value="85" inputmode="numeric" required aria-label="Целевой балл ЕГЭ" aria-describedby="adaptive_target_score_help">
+            <p id="adaptive_target_score_help" class="adaptive-caption">Можно указать свой балл. Это твоя цель, а не обещание результата.</p>
+          </div>
+          <div class="adaptive-field">
+            <label for="adaptive_exam_year">Год ЕГЭ</label>
+            <select id="adaptive_exam_year" aria-label="Год ЕГЭ" aria-describedby="adaptive_exam_date_help">
+              <option value="">Выбери год</option>
+            </select>
+          </div>
+          <div class="adaptive-field">
+            <label for="adaptive_exam_date">Дата для плана</label>
+            <input id="adaptive_exam_date" name="examDate" type="date" required aria-label="Дата для плана подготовки" aria-describedby="adaptive_exam_date_help">
+            <p id="adaptive_exam_date_help" class="adaptive-caption">Укажи будущую дату, к которой готовишься. Официальную дату экзамена уточни по расписанию. Выбор года не подставляет день экзамена.</p>
           </div>
           <div class="adaptive-field adaptive-field--wide">
             <label for="adaptive_weekly_minutes">Минут в неделю</label>
-            <input id="adaptive_weekly_minutes" name="weeklyMinutes" type="number" min="30" max="2520" step="5" value="300" inputmode="numeric" required aria-label="Доступные минуты в неделю">
+            <input id="adaptive_weekly_minutes" name="weeklyMinutes" type="number" min="30" max="2520" step="5" value="300" inputmode="numeric" required aria-label="Доступные минуты в неделю" aria-describedby="adaptive_weekly_time_help">
+            <p id="adaptive_weekly_time_help" class="adaptive-caption">300 мин в неделю (5 ч)</p>
           </div>
           <button type="submit" class="adaptive-action adaptive-action--secondary adaptive-field--wide">Сохранить цель</button>
         </form>
         <div id="adaptive_goal_errors" class="adaptive-error" role="alert" aria-live="assertive"></div>
         <div id="adaptive_goal_notice" class="adaptive-live" role="status"></div>
+        <button id="adaptive_goal_next" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button" hidden>Перейти к занятию</button>
         <section id="adaptive_forecast" class="adaptive-inset" hidden aria-labelledby="adaptive_forecast_title">
-          <h3 id="adaptive_forecast_title">Прогноз и недельный фокус</h3>
+          <h3 id="adaptive_forecast_title">Недельный фокус</h3>
           <div id="adaptive_forecast_range" class="adaptive-inset__lead"></div>
           <div id="adaptive_forecast_confidence" class="adaptive-copy"></div>
           <div id="adaptive_weekly_allocation" class="adaptive-stack" aria-label="Распределение учебного времени на неделю"></div>
           <div id="adaptive_plan_choices" class="adaptive-stack" aria-label="Варианты корректировки цели"></div>
-          <div id="adaptive_forecast_disclaimer" class="adaptive-caption">Диапазон рассчитан по текущим данным и не является гарантией результата ЕГЭ.</div>
+          <div id="adaptive_forecast_disclaimer" class="adaptive-caption">Учебные приоритеты помогают выбрать занятие. Прогноз ЕГЭ пока не подтверждён.</div>
         </section>
         <section id="adaptive_session_composer" class="adaptive-card" aria-labelledby="adaptive_session_title">
           <h3 id="adaptive_session_title">Занятие на сегодня</h3>
@@ -651,16 +687,20 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
           <button id="adaptive_session_create" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button" hidden>Создать занятие</button>
           <button id="adaptive_session_start" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button" hidden>Начать первое задание</button>
         </section>
-        <div class="adaptive-copy">Короткая диагностика подстроится под ответы. Точное время и предел заданий появятся после старта.</div>
-        <div class="adaptive-actions">
-          <button id="adaptive_diagnostic_start" class="adaptive-action adaptive-action--secondary" type="button" aria-controls="adaptive_diagnostic" hidden>Начать короткую диагностику</button>
-          <button id="adaptive_deep_diagnostic_start" class="adaptive-action adaptive-action--quiet" type="button" aria-controls="adaptive_diagnostic" hidden>Пройти глубокую диагностику</button>
+        <div id="adaptive_diagnostic_workspace" class="diagnostic-workspace">
+        <button id="adaptive_diagnostic_back" class="diagnostic-back" type="button" hidden>Вернуться на Сегодня</button>
+        <div id="adaptive_diagnostic_entry" class="diagnostic-entry">
+          <h2>С чего начать подготовку</h2>
+          <p class="adaptive-copy">Короткая диагностика поможет выбрать первый учебный шаг. Она подстраивается под ответы: обычно около 15 минут, до 12 вопросов.</p>
+          <p class="adaptive-copy">Это не пробный ЕГЭ и не оценка языкового уровня. Подсказок нет. Подтверждённые ответы сохраняются; вернуться и завершить нужно в течение 20 минут после старта.</p>
+          <p id="adaptive_diagnostic_deep_copy" class="adaptive-caption" hidden>Глубокая проверка: около 35 минут, до 24 вопросов. На возвращение и завершение — 45 минут после старта.</p>
         </div>
         <section id="adaptive_diagnostic" class="adaptive-diagnostic" hidden aria-labelledby="adaptive_diagnostic_title">
-          <h3 id="adaptive_diagnostic_title" tabindex="-1">Диагностика</h3>
+          <h2 id="adaptive_diagnostic_title" tabindex="-1">Диагностика</h2>
           <div id="adaptive_diagnostic_timing" class="adaptive-copy">Параметры попытки загружаются…</div>
-          <label class="adaptive-field-label" for="adaptive_diagnostic_progress">Прогресс: <span id="adaptive_diagnostic_progress_label">0</span></label>
+          <label id="adaptive_diagnostic_progress_caption" class="adaptive-field-label" for="adaptive_diagnostic_progress"><span id="adaptive_diagnostic_progress_label">0</span></label>
           <progress id="adaptive_diagnostic_progress" max="1" value="0"></progress>
+          <p id="adaptive_diagnostic_deadline" class="diagnostic-deadline"></p>
           <form id="adaptive_diagnostic_form" class="adaptive-diagnostic__form" hidden>
             <fieldset id="adaptive_diagnostic_question" class="adaptive-fieldset">
               <legend id="adaptive_diagnostic_prompt"></legend>
@@ -670,8 +710,20 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
             <button class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="submit">Ответить</button>
           </form>
           <button id="adaptive_diagnostic_complete" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button" hidden>Показать предварительный результат</button>
-          <div id="adaptive_diagnostic_notice" class="adaptive-live" role="status" aria-live="polite"></div>
+          <div id="adaptive_diagnostic_result" class="diagnostic-result" hidden>
+            <p id="adaptive_diagnostic_result_summary" class="adaptive-copy"></p>
+            <dl id="adaptive_diagnostic_findings" class="diagnostic-findings"></dl>
+            <p id="adaptive_diagnostic_confidence" class="adaptive-copy"></p>
+            <button id="adaptive_diagnostic_next" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button">Настроить цель</button>
+          </div>
         </section>
+          <div id="adaptive_diagnostic_notice" class="adaptive-live" role="status" aria-live="polite"></div>
+        <div id="adaptive_diagnostic_start_actions" class="adaptive-actions">
+          <button id="adaptive_diagnostic_start" class="adaptive-action adaptive-action--secondary" type="button" aria-controls="adaptive_diagnostic" hidden>Начать короткую диагностику</button>
+          <button id="adaptive_deep_diagnostic_start" class="adaptive-action adaptive-action--quiet" type="button" aria-controls="adaptive_diagnostic" hidden>Пройти глубокую диагностику</button>
+        </div>
+          <button id="adaptive_diagnostic_retry" class="adaptive-action adaptive-action--secondary adaptive-action--wide" type="button" hidden>Проверить сохранение и продолжить</button>
+        </div>
         <section id="adaptive_commercial" class="adaptive-card" aria-labelledby="adaptive_commercial_title">
           <h3 id="adaptive_commercial_title">Подробный разбор прогресса</h3>
           <p class="adaptive-copy">Если подробный отчёт входит в выданный доступ, он показывает динамику по модулям и примерный языковой ориентир. Это не сертификат и не официальный результат экзамена.</p>
@@ -694,19 +746,13 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
           <div id="adaptive_paywall_copy" class="adaptive-access__copy">Эта возможность не входит в выданный доступ. Обратитесь к оператору, который выдал доступ.</div>
           <button id="adaptive_upgrade" class="adaptive-action adaptive-action--secondary" type="button">Открыть профиль</button>
         </aside>
-      </section>
-       <section id="voice_recovery_map" class="progress-paper-section" aria-label="Карта освоенных ошибок" aria-live="polite">
-         <h2>Карта освоенных ошибок</h2>
-         <p class="progress-paper-section__detail">Загружаем проверенные переносы навыков…</p>
-       </section>
-     </div>
-</div>
+      </section></div></div>
 <div class="screen" id="scr11" data-name="Профиль" role="main" aria-labelledby="profile_page_title">
     <div class="profile-page aisy-paper-transition" data-aisy-shell-focus tabindex="-1">
       <header class="paper-page-header">
         <p class="paper-page-header__eyebrow">Настройки ученика</p>
         <h1 id="profile_page_title" class="aisy-route-title">Профиль</h1>
-        <p class="paper-page-header__copy">Личные данные, привычки, доступ и приватность — в одной спокойной иерархии.</p>
+        <p class="paper-page-header__copy">Цель, удобный ритм и настройки подготовки.</p>
       </header>
       <section class="profile-group" data-profile-group="identity" aria-labelledby="profile_identity_title">
         <h2 id="profile_identity_title" class="profile-group__title">Ученик</h2>
@@ -718,7 +764,16 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
           </div>
         </div>
       </section>
-      <section class="profile-group" data-profile-group="preferences" aria-labelledby="profile_preferences_title">
+      <section class="profile-goal-card" aria-labelledby="profile_goal_title">
+  <div class="profile-goal-card__heading">
+    <h2 id="profile_goal_title">Моя цель</h2>
+    <button type="button" id="profile_goal_edit" class="profile-goal-card__edit" aria-label="Изменить цель ЕГЭ">Изменить <span aria-hidden="true">↗</span></button>
+  </div>
+  <p id="pf_goal_value" class="profile-goal-card__score">Не настроена</p>
+  <p id="pf_goal_date" class="profile-goal-card__date">Дата экзамена пока не выбрана</p>
+  <p id="pf_goal_time" class="profile-goal-card__time"></p>
+</section>
+<section class="profile-group" data-profile-group="preferences" aria-labelledby="profile_preferences_title">
       <h2 id="profile_preferences_title" class="profile-group__title">Предпочтения</h2>
       <div class="profile-group__surface aisy-surface">
         <fieldset id="profile_theme_preferences" class="profile-theme" aria-describedby="profile_theme_help profile_theme_notice">
@@ -750,7 +805,8 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
         </form>
         <button type="button" id="profile_adaptive_plan" class="profile-row" hidden><span>Мой учебный план</span><span aria-hidden="true">→</span></button>
         <button type="button" id="profile_known_words" class="profile-row"><span>Выученные слова</span><span id="pf_known_n">0</span></button>
-        <button type="button" id="profile_goal_edit" class="profile-row"><span>Цель ЕГЭ</span><span id="pf_goal_value">Не настроена</span></button>
+        <button type="button" id="profile_achievements" class="profile-row"><span>Баллы и достижения</span><span aria-hidden="true">→</span></button>
+
         <button type="button" id="profile_onboarding_restart" class="cardbtn aisy-surface profile-onboarding-restart">Повторить знакомство</button>
       </div>
       </section>
@@ -780,6 +836,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       <section class="profile-group" data-profile-group="account-data" aria-labelledby="profile_data_title">
         <h2 id="profile_data_title" class="profile-group__title">Аккаунт и данные</h2>
         <div id="profile_data_actions" class="profile-group__surface aisy-surface">
+          <button id="profile_password_link" class="profile-row" type="button" aria-haspopup="dialog" data-aisy-password-link hidden><span data-aisy-password-link-label>Привязать логин Aisy</span><span aria-hidden="true">→</span></button>
           <button id="profile_export" class="profile-row" type="button"><span>Скачать мои данные</span><span aria-hidden="true">↓</span></button>
           <button id="profile_delete" class="profile-row profile-row--danger" type="button"><span>Удалить аккаунт</span><span aria-hidden="true">×</span></button>
           <button id="profile_logout" class="profile-row" type="button"><span>Выйти</span><span aria-hidden="true">→</span></button>
@@ -807,7 +864,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
   <div class="ege-mock" data-ege-mock-root>
     <header class="ege-mock__top">
       <button type="button" class="ege-mock__back" aria-label="Назад в раздел ЕГЭ" data-ege-exit><span aria-hidden="true">←</span></button>
-      <div class="ege-mock__heading"><p id="ege_mock_part">ЕГЭ-2026 · ПИСЬМЕННАЯ ЧАСТЬ</p><h1 id="ege_mock_heading">Полный пробный вариант</h1><span id="ege_mock_timer_notice" class="ege-mock__sr" role="status" aria-live="polite"></span></div>
+      <div class="ege-mock__heading"><h1 id="ege_mock_heading">Полный пробный вариант</h1><p id="ege_mock_part">ЕГЭ-2026 · ПИСЬМЕННАЯ ЧАСТЬ</p><span id="ege_mock_timer_notice" class="ege-mock__sr" role="status" aria-live="polite"></span></div>
       <div id="ege_mock_timer" class="ege-mock__timer" role="timer" aria-live="off">—<small>до сдачи</small></div>
     </header>
     <main id="ege_mock_area" class="ege-mock__body" aria-labelledby="ege_mock_heading"></main>
@@ -824,50 +881,28 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
     </dialog>
   </div>
 </div>
-<div class="screen" id="scr17" data-name="Достижения">
-
-    <div style="position:absolute;top:0;left:0;right:0;height:52px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 28px 7px;z-index:6;">
-      <span style="font-weight:700;font-size:15px;color:#2B2B2B;">9:41</span>
-      <div style="display:flex;gap:7px;align-items:center;">
-        <svg width="17" height="11" viewBox="0 0 17 11" fill="#2B2B2B"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.7" y="5" width="3" height="6" rx="1"/><rect x="9.3" y="2.5" width="3" height="8.5" rx="1"/><rect x="14" y="0" width="3" height="11" rx="1"/></svg>
-        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="#2B2B2B" stroke-width="1.6" stroke-linecap="round"><path d="M2 5a8 8 0 0 1 12 0"/><path d="M4.5 7.4a4.4 4.4 0 0 1 7 0"/><circle cx="8" cy="9.8" r="1" fill="#2B2B2B" stroke="none"/></svg>
-        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#2B2B2B" opacity=".4"/><rect x="2.4" y="2.4" width="15" height="7.2" rx="1.6" fill="#2B2B2B"/><rect x="23" y="4" width="2" height="4" rx="1" fill="#2B2B2B"/></svg>
-      </div>
+<div class="screen achievements-screen" id="scr17" data-name="Достижения">
+  <main class="aisy-achievements" aria-labelledby="aisy_achievements_title">
+    <button id="aisy_achievements_back" class="aisy-achievements__back" type="button" onclick="wReturnFromAchievements()">← К словам</button>
+    <div class="aisy-achievements__intro">
+      <div><h1 id="aisy_achievements_title" tabindex="-1">Альбом с Асей</h1><p>Здесь остаются награды за твою работу.</p></div>
+      <div id="aisy_achievements_art"></div>
     </div>
-    <div style="position:absolute;top:52px;left:0;right:0;bottom:0;padding:8px 20px 20px;z-index:5;overflow:hidden;">
-      <div style="font-weight:800;font-size:22px;color:#2B2B2B;letter-spacing:-.3px;">Достижения</div>
-      <div style="font-weight:600;font-size:13px;color:#6A6E75;margin-top:3px;">Получено 8 из 24 бейджей</div>
-      <!-- streak hero badge -->
-      <div style="margin-top:16px;background:linear-gradient(135deg,#FFA570,#F2683F);border-radius:22px;padding:18px 20px;display:flex;align-items:center;gap:16px;color:#fff;box-shadow:0 16px 32px rgba(242,104,63,.28);">
-        <div style="width:62px;height:62px;flex:none;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:30px;">🔥</div>
-        <div style="flex:1;">
-          <div style="font-weight:800;font-size:17px;">Серия 12 дней</div>
-          <div style="font-weight:600;font-size:12.5px;color:rgba(255,255,255,.9);margin-top:2px;">Ещё 3 дня до бейджа «2 недели»</div>
-          <div style="margin-top:9px;height:6px;border-radius:4px;background:rgba(255,255,255,.28);"><div style="width:80%;height:100%;border-radius:4px;background:#fff;"></div></div>
-        </div>
-      </div>
-      <!-- badge grid -->
-      <div style="font-weight:700;font-size:11px;letter-spacing:1.4px;color:#6A6E75;margin:18px 2px 12px;">КОЛЛЕКЦИЯ</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-        <!-- earned -->
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#FFEDE4;display:grid;place-items:center;font-size:24px;">🎯</div><div style="font-weight:700;font-size:11px;color:#2B2B2B;margin-top:8px;">Первые 100</div></div>
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#E5F4EC;display:grid;place-items:center;font-size:24px;">📖</div><div style="font-weight:700;font-size:11px;color:#2B2B2B;margin-top:8px;">10 текстов</div></div>
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#FFF4DE;display:grid;place-items:center;font-size:24px;">⭐</div><div style="font-weight:700;font-size:11px;color:#2B2B2B;margin-top:8px;">Эссе 14/14</div></div>
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#E3F1F5;display:grid;place-items:center;font-size:24px;">🎧</div><div style="font-weight:700;font-size:11px;color:#2B2B2B;margin-top:8px;">Аудио-старт</div></div>
-        <!-- locked -->
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);opacity:.55;"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#F1F1F3;display:grid;place-items:center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B6BBC2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div style="font-weight:700;font-size:11px;color:#6A6E75;margin-top:8px;">500 слов</div></div>
-        <div style="background:#fff;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 8px 20px rgba(20,20,30,.05);opacity:.55;"><div style="width:48px;height:48px;margin:0 auto;border-radius:14px;background:#F1F1F3;display:grid;place-items:center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B6BBC2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div style="font-weight:700;font-size:11px;color:#6A6E75;margin-top:8px;">Пробник 80+</div></div>
-      </div>
-      <!-- next milestone -->
-      <div style="margin-top:16px;display:flex;align-items:center;gap:13px;background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 8px 22px rgba(20,20,30,.05);">
-        <span style="width:38px;height:38px;border-radius:12px;background:#FFEDE4;display:grid;place-items:center;font-size:19px;">🏆</span>
-        <div style="flex:1;"><div style="font-weight:700;font-size:13.5px;color:#2B2B2B;">Цель недели</div><div style="font-weight:600;font-size:11.5px;color:#6A6E75;margin-top:1px;">5 из 7 занятий · ещё 2 дня</div></div>
-        <span style="font-weight:800;font-size:13px;color:#B54E2F;">+50 XP</span>
-      </div>
-    </div>
-  
-</div>
-<div class="screen" id="scr14" data-name="Нет сети">
+    <section class="aisy-achievements__level" aria-label="Уровень и баллы">
+      <strong id="aisy_achievements_points">Проверяем баллы…</strong>
+      <span id="aisy_achievements_level"></span>
+      <progress id="aisy_achievements_progress" max="50" value="0" aria-label="Прогресс до следующего уровня"></progress>
+      <p id="aisy_achievements_modules">Проверяем занятия…</p>
+    </section>
+    <section id="gm_album" class="gm-album" aria-labelledby="gm_album_title" data-state="unavailable">
+      <h2 id="gm_album_title">Грамматические цели</h2>
+      <p id="gm_album_status" role="status" aria-live="polite">Проверим коллекцию после подключения.</p>
+      <ul id="gm_album_list" class="gm-album__list"></ul>
+    </section>
+    <h2>Достижения</h2>
+    <ul id="aisy_achievements_list" class="aisy-achievements__list" aria-live="polite"><li>Загружаем альбом…</li></ul>
+  </main>
+</div><div class="screen" id="scr14" data-name="Нет сети">
 
     <div style="position:absolute;top:0;left:0;right:0;height:52px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 28px 7px;z-index:6;">
       <span style="font-weight:700;font-size:15px;color:#2B2B2B;">9:41</span>
@@ -886,7 +921,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
       <button style="margin-top:26px;width:100%;max-width:230px;height:52px;border:none;background:linear-gradient(135deg,#FFA570,#F2683F);border-radius:16px;font-family:Manrope;font-weight:700;font-size:15px;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 12px 24px rgba(242,104,63,.3);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Повторить</button>
       <button style="margin-top:12px;width:100%;max-width:230px;height:48px;border:none;background:transparent;font-family:Manrope;font-weight:700;font-size:14px;color:#6A6E75;cursor:pointer;">Учить офлайн</button>
     </div>
-  
+
 </div>
 <div class="screen" id="scr15" data-name="Пусто">
 
@@ -917,7 +952,7 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
         <div class="navit"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#A59C8D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/></svg><span style="font-weight:700;font-size:10.5px;color:#6F695E;">Профиль</span></div>
       </div>
     </div>
-  
+
 </div>
 <!-- word popover (floating) -->
     <dialog id="r_pop" class="reading-word-popover" role="dialog" aria-modal="true" aria-labelledby="r_word" aria-describedby="r_tr" tabindex="-1">
@@ -929,10 +964,19 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
         </div>
       </div>
       <div id="r_tr" class="reading-word-popover__translation" role="status" aria-live="polite" aria-atomic="true">перевод…</div>
+      <div id="r_pos" class="reading-word-popover__part" hidden></div>
       <div class="reading-word-popover__actions">
         <button type="button" class="sq reading-word-popover__action reading-word-popover__action--learn" onclick="r_add('learn')">+ Учить</button>
         <button type="button" class="sq reading-word-popover__action reading-word-popover__action--known" onclick="r_add('know')">✓ Знаю</button>
+        <button id="r_pop_save" type="button" class="sq reading-word-popover__action reading-word-popover__action--save" onclick="wAddLookedUpWord()" hidden>Добавить в мои слова</button>
       </div>
+      <button id="r_pop_dictionary" type="button" class="aisy-button aisy-button--secondary reading-word-popover__destination" data-reading-action="goto-dictionary" hidden>Открыть словарь</button>
+      <details id="r_meanings" hidden>
+        <summary id="r_meanings_label">Другие переводы</summary>
+        <p id="r_meaning_hint" class="reading-word-popover__hint">Перевод зависит от предложения. Можно сохранить другой вариант:</p>
+        <div id="r_meaning_list"></div>
+        <a id="r_source" class="reading-word-popover__source" href="/dictionary-sources.html" target="_blank" rel="noopener" hidden>Источник: WikDict · CC BY-SA 4.0</a>
+      </details>
     </dialog>
 
 <section id="pwa_update" class="pwa-update aisy-surface" role="status" aria-live="polite" aria-atomic="true" aria-labelledby="pwa_update_title" aria-describedby="pwa_update_copy" hidden>
@@ -953,6 +997,31 @@ body{font-family:Manrope,system-ui,sans-serif;background:#e9ebef;display:flex;al
   <h2 id="account_action_global_title">Важно о данных</h2>
   <p id="account_action_global_copy"></p>
   <button id="account_action_global_dismiss" class="aisy-button" type="button">Понятно</button>
+</dialog>
+
+<dialog id="aisy_password_dialog" class="aisy-password-dialog" aria-labelledby="aisy_password_title" aria-describedby="aisy_password_intro">
+  <form method="dialog" id="aisy_password_form" novalidate>
+    <h2 id="aisy_password_title">Вход в Aisy</h2>
+    <p id="aisy_password_intro"></p>
+    <div id="aisy_password_fields" class="aisy-password-dialog__fields">
+      <label for="aisy_password_login">Логин</label>
+      <input id="aisy_password_login" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+      <p class="aisy-password-dialog__hint" id="aisy_login_hint" hidden>3–32 символа. Латинские буквы, цифры и подчёркивание. Начните с буквы или цифры.</p>
+      <label for="aisy_password_value">Пароль</label>
+      <input id="aisy_password_value" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <p class="aisy-password-dialog__hint" id="aisy_password_hint" hidden>12–128 символов. Сохраните пароль в безопасном месте.</p>
+      <div id="aisy_password_repeat_field" class="aisy-password-dialog__repeat" hidden>
+        <label for="aisy_password_repeat">Повторите пароль</label>
+        <input id="aisy_password_repeat" type="password" autocomplete="new-password" maxlength="256">
+      </div>
+    </div>
+    <p id="aisy_password_status" class="aisy-password-dialog__status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div class="aisy-password-dialog__actions">
+      <button id="aisy_password_submit" class="aisy-button" type="submit">Войти</button>
+      <button id="aisy_password_close" class="aisy-button aisy-button--secondary" type="button">Отмена</button>
+    </div>
+    <button id="aisy_password_switch" class="aisy-password-dialog__switch" type="button">Создать аккаунт Aisy</button>
+  </form>
 </dialog>
 
 <script type="module" src="/main.js"></script>

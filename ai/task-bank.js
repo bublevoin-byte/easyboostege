@@ -36,7 +36,9 @@ const task37Content = z.object({
 
 const task38Content = z.object({
   topic: z.string().trim().min(1).max(300),
+  surveyQuestion: z.string().trim().min(1).max(500).optional(),
   rows: z.array(z.tuple([z.string().trim().min(1).max(160), z.number().int().min(0).max(100)])).min(3).max(8),
+  plan: z.array(z.string().trim().min(1).max(500)).length(5).optional(),
 }).strict();
 
 const CONTENT_SCHEMAS = Object.freeze({
@@ -71,7 +73,9 @@ export function assignmentFor(operation, content) {
   if (operation === 'writing_task_37') {
     return { from: parsed.from, stimulus: parsed.stim, questionsTopic: parsed.ask };
   }
-  return { topic: parsed.topic, rows: parsed.rows.map(([label, percent]) => ({ label, percent })) };
+  return { topic: parsed.topic, ...(parsed.surveyQuestion ? { surveyQuestion: parsed.surveyQuestion } : {}),
+    rows: parsed.rows.map(([label, percent]) => ({ label, percent })),
+    ...(parsed.plan ? { plan: [...parsed.plan] } : {}) };
 }
 
 export const TASK_TYPE_FOR_OPERATION = Object.freeze({

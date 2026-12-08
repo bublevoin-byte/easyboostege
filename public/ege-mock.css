@@ -1,4 +1,18 @@
 /* Full EGE mock — strict Paper A presentation. Domain/timer state remains in the runners. */
+#frame {
+  --aisy-exam-inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --aisy-exam-inset-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --aisy-exam-inset-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+}
+
+/* The browser inset is already covered by the body padding. With an edge-to-edge WebView,
+   shorten the scrollport only by the additional native gesture area. */
+#frame > #scr16 {
+  --aisy-exam-native-bottom: max(0px, calc(var(--safe-area-inset-bottom, 0px) - env(safe-area-inset-bottom, 0px)));
+  height: calc(100% - var(--aisy-exam-native-bottom));
+  block-size: calc(100% - var(--aisy-exam-native-bottom));
+}
+
 .ege-mock {
   min-block-size: 100%;
   overflow-x: clip;
@@ -34,8 +48,9 @@
   grid-template-columns: var(--aisy-touch-target) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--aisy-space-2);
-  min-block-size: calc(76px + env(safe-area-inset-top));
-  padding: max(var(--aisy-space-3), env(safe-area-inset-top)) max(var(--aisy-space-3), env(safe-area-inset-right)) var(--aisy-space-3) max(var(--aisy-space-3), env(safe-area-inset-left));
+  min-block-size: calc(76px + var(--aisy-exam-inset-top));
+  padding: max(var(--aisy-space-3), var(--aisy-exam-inset-top)) max(var(--aisy-space-3), var(--aisy-exam-inset-right))
+    var(--aisy-space-3) max(var(--aisy-space-3), var(--aisy-exam-inset-left));
   border-block-end: 1px solid var(--aisy-color-border);
   background: color-mix(in srgb, var(--aisy-color-surface) 96%, transparent);
   box-shadow: var(--aisy-shadow-1);
@@ -79,9 +94,11 @@
 @keyframes ege-timer-pulse { to { transform: translateY(-2px); } }
 
 .ege-mock__body {
+  container: ege-page / inline-size;
   inline-size: 100%;
   margin-inline: auto;
-  padding: var(--aisy-space-5) max(var(--aisy-space-4), env(safe-area-inset-right)) max(132px, calc(116px + env(safe-area-inset-bottom))) max(var(--aisy-space-4), env(safe-area-inset-left));
+  padding: var(--aisy-space-5) max(var(--aisy-space-4), var(--aisy-exam-inset-right))
+    max(132px, calc(116px + env(safe-area-inset-bottom))) max(var(--aisy-space-4), var(--aisy-exam-inset-left));
 }
 
 .ege-mock__card {
@@ -208,6 +225,8 @@
 .ege-mock__result-sections, .ege-mock__result-history, .ege-mock__recommendations, .ege-mock__result-review { display: grid; gap: var(--aisy-space-2); margin: var(--aisy-space-3) 0 0; padding: 0; list-style: none; }
 .ege-mock__result-sections li, .ege-mock__result-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--aisy-space-1) var(--aisy-space-3); border: 1px solid var(--aisy-color-border); border-radius: var(--aisy-radius-control); background: var(--aisy-color-surface-muted); padding: var(--aisy-space-3); }
 .ege-mock__result-sections small { grid-column: 1 / -1; color: var(--aisy-color-text-muted); font-weight: 700; }
+.ege-mock__result-preliminary > strong,
+.ege-mock__result-preliminary > small { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .ege-mock__result-item details { border: 1px solid var(--aisy-color-border); border-radius: var(--aisy-radius-control); background: var(--aisy-color-surface); padding: var(--aisy-space-3); }
 .ege-mock__result-item summary { display: flex; align-items: center; cursor: pointer; font-weight: 850; }
 .ege-mock__result-item p { white-space: pre-wrap; }
@@ -226,10 +245,10 @@
 .ege-mock__confirm-primary { inline-size: 100%; min-block-size: var(--aisy-button-height); block-size: var(--aisy-button-height); }
 
 #frame[data-aisy-exam-chrome="true"] .ege-mock__top {
-  padding-inline-end: max(calc(var(--aisy-space-3) + var(--aisy-touch-target) + var(--aisy-space-2)), env(safe-area-inset-right));
+  padding-inline-end: calc(max(var(--aisy-space-3), var(--aisy-exam-inset-right)) + var(--aisy-touch-target) + var(--aisy-space-2));
 }
 #frame[data-aisy-exam-chrome="true"] > .asya-launcher {
-  inset: max(var(--aisy-space-3), env(safe-area-inset-top)) max(var(--aisy-space-3), env(safe-area-inset-right)) auto auto;
+  inset: max(var(--aisy-space-3), var(--aisy-exam-inset-top)) max(var(--aisy-space-3), var(--aisy-exam-inset-right)) auto auto;
   inline-size: var(--aisy-touch-target);
   min-inline-size: var(--aisy-touch-target);
   block-size: var(--aisy-touch-target);
@@ -247,8 +266,35 @@
 }
 #frame[data-aisy-exam-chrome="true"] > .asya-launcher svg { inline-size: 24px; block-size: 24px; }
 
+/* Exam navigation stays beside the work only when the work itself has enough room. */
+@media (min-width: 768px) {
+  .ege-mock__body { padding-inline: max(32px, var(--aisy-exam-inset-left)) max(32px, var(--aisy-exam-inset-right)); padding-block-start: 28px; }
+  .ege-mock__card { padding: 24px; }
+  .ege-mock__intro > :is(p, h2) { max-inline-size: 68ch; }
+  .ege-mock__task :is(.ege-mock__prompt, .ege-mock__criteria) { max-inline-size: 74ch; }
+  .ege-mock__layout, .ege-mock__side { align-items: start; gap: 24px; }
+  .ege-mock__task textarea { min-block-size: 260px; }
+  .ege-mock__result-item summary { padding-block: 8px; }
+}
+
+@container ege-page (min-width: 700px) {
+  .ege-mock__fields:has(> .ege-mock__field:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+}
+
+@container ege-page (min-width: 900px) {
+  .ege-mock__layout:has(> .ege-mock__task:first-child) { grid-template-columns: minmax(0, 1fr) 288px; }
+  .ege-mock__layout:has(> .ege-mock__task:first-child) > .ege-mock__side { gap: 16px; }
+  .ege-mock__side > .ege-mock__card { padding: 20px 16px; }
+  .ege-mock__side .ege-mock__sections { flex-wrap: wrap; overflow: visible; gap: 8px; }
+  .ege-mock__side .ege-mock__sections button { flex: 1 1 100px; padding-inline: 10px; }
+  .ege-mock__review { grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: 8px; }
+  .ege-mock__layout:has(> .ege-mock__side:first-child) > .ege-mock__side .ege-mock__progress { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .ege-mock__layout:has(> .ege-mock__side:first-child) > .ege-mock__task { max-inline-size: 900px; inline-size: 100%; justify-self: center; }
+  .ege-mock__result-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+
 @media (max-width: 359px) {
-  .ege-mock__top { grid-template-columns: var(--aisy-touch-target) minmax(0, 1fr); padding-inline: var(--aisy-space-2); }
+  .ege-mock__top { grid-template-columns: var(--aisy-touch-target) minmax(0, 1fr); padding-inline: max(var(--aisy-space-2), var(--aisy-exam-inset-left)) max(var(--aisy-space-2), var(--aisy-exam-inset-right)); }
   .ege-mock__timer { grid-column: 1 / -1; inline-size: 100%; }
   .ege-mock__facts { grid-template-columns: 1fr; }
   .ege-mock__review { grid-template-columns: repeat(4, minmax(0, 1fr)); }

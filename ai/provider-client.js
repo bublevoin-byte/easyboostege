@@ -16,6 +16,24 @@ import { createConcurrencyGate, runProviderFallback } from './provider-control.j
 // process, so a runner started alongside nothing still obeys the ceiling the deployment set.
 const gate = createConcurrencyGate(config.ai.maxConcurrentRequests);
 
+// Share the existing process gate with ordinary requests. An ACK is not completion:
+// a deferred caller holds this permit until the raw result is durably saved or its
+// local phase becomes explicitly uncertain/terminal. No provider key is exposed.
+export async function acquireWritingDeferredProviderPermit({ wait = true } = {}) {
+  if (!wait && gate.stats().active >= gate.stats().limit) return null;
+  let grant, rejectGrant, releaseHeld;
+  const acquired = new Promise((resolve, reject) => { grant = resolve; rejectGrant = reject; });
+  const held = new Promise(resolve => { releaseHeld = resolve; });
+  const occupation = gate.run(async () => {
+    let released = false;
+    grant({ release() { if (released) return; released = true; releaseHeld(); },
+      settled: () => occupation });
+    await held;
+  });
+  occupation.catch(rejectGrant);
+  return await acquired;
+}
+
 // The registry states what an operation needs; the environment states what the deployment allows.
 // The stricter of the two wins, so an operator can still clamp everything down in one place.
 function limitsFor(operation) {
@@ -57,6 +75,9 @@ async function askProvider({ url, key, model, name }, system, user, limits, {
           max_tokens: limits.maxTokens,
           messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }],
           ...(name === 'grok' && responseFormat ? { response_format: responseFormat } : {}),
+          ...(name === 'grok' && limits.reasoningEffort
+            && /^grok-4\.[567](?:-|$)/u.test(model)
+            ? { reasoning_effort: limits.reasoningEffort } : {}),
         }),
       });
       let body;

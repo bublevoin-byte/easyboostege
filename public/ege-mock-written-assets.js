@@ -62,10 +62,111 @@ async function controllingServiceWorkerSupportsExactAssets(serviceWorker, Messag
   });
 }
 
+async function verifyResponse(response, asset, digest) {
+  if (!response?.ok || response.status !== 200) throw Object.assign(new Error('EGE_MOCK_ASSET_FETCH_FAILED'), {
+    code: 'EGE_MOCK_ASSET_FETCH_FAILED', assetId: asset.id,
+  });
+  const contentType = String(response.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (contentType !== asset.mimeType) throw Object.assign(new Error('EGE_MOCK_ASSET_MIME_MISMATCH'), {
+    code: 'EGE_MOCK_ASSET_MIME_MISMATCH', assetId: asset.id,
+  });
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength !== asset.bytes || await digest(bytes, asset) !== asset.sha256) {
+    throw Object.assign(new Error('EGE_MOCK_ASSET_DIGEST_MISMATCH'), {
+      code: 'EGE_MOCK_ASSET_DIGEST_MISMATCH', assetId: asset.id,
+    });
+  }
+  return bytes;
+}
+
+function evidenceFor(form, manifest) {
+  return Object.freeze({
+    schema: 'ege-mock-written-assets-v1', identity: form.identity,
+    fingerprint: form.fingerprint, assetCount: manifest.length,
+  });
+}
+
+function hasFormEvidence(form, manifest, evidence) {
+  return evidence?.schema === 'ege-mock-written-assets-v1' && evidence.identity === form.identity
+    && evidence.fingerprint === form.fingerprint && evidence.assetCount === manifest.length;
+}
+
+function createPackagedAssetPreflight(fetcher, digest, urlApi) {
+  if (typeof fetcher !== 'function' || typeof urlApi?.createObjectURL !== 'function'
+    || typeof urlApi?.revokeObjectURL !== 'function') {
+    throw new TypeError('EGE_MOCK_WRITTEN_ASSET_DEPENDENCY_MISSING');
+  }
+  const controller = new AbortController();
+  let ready = null;
+  let preparing = null;
+
+  function release(urls) { urls.forEach((url) => urlApi.revokeObjectURL(url)); }
+
+  async function verifyPackagedAssets(form, manifest, name) {
+    const urls = new Map();
+    try {
+      for (const asset of manifest) {
+        if (!/^\/audio\/listening\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.mp3$/u.test(asset.path)) {
+          throw new TypeError('EGE_MOCK_WRITTEN_ASSET_PATH_INVALID');
+        }
+        const response = await fetcher(asset.path, {
+          cache: 'no-store', credentials: 'omit', mode: 'same-origin', redirect: 'error', signal: controller.signal,
+        });
+        const bytes = await verifyResponse(response, asset, digest);
+        controller.signal.throwIfAborted();
+        urls.set(asset.path, urlApi.createObjectURL(new Blob([bytes], { type: asset.mimeType })));
+      }
+      if (ready) release(ready.urls);
+      ready = { name, urls, evidence: evidenceFor(form, manifest) };
+      return ready.evidence;
+    } catch (error) {
+      release(urls);
+      throw error;
+    }
+  }
+
+  async function preflight(form) {
+    controller.signal.throwIfAborted();
+    const manifest = egeMockWrittenAssetManifest(form);
+    const name = egeMockAssetCacheName(form);
+    if (ready?.name === name) return ready.evidence;
+    if (preparing) {
+      if (preparing.name === name) return preparing.promise;
+      throw new Error('EGE_MOCK_ASSET_PREFLIGHT_MISMATCH');
+    }
+    const promise = verifyPackagedAssets(form, manifest, name).finally(() => { preparing = null; });
+    preparing = { name, promise };
+    return promise;
+  }
+
+  async function isReady(form, evidence) {
+    const manifest = egeMockWrittenAssetManifest(form);
+    if (!hasFormEvidence(form, manifest, evidence)) return false;
+    // Packaged audio is present after a WebView restart even without a PWA cache.
+    try { await preflight(form); return true; }
+    catch { return false; }
+  }
+
+  function assetUrl(form, path) {
+    const url = ready?.name === egeMockAssetCacheName(form) ? ready.urls.get(path) : null;
+    if (!url) throw new Error('EGE_MOCK_WRITTEN_ASSET_PATH_INVALID');
+    return url;
+  }
+
+  function dispose() {
+    controller.abort();
+    if (ready) release(ready.urls);
+    ready = null;
+  }
+
+  return Object.freeze({ preflight, isReady, assetUrl, dispose });
+}
+
 function createEgeMockAssetPreflight(options = {}) {
   const fetcher = options.fetch || globalThis.fetch?.bind(globalThis);
-  const cacheStorage = options.cacheStorage || globalThis.caches;
   const digest = options.digest || sha256;
+  if (options.packagedAndroid) return createPackagedAssetPreflight(fetcher, digest, options.urlApi || globalThis.URL);
+  const cacheStorage = options.cacheStorage || globalThis.caches;
   const lockManager = options.lockManager || globalThis.navigator?.locks;
   const playbackControl = options.playbackControl || (() => controllingServiceWorkerSupportsExactAssets(
     options.serviceWorker || globalThis.navigator?.serviceWorker, options.MessageChannel || globalThis.MessageChannel,
@@ -74,40 +175,18 @@ function createEgeMockAssetPreflight(options = {}) {
     throw new TypeError('EGE_MOCK_WRITTEN_ASSET_DEPENDENCY_MISSING');
   }
 
-  function evidenceFor(form, manifest) {
-    return Object.freeze({
-      schema: 'ege-mock-written-assets-v1', identity: form.identity,
-      fingerprint: form.fingerprint, assetCount: manifest.length,
-    });
-  }
-
   async function cacheReady(form, manifest) {
     const cache = await cacheStorage.open(egeMockAssetCacheName(form));
     try {
       for (const asset of manifest) {
         const response = await cache.match(egeMockAssetPlaybackUrl(form, asset.path));
         if (!response) return false;
-        await verifyResponse(response, asset);
+        await verifyResponse(response, asset, digest);
       }
       return true;
     } catch (_) { return false; }
   }
 
-  async function verifyResponse(response, asset) {
-    if (!response?.ok || response.status !== 200) throw Object.assign(new Error('EGE_MOCK_ASSET_FETCH_FAILED'), {
-      code: 'EGE_MOCK_ASSET_FETCH_FAILED', assetId: asset.id,
-    });
-    const contentType = String(response.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (contentType !== asset.mimeType) throw Object.assign(new Error('EGE_MOCK_ASSET_MIME_MISMATCH'), {
-      code: 'EGE_MOCK_ASSET_MIME_MISMATCH', assetId: asset.id,
-    });
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength !== asset.bytes || await digest(bytes, asset) !== asset.sha256) {
-      throw Object.assign(new Error('EGE_MOCK_ASSET_DIGEST_MISMATCH'), {
-        code: 'EGE_MOCK_ASSET_DIGEST_MISMATCH', assetId: asset.id,
-      });
-    }
-  }
 
   async function preflight(form) {
     const manifest = egeMockWrittenAssetManifest(form);
@@ -125,7 +204,7 @@ function createEgeMockAssetPreflight(options = {}) {
         for (const asset of manifest) {
           const response = await fetcher(asset.path, { cache: 'no-store', credentials: 'same-origin' });
           const cacheCopy = response.clone();
-          await verifyResponse(response, asset);
+          await verifyResponse(response, asset, digest);
           await cache.put(egeMockAssetPlaybackUrl(form, asset.path), cacheCopy);
         }
       } catch (error) {
@@ -138,12 +217,11 @@ function createEgeMockAssetPreflight(options = {}) {
 
   async function isReady(form, evidence) {
     const manifest = egeMockWrittenAssetManifest(form);
-    if (evidence?.schema !== 'ege-mock-written-assets-v1' || evidence.identity !== form.identity
-      || evidence.fingerprint !== form.fingerprint || evidence.assetCount !== manifest.length) return false;
+    if (!hasFormEvidence(form, manifest, evidence)) return false;
     return Boolean(await playbackControl()) && cacheReady(form, manifest);
   }
 
-  return Object.freeze({ isReady, preflight });
+  return Object.freeze({ isReady, preflight, assetUrl: egeMockAssetPlaybackUrl });
 }
 
 export {

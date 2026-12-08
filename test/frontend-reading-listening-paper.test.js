@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {normalizePersonalVocabularyCards} from '../public/vocabulary-domain.js';
 
 const [html, styles, reading, listening, serviceWorker, app] = await Promise.all([
   fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
@@ -19,7 +20,7 @@ function screenMarkup(id) {
   return html.slice(start, end === -1 ? html.length : end);
 }
 
-function runReadingWordSave(lookupState, translation, {
+async function runReadingWordSave(lookupState, translation, {
   selectionOwner = 'owner-a', selectionGeneration = 0, activeOwner = 'owner-a', activeGeneration = 0,
 } = {}) {
   const calls = { close: 0, save: 0, upsert: 0, sync: 0, toast: 0 };
@@ -34,16 +35,18 @@ function runReadingWordSave(lookupState, translation, {
     KINDS: ['task10', 'task11', 'task12_18'],
     S: { personalWords: [], personalWordTombstones: [], wstatus: {} },
     closeReadingWordPopover() { calls.close += 1; },
-    document: { getElementById: (id) => elements[id] || null },
+    document: { getElementById: (id) => elements[id] || null,dispatchEvent:()=>true },
+    CustomEvent:class{},
     full: null,
     currentOwnerBinding: () => ({ username: activeOwner, generation: activeGeneration }),
     normalizeVocabularyWord: (word) => word,
+    normalizePersonalVocabularyCards,
     personalVocabularyCardId: (word) => `card:${word}`,
     readingDictionarySelection: () => ({
       word: 'many', context: 'Many students read every day.', owner: selectionOwner, ownerGeneration: selectionGeneration,
     }),
     readingModule: { sourceContextFromSets: () => ({ source: 'reading' }) },
-    save() { calls.save += 1; },
+    saveDictionaryWordEdit() { calls.save += 1;return true; },
     srsRecordVocabularyOutcome() {},
     toast() { calls.toast += 1; },
     training: { set: { id: 'set-1' } },
@@ -51,9 +54,9 @@ function runReadingWordSave(lookupState, translation, {
     wBase: (word) => word,
     wSync() { calls.sync += 1; },
   });
-  const source = reading.match(/function r_add\(status\)\{[\s\S]*?\r?\n\}/u)[0];
+  const source = reading.match(/async function r_add\(status\)\{[\s\S]*?\r?\n\}/u)[0];
   vm.runInContext(`${source}\nthis.r_add=r_add;`, context);
-  context.r_add('learn');
+  await context.r_add('learn');
   return calls;
 }
 
@@ -138,30 +141,30 @@ test('Reading word lookup is a native modal with complete boundary focus contain
     'top-layer dialog follows the centered phone vertically with vh fallback then dvh');
 });
 
-test('Reading saves a word only from an explicit online or built-in dictionary result', () => {
+test('Reading saves a word only from an explicit online or built-in dictionary result', async () => {
   for (const state of ['loading', 'error']) {
-    const calls = runReadingWordSave(state, state === 'loading' ? 'перевод…' : 'Сервис временно недоступен.');
+    const calls = await runReadingWordSave(state, state === 'loading' ? 'перевод…' : 'Сервис временно недоступен.');
     assert.deepEqual(calls, { close: 0, save: 0, upsert: 0, sync: 0, toast: 0 },
       `${state} is not a translation result and must not become owner vocabulary data`);
   }
 
-  const online = runReadingWordSave('online', 'многие онлайн');
+  const online = await runReadingWordSave('online', 'многие онлайн');
   assert.equal(online.upsert, 1);
   assert.equal(online.card.translation, 'многие онлайн');
   assert.equal(online.save, 1);
 
-  const builtIn = runReadingWordSave('builtin', 'многие · офлайн-словарь');
+  const builtIn = await runReadingWordSave('builtin', 'многие · офлайн-словарь');
   assert.equal(builtIn.upsert, 1);
   assert.equal(builtIn.card.translation, 'многие');
   assert.equal(builtIn.save, 1);
 
-  const staleOwner = runReadingWordSave('online', 'чужой перевод', {
+  const staleOwner = await runReadingWordSave('online', 'чужой перевод', {
     selectionOwner: 'owner-a', activeOwner: 'owner-b', activeGeneration: 3,
   });
   assert.deepEqual(staleOwner, { close: 0, save: 0, upsert: 0, sync: 0, toast: 0 },
     'a completed lookup cannot save into a different active owner');
 
-  const savingSource = reading.match(/function r_add\(status\)\{[\s\S]*?\r?\n\}/u)[0];
+  const savingSource = reading.match(/async function r_add\(status\)\{[\s\S]*?\r?\n\}/u)[0];
   assert.doesNotMatch(savingSource, /translation\.includes/u,
     'display-copy substrings are not dictionary authority');
 });

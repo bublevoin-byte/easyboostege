@@ -4,6 +4,7 @@ import express from 'express';
 import { EGE_MOCK_FORM_ID, EGE_MOCK_FORM_REVISION, getEgeMockPublicForm } from '../ege-mock/catalog.js';
 import { egeMockPublicFormWithPolicy } from '../ege-mock/policy.js';
 import { bindResponseOwner, requireExpectedOwner } from '../middleware/expected-owner.js';
+import { sendSpeakingAwareResult } from '../middleware/speaking-estimate-client.js';
 import {
   egeMockAssessmentRunSchema,
   egeMockAttemptIdSchema,
@@ -118,7 +119,7 @@ export function createEgeMockRoutes({
           requestHash: requestHash('start', null, input.body),
         }, repositoryOptions);
         res.setHeader('Cache-Control', 'no-store');
-        return res.status(result.created ? 201 : 200).json(result);
+        return sendSpeakingAwareResult(req, res, result, result.created ? 201 : 200);
       } catch (error) { return sendAttemptError(error, res, next); }
     });
 
@@ -129,7 +130,7 @@ export function createEgeMockRoutes({
       const attempt = await syncReconciledSpeaking(
         req.user, await db.getCurrentEgeMockAttempt(req.user, repositoryOptions),
       );
-      return res.json({ attempt });
+      return sendSpeakingAwareResult(req, res, { attempt });
     } catch (error) { return sendAttemptError(error, res, next); }
   });
 
@@ -141,7 +142,7 @@ export function createEgeMockRoutes({
     try {
       bindResponseOwner(res, req.user);
       res.setHeader('Cache-Control', 'no-store');
-      return res.json(await db.getEgeMockHistory(req.user, {
+      return sendSpeakingAwareResult(req, res, await db.getEgeMockHistory(req.user, {
         ...repositoryOptions,
         ...(includeAttemptId ? { includeAttemptId } : {}),
       }));
@@ -157,7 +158,7 @@ export function createEgeMockRoutes({
       if (!attempt) return res.status(404).json({ error: { code: 'EGE_MOCK_ATTEMPT_NOT_FOUND', message: 'Попытка не найдена.' } });
       bindResponseOwner(res, req.user);
       res.setHeader('Cache-Control', 'no-store');
-      return res.json({ attempt });
+      return sendSpeakingAwareResult(req, res, { attempt });
     } catch (error) { return sendAttemptError(error, res, next); }
   });
 
@@ -184,7 +185,7 @@ export function createEgeMockRoutes({
           await db.syncEgeMockSpeakingBridge(req.user, req.params.attemptId, repositoryOptions);
         }
         res.setHeader('Cache-Control', 'no-store');
-        return res.json(result);
+        return sendSpeakingAwareResult(req, res, result);
       } catch (error) { return sendAttemptError(error, res, next); }
     });
   }
@@ -214,7 +215,7 @@ export function createEgeMockRoutes({
         );
         if (command.finalized) {
           res.setHeader('Cache-Control', 'no-store');
-          return res.json(command.response);
+          return sendSpeakingAwareResult(req, res, command.response);
         }
         const attempt = await db.getEgeMockAttempt(req.user, req.params.attemptId, repositoryOptions);
         if (!attempt) return res.status(404).json({ error: { code: 'EGE_MOCK_ATTEMPT_NOT_FOUND', message: 'Попытка не найдена.' } });
@@ -223,7 +224,7 @@ export function createEgeMockRoutes({
           req.user, req.params.attemptId, candidate, repositoryOptions,
         );
         res.setHeader('Cache-Control', 'no-store');
-        return res.json(result);
+        return sendSpeakingAwareResult(req, res, result);
       } catch (error) {
         if (process.env.NODE_ENV === 'test') console.error(error?.stack || error);
         return sendAttemptError(error, res, next);
@@ -240,7 +241,7 @@ export function createEgeMockRoutes({
         if (!result) return res.status(404).json({ error: { code: 'EGE_MOCK_ATTEMPT_NOT_FOUND', message: 'Попытка не найдена.' } });
         bindResponseOwner(res, req.user);
         res.setHeader('Cache-Control', 'no-store');
-        return res.json(result);
+        return sendSpeakingAwareResult(req, res, result);
       } catch (error) { return sendAttemptError(error, res, next); }
     });
 

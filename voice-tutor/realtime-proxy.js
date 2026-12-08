@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { asyaConversationInstructions, ASYA_CONVERSATION_PROMPT_VERSION, ASYA_MAX_TEXT_TURNS, ASYA_MAX_TEXT_CHARS } from './conversation.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { buildVoiceTutorRealtimeInstructions, VOICE_TUTOR_PROMPT_VERSION } from './prompt.js';
 
@@ -18,6 +19,9 @@ function ticketHash(ticket) {
 const MAX_SESSION_BYTES = 81_920;
 const MAX_FRAME_BYTES = 262_144;
 const MAX_AUDIO_CHUNK_BYTES = 24_000;
+// Provider output chunks are not microphone input frames. This equals the browser's
+// 131072-character base64 limit while retaining separate per-session byte accounting.
+const MAX_PROVIDER_AUDIO_CHUNK_BYTES = 98_304;
 const MAX_TOOL_BYTES = 1_024;
 const MAX_PROVIDER_TOOL_RESPONSES = 8;
 const MAX_EVENTS_PER_SECOND = 120;
@@ -31,6 +35,7 @@ const SAFE_TICKET = /^[A-Za-z0-9_-]{32,128}$/u;
 const PEDAGOGY_TYPES = new Set(['diagnosis_complete', 'explanation_complete', 'check_answer', 'transfer_answer']);
 const PEDAGOGY_STATES = new Set(['diagnose', 'explain', 'micro_check', 'transfer_task', 'resolved', 'fallback', 'ended']);
 const PASSIVE_PROVIDER_EVENTS = new Set([
+  'ping',
   'session.created', 'session.updated', 'conversation.created', 'conversation.item.added', 'conversation.item.created',
   'conversation.item.truncated', 'input_audio_buffer.committed', 'input_audio_buffer.cleared',
   'input_audio_buffer.speech_started', 'input_audio_buffer.speech_stopped',
@@ -67,7 +72,7 @@ function pedagogyTool() {
   return {
     type: 'function',
     name: 'advance_pedagogy',
-    description: 'Передать серверу завершение шага или ответ ученика для canonical проверки.',
+    description: 'Передать серверу завершение шага или дословный ответ ученика для проверки. Не исправлять, не дополнять и не придумывать ответ.',
     parameters: {
       type: 'object',
       properties: {
@@ -80,8 +85,8 @@ function pedagogyTool() {
   };
 }
 
-export function buildVoiceTutorProxySessionUpdate({ capsule, model, voice }) {
-  if (!capsule || !immutableModel(model) || !SAFE_VOICE.test(String(voice || ''))) {
+export function buildVoiceTutorProxySessionUpdate({ capsule, model, voice, sessionKind = 'error_tutor' }) {
+  if ((sessionKind !== 'conversation' && !capsule) || !immutableModel(model) || !SAFE_VOICE.test(String(voice || ''))) {
     throw Object.assign(new Error('VOICE_TUTOR_PROVIDER_NOT_CONFIGURED'), { code: 'VOICE_TUTOR_PROVIDER_NOT_CONFIGURED' });
   }
   const event = {
@@ -89,13 +94,13 @@ export function buildVoiceTutorProxySessionUpdate({ capsule, model, voice }) {
     session: {
       model,
       voice,
-      instructions: buildVoiceTutorRealtimeInstructions(capsule),
+      instructions: sessionKind === 'conversation' ? asyaConversationInstructions() : buildVoiceTutorRealtimeInstructions(capsule),
       reasoning: { effort: 'high' },
       audio: {
         input: { format: { type: VOICE_TUTOR_AUDIO.codec, rate: VOICE_TUTOR_AUDIO.sampleRate }, transport: 'json' },
         output: { format: { type: VOICE_TUTOR_AUDIO.codec, rate: VOICE_TUTOR_AUDIO.sampleRate }, transport: 'json' },
       },
-      tools: [pedagogyTool()],
+      tools: sessionKind === 'conversation' ? [] : [pedagogyTool()],
       turn_detection: { type: 'server_vad' },
     },
   };
@@ -113,6 +118,10 @@ export function decodedPcm16Bytes(value, { maxBytes = MAX_AUDIO_CHUNK_BYTES } = 
   if (!decoded.length || decoded.length > maxBytes || decoded.length % VOICE_TUTOR_AUDIO.bytesPerSample !== 0
     || decoded.toString('base64') !== value) return null;
   return decoded.length;
+}
+
+function providerPcm16Bytes(value) {
+  return decodedPcm16Bytes(value, { maxBytes: MAX_PROVIDER_AUDIO_CHUNK_BYTES });
 }
 
 function publicPolicyBlock(policy = {}) {
@@ -163,10 +172,30 @@ function providerItemId(message) {
   return SAFE_ID.test(value) ? value : null;
 }
 
+// xAI 2.0 sends this application-level heartbeat before session.updated too.
+// Keep the correlation id on the provider connection; it is not browser data.
+export function providerHeartbeatReply(message) {
+  if (!message || message.type !== 'ping' || Object.keys(message).length !== 4
+    || !Object.keys(message).every(key => ['type', 'event_id', 'timestamp', 'previous_item_id'].includes(key))
+    || typeof message.event_id !== 'string' || !SAFE_ID.test(message.event_id)
+    || !Number.isSafeInteger(message.timestamp) || message.timestamp < 0
+    || !(message.previous_item_id === null
+      || (typeof message.previous_item_id === 'string' && SAFE_ID.test(message.previous_item_id)))) return null;
+  return { type: 'pong', event_id: message.event_id };
+}
+
+function validProviderUsage(usage) {
+  return usage && typeof usage === 'object' && !Array.isArray(usage)
+    && ['input_tokens', 'output_tokens', 'total_tokens'].every(key => (
+      Number.isSafeInteger(usage[key]) && usage[key] >= 0 && usage[key] <= 1_000_000_000
+    ));
+}
+
 function validProviderEvent(message) {
   if (!message || typeof message.type !== 'string' || !PASSIVE_PROVIDER_EVENTS.has(message.type)) return false;
+  if (message.type === 'ping') return providerHeartbeatReply(message) !== null;
   if (message.type === 'response.output_audio.delta' || message.type === 'response.audio.delta') {
-    return providerResponseId(message) != null && decodedPcm16Bytes(message.delta) != null;
+    return providerResponseId(message) != null && providerPcm16Bytes(message.delta) != null;
   }
   if (message.type === 'response.function_call_arguments.done') {
     return providerResponseId(message) != null && providerPedagogyEvent(message) != null;
@@ -189,12 +218,15 @@ function validProviderEvent(message) {
     if (providerResponseId(message) == null) return false;
     if (message.type === 'response.output_item.done' && providerItemId(message) == null) return false;
   }
-  if (message.type === 'response.done' && message.response?.usage != null) {
-    const usage = message.response.usage;
-    if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return false;
-    for (const key of ['input_tokens', 'output_tokens', 'total_tokens']) {
-      if (!Number.isSafeInteger(usage[key]) || usage[key] < 0 || usage[key] > 1_000_000_000) return false;
-    }
+  if (message.type === 'response.done') {
+    const usage = message.usage, nested = message.response?.usage;
+    // xAI 2.0 supplies top-level usage and an empty response.usage object.
+    // Older supported responses use the populated nested form.
+    if (usage != null && !validProviderUsage(usage)) return false;
+    const emptyNested = nested && typeof nested === 'object' && !Array.isArray(nested) && Object.keys(nested).length === 0;
+    if (nested != null && !(emptyNested && usage != null) && !validProviderUsage(nested)) return false;
+    if (usage != null && nested != null && !emptyNested
+      && ['input_tokens', 'output_tokens', 'total_tokens'].some(key => usage[key] !== nested[key])) return false;
   }
   if (message.type.endsWith('transcript.delta') || message.type.endsWith('transcription.updated')
     || message.type.endsWith('transcription.completed')) {
@@ -247,7 +279,7 @@ function publicProviderEvent(message) {
   return null;
 }
 
-function validBrowserEvent(message) {
+function validBrowserEvent(message, conversation = false) {
   if (!message || typeof message.type !== 'string') return null;
   if (message.type === 'input_audio_buffer.append') {
     const bytes = decodedPcm16Bytes(message.audio);
@@ -261,6 +293,16 @@ function validBrowserEvent(message) {
     return Object.keys(message).length === 4 && SAFE_ID.test(String(message.item_id || ''))
       && message.content_index === 0 && Number.isInteger(message.audio_end_ms)
       && message.audio_end_ms >= 0 && message.audio_end_ms <= 60_000 ? {} : null;
+  }
+  if (conversation && message.type === 'conversation.item.create') {
+    const item = message.item;
+    const content = item?.content;
+    if (Object.keys(message).length !== 2 || !item || Object.keys(item).length !== 3
+      || item.type !== 'message' || item.role !== 'user' || !Array.isArray(content) || content.length !== 1
+      || Object.keys(content[0] || {}).length !== 2 || content[0].type !== 'input_text'
+      || typeof content[0].text !== 'string' || !content[0].text.trim()
+      || content[0].text.length > ASYA_MAX_TEXT_CHARS) return null;
+    return { textTurn: true };
   }
   if (message.type === 'conversation.item.create') {
     const item = message.item;
@@ -314,6 +356,8 @@ export function createVoiceTutorRealtimeProxy({
   policy = () => ({}),
   authorize = async () => true,
   resolveCapsule = async (_username, capsule) => capsule,
+  authorizeConversation = async () => false,
+  authorizeConversationText = async () => false,
   now = () => new Date(),
   webSocketFactory = (url, options) => new WebSocket(url, options),
   providerHandshakeTimeoutMs = 10_000,
@@ -462,6 +506,7 @@ export function createVoiceTutorRealtimeProxy({
         provider: 'xai',
         model,
         promptVersion: VOICE_TUTOR_PROMPT_VERSION,
+        conversationPromptVersion: ASYA_CONVERSATION_PROMPT_VERSION,
       });
     } catch {
       browserSocket.close(1008, 'ticket rejected');
@@ -472,9 +517,12 @@ export function createVoiceTutorRealtimeProxy({
       return;
     }
 
+    const isConversation = consumed.session.session_kind === 'conversation';
     let resolvedCapsule;
     try {
-      resolvedCapsule = await resolveCapsule(authenticated.username, consumed.capsule);
+      if (isConversation) {
+        if (consumed.capsule || !await authorizeConversation(authenticated.username)) throw new Error('conversation unavailable');
+      } else resolvedCapsule = await resolveCapsule(authenticated.username, consumed.capsule);
     } catch {
       await finalizeBeforeProvider(consumed.session, 'context_rebuild_failed', 'context unavailable');
       return;
@@ -485,7 +533,7 @@ export function createVoiceTutorRealtimeProxy({
     }
     let sessionUpdate;
     try {
-      sessionUpdate = buildVoiceTutorProxySessionUpdate({ capsule: resolvedCapsule, model, voice });
+      sessionUpdate = buildVoiceTutorProxySessionUpdate({ capsule: resolvedCapsule, model, voice, sessionKind: isConversation ? 'conversation' : 'error_tutor' });
     } catch {
       await finalizeBeforeProvider(consumed.session, 'session_config_invalid', 'session unavailable');
       return;
@@ -526,12 +574,14 @@ export function createVoiceTutorRealtimeProxy({
       username: authenticated.username,
       sessionId: consumed.session.id,
       providerCalls,
-      acceptingToolCalls: true,
+      acceptingToolCalls: !isConversation,
     };
     active.add(connection);
     activeBySession.set(key, connection);
     let finalized = false;
     let cleanRequested = false;
+    let textTurns = 0;
+    let pendingTextResponse = false;
     let providerAcknowledged = false;
     let providerReady = false;
     let learnerTurnRequired = false;
@@ -584,9 +634,9 @@ export function createVoiceTutorRealtimeProxy({
       if (publicPolicyBlock(policy())) return void finalize({ confirmed: false, reason: 'kill_switch' });
       if (authorizationCheckRunning) return;
       authorizationCheckRunning = true;
-      void Promise.resolve(authorize(authenticated.username))
+      void Promise.all([authorize(authenticated.username), isConversation ? authorizeConversation(authenticated.username) : true])
         .then((allowed) => {
-          if (!allowed) return finalize({ confirmed: false, reason: 'authorization_revoked' });
+          if (!allowed.every(Boolean)) return finalize({ confirmed: false, reason: 'authorization_revoked' });
           return undefined;
         })
         .catch(() => finalize({ confirmed: false, reason: 'authorization_check_failed' }))
@@ -630,6 +680,11 @@ export function createVoiceTutorRealtimeProxy({
       }
       const message = jsonObject(raw);
       if (!validProviderEvent(message)) return void finalize({ confirmed: false, reason: 'provider_contract_invalid' });
+      if (message.type === 'ping') {
+        if (providerSocket.bufferedAmount > MAX_BUFFERED_BYTES) return void finalize({ confirmed: false, reason: 'provider_backpressure' });
+        if (providerSocket.readyState === WebSocket.OPEN) providerSocket.send(JSON.stringify(providerHeartbeatReply(message)));
+        return;
+      }
       if (message.type === 'session.updated') {
         if (providerAcknowledged) return void finalize({ confirmed: false, reason: 'provider_order_invalid' });
         providerAcknowledged = true;
@@ -647,6 +702,9 @@ export function createVoiceTutorRealtimeProxy({
       }
       if (!providerReady && !['session.created', 'conversation.created'].includes(message.type)) {
         return void finalize({ confirmed: false, reason: 'provider_order_invalid' });
+      }
+      if (isConversation && (message.type.startsWith('response.function_call_') || message.item?.type === 'function_call')) {
+        return void finalize({ confirmed: false, reason: 'conversation_tool_rejected' });
       }
       if (message.type === 'response.output_item.added' && message.item?.type === 'function_call') {
         const callId = String(message.item.call_id);
@@ -672,7 +730,7 @@ export function createVoiceTutorRealtimeProxy({
         call.event = event;
       }
       if (message.type === 'response.output_audio.delta' || message.type === 'response.audio.delta') {
-        outputAudioBytes += decodedPcm16Bytes(message.delta);
+        outputAudioBytes += providerPcm16Bytes(message.delta);
         if (inputAudioBytes + outputAudioBytes > maxAudioBytes) return void finalize({ confirmed: false, reason: 'audio_quota_limit' });
       }
       const publicEvent = publicProviderEvent(message);
@@ -684,7 +742,16 @@ export function createVoiceTutorRealtimeProxy({
       void finalize({ confirmed: cleanRequested && code === 1000, reason: cleanRequested && code === 1000 ? 'completed' : 'provider_disconnect' });
     });
 
+    let browserMessageQueue = Promise.resolve();
+    let queuedBrowserBytes = 0;
+    let queuedBrowserEvents = 0;
     browserSocket.on('message', (data, isBinary) => {
+      const queueBytes = data.length;
+      queuedBrowserBytes += queueBytes; queuedBrowserEvents += 1;
+      if (queuedBrowserBytes > MAX_BUFFERED_BYTES || queuedBrowserEvents > MAX_EVENTS_PER_SECOND) {
+        void finalize({ confirmed: false, reason: 'browser_backpressure' }); return;
+      }
+      browserMessageQueue = browserMessageQueue.then(async () => {
       if (finalized || isBinary || !providerReady || publicPolicyBlock(policy())) return void finalize({ confirmed: false, reason: isBinary ? 'unexpected_binary' : 'client_order_or_policy' });
       const observed = Date.now();
       if (observed - eventWindowAt >= 1_000) { eventWindowAt = observed; eventCount = 0; }
@@ -692,8 +759,19 @@ export function createVoiceTutorRealtimeProxy({
       if (eventCount > MAX_EVENTS_PER_SECOND) return void finalize({ confirmed: false, reason: 'rate_limit' });
       const raw = data.toString('utf8');
       const message = jsonObject(raw);
-      const accepted = validBrowserEvent(message);
+      const accepted = validBrowserEvent(message, isConversation);
       if (!accepted) return void finalize({ confirmed: false, reason: 'client_contract_invalid' });
+      if (isConversation && accepted.textTurn) {
+        if (!await authorizeConversationText(authenticated.username)) return void finalize({ confirmed: false, reason: 'text_consent_revoked' });
+        if (finalized) return;
+        if (textTurns >= ASYA_MAX_TEXT_TURNS || pendingTextResponse) return void finalize({ confirmed: false, reason: 'conversation_turn_limit' });
+        textTurns += 1;
+        pendingTextResponse = true;
+      }
+      if (isConversation && message.type === 'response.create') {
+        if (!pendingTextResponse) return void finalize({ confirmed: false, reason: 'client_order_or_policy' });
+        pendingTextResponse = false;
+      }
       if (accepted.clean) {
         cleanRequested = true;
         if (providerSocket.readyState === WebSocket.OPEN) providerSocket.close(1000);
@@ -714,6 +792,8 @@ export function createVoiceTutorRealtimeProxy({
       }
       if (providerSocket.bufferedAmount > MAX_BUFFERED_BYTES) return void finalize({ confirmed: false, reason: 'provider_backpressure' });
       if (providerSocket.readyState === WebSocket.OPEN) providerSocket.send(raw);
+      }).catch(() => finalize({ confirmed: false, reason: 'authorization_check_failed' }))
+        .finally(() => { queuedBrowserBytes -= queueBytes; queuedBrowserEvents -= 1; });
     });
     browserSocket.on('error', () => { void finalize({ confirmed: false, reason: 'browser_error' }); });
     browserSocket.on('close', () => { if (!cleanRequested) void finalize({ confirmed: false, reason: 'browser_disconnect' }); });
@@ -821,6 +901,11 @@ export function createVoiceTutorRealtimeProxy({
     return () => server.off('upgrade', listener);
   }
 
+  async function stopSession(username, sessionId) {
+    const connection = activeBySession.get(sessionKey(username, sessionId));
+    if (connection) await connection.finalize({ confirmed: false, reason: 'user_finish' });
+  }
+
   async function waitForSettlement(username, sessionId, { timeoutMs = 2_500 } = {}) {
     const connection = activeBySession.get(sessionKey(username, sessionId));
     if (!connection) return true;
@@ -869,6 +954,7 @@ export function createVoiceTutorRealtimeProxy({
     attach,
     close,
     waitForSettlement,
+    stopSession,
     claimPedagogyCall,
     completePedagogyCall,
     failPedagogyCall,

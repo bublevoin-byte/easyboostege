@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import test from 'node:test';
 
 import {
   analyzeWriting, countBlocks, countQuestionSentences, countWords,
   describeFacts, findComparisons, findLetterParts, findProblemAndSolution, findTableFigures,
 } from '../ai/writing-facts.js';
-import { buildWritingPrompt, WRITING_PROMPT_VERSION } from '../ai/writing.js';
+import { buildWritingPrompt, prepareWritingPrompt, WRITING_PROMPT_VERSION } from '../ai/writing.js';
+
+const fipiLetters = JSON.parse(await fs.readFile(new URL('../quality/writing-fipi-stubs.json', import.meta.url), 'utf8'));
 
 const LETTER = [
   'Dear Alison,',
@@ -52,6 +55,44 @@ test('the required parts of a letter are located by position, not by guessing', 
 
   const plain = findLetterParts('I like sport. It is useful.');
   assert.deepEqual({ ...plain }, { greeting: false, thanks: false, closing: false, signOff: false, signature: false });
+});
+
+for (const id of ['w37-fipi-2023-8447', 'w37-fipi-2026-001', 'w37-fipi-2026-3896']) {
+  test(`FIPI accepted ending and signature remain present in model hints: ${id}`, () => {
+    const item = fipiLetters.find((letter) => letter.id === id);
+    assert.ok(item, 'the regression must use the original learner answer');
+    const prompt = buildWritingPrompt({ taskType: item.operation, answer: item.answer, assignment: item.assignmentData });
+    assert.equal(prompt.facts.letterParts.signOff, true, 'an unfamiliar accepted closing is not absent');
+    assert.equal(prompt.facts.letterParts.signature, true, 'punctuation after a name does not remove the signature');
+    assert.doesNotMatch(prompt.user, /подпись после завершающей фразы: нет/u);
+    assert.doesNotMatch(prompt.user, /завершающая фраза на отдельной строке: нет/u);
+    assert.equal(prompt.facts.words, countWords(item.answer, { taskType: item.operation, assignment: item.assignmentData }));
+  });
+}
+
+test('a structural pattern miss remains uncertain and never becomes verified absence', () => {
+  const facts = analyzeWriting({ taskType: 'writing_37', answer: 'Dearest Sam,\nSee you soon,\nJean-Pierre.' });
+  const [verified, hints] = describeFacts(facts, 'writing_37').split('\n');
+  assert.doesNotMatch(verified, /обращение|завершающая фраза|подпись/u);
+  assert.match(hints, /не распознано/u);
+  assert.match(hints, /не подтверждает отсутствие/u);
+  assert.match(hints, /правильность оформления/u);
+});
+
+test('signature detection distinguishes presence from punctuation and a closing from a signature', () => {
+  assert.equal(findLetterParts('Dear Ben,\nWith love ,\nJean-Pierre.').signature, true);
+  assert.equal(findLetterParts('Dear Ben,\nWith best wishes,\nAnna,').signature, true);
+  assert.equal(findLetterParts('Dear Ben,\nWith love,').signature, false);
+  assert.equal(findLetterParts('Dear Ben,\nWith love,\nI hope you will write soon.').signature, false);
+});
+
+test('presence hints do not recover an ending outside the official overlength fragment', () => {
+  const item = fipiLetters.find((letter) => letter.id === 'w37-fipi-2025-4798');
+  const prepared = prepareWritingPrompt({ taskType: item.operation, answer: item.answer, assignment: item.assignmentData });
+  assert.equal(findLetterParts(item.answer).signature, true, 'the full original contains the signature');
+  assert.equal(prepared.prompt.facts.letterParts.signature, false, 'the model only evaluates the permitted fragment');
+  assert.equal(prepared.prompt.facts.letterParts.signOff, false);
+  assert.equal(prepared.prompt.facts.words, 173, 'the full server word count remains unchanged');
 });
 
 test('figures from the table are matched against the ones the student used', () => {
@@ -128,7 +169,8 @@ test('counts and pattern hints are presented to the model as different kinds of 
   assert.match(description, /вопросительных предложений: 3/u);
   // A keyword hit must not be dressed up as a verified fact.
   const [verified, hinted] = description.split('\n');
-  assert.match(verified, /обращение на первой строке/u);
+  assert.doesNotMatch(verified, /обращение на первой строке/u);
+  assert.match(hinted, /обращение на первой строке/u);
   assert.match(hinted, /благодарность за письмо/u);
   assert.doesNotMatch(verified, /благодарность/u);
 });
@@ -141,7 +183,7 @@ test('the prompt ships the pre-check results and says so in its version', () => 
   });
 
   // Version string only: v5 means overlength answers are scoped before the provider call.
-  assert.equal(WRITING_PROMPT_VERSION, 'writing-v9');
+  assert.equal(WRITING_PROMPT_VERSION, 'writing-v12');
   assert.match(prompt.user, /Проверено программно/u);
   assert.equal(prompt.facts.questionSentences, 3);
   assert.equal(prompt.facts.words, countWords(LETTER));

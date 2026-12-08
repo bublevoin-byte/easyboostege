@@ -26,6 +26,20 @@ test('EGE hub separates a resumable attempt from a new full mock and the latest 
   assert.equal(view.latestResult.action.attemptId, 'completed-attempt');
 });
 
+test('EGE hub distinguishes a partial score, an unknown score and a confirmed zero', () => {
+  const attempts = [
+    { id: 'partial', result: { score: { primaryTotal: null, range: { minimum: 41, maximum: 61 } } } },
+    { id: 'invalid', result: { score: { primaryTotal: null, range: { minimum: null, maximum: null } } } },
+    { id: 'unknown' },
+    { id: 'zero', result: { score: { primaryTotal: 0, range: { minimum: 0, maximum: 0 } } } },
+  ];
+  const view = projectEgeHub({ history: { attempts } });
+  assert.equal(view.latestResult.attemptId, 'partial');
+  assert.deepEqual(view.history.map((entry) => entry.score), [
+    '41–61 из 82', 'Оценка ещё не готова', 'Оценка ещё не готова', '0 из 82',
+  ]);
+});
+
 test('EGE hub blocks a new server-timed mock offline but keeps an exact local continuation', () => {
   const view = projectEgeHub({
     localContinuation: { attemptId: 'offline-attempt', phase: 'writing' },

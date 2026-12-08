@@ -4143,6 +4143,93 @@ export function hasPosixSessionRecoveryProof(proof, controlKey) {
     && authority.pairedConsumed !== true;
 }
 
+// A failed DISPOSE may be followed by the bounded caller's authentic TERM/KILL
+// requests. Prove only this retained, successful leaf without adopting its old
+// claim or retiring any namespace. The caller must separately approve the exact
+// control/claim hashes and pair this one-use proof with its host-guard authority.
+export function proveRetainedPosixSessionDisposal({
+  controlKey, controlRoot, expectedControlSha256, expectedClaimSha256,
+  expectedOwnerPid, recoveryScope = null,
+} = {}) {
+  const fail = () => new Error('POSIX_RETAINED_DISPOSAL_PROOF_INVALID');
+  if (process.platform !== 'linux' || typeof controlKey !== 'string' || !controlKey
+    || !path.isAbsolute(controlRoot || '') || path.resolve(controlRoot) !== controlRoot
+    || !TOKEN.test(expectedControlSha256 || '') || !TOKEN.test(expectedClaimSha256 || '')
+    || !Number.isSafeInteger(expectedOwnerPid) || expectedOwnerPid <= 1
+    || recoveryScope !== null) throw fail();
+  const root = controlRoot, directory = path.join(root, controlDirectoryName(controlKey));
+  const rootIdentity = safeOwnedRecoveryDirectory(root, 'POSIX retained disposal root');
+  const directoryIdentity = safeOwnedRecoveryDirectory(directory, 'POSIX retained disposal directory');
+  const baseline = ['control.json', 'startup.claim', 'ready.proof', 'target-status.proof', 'kill-armed.proof', 'retirement.claim'];
+  const names = fs.readdirSync(directory).sort();
+  const signals = ['term.request', 'kill.request'].filter(name => names.includes(name));
+  if (!signals.length || baseline.some(name => !names.includes(name))
+    || names.some(name => !baseline.includes(name) && !signals.includes(name))) throw fail();
+  const fingerprint = recoveryDirectoryFingerprint(directory);
+  const read = (name, predicate, expectedSha) => {
+    const descriptor = fs.openSync(path.join(directory, name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try {
+      const stat = fs.fstatSync(descriptor, { bigint: true });
+      if (!stat.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid())
+        || (stat.mode & 0o077n) !== 0n || stat.size > 65_536n) throw fail();
+      const bytes = fs.readFileSync(descriptor), value = bytes.toString('utf8');
+      if (BigInt(bytes.length) !== stat.size || (expectedSha !== undefined
+        && createHash('sha256').update(bytes).digest('hex') !== expectedSha)) throw fail();
+      let record;
+      try { record = JSON.parse(value); } catch { throw fail(); }
+      if (value !== canonicalJson(record) || !predicate(record)) throw fail();
+      return record;
+    } finally { fs.closeSync(descriptor); }
+  };
+  const specification = read('control.json', record => {
+    exactRecoveredPosixControl(record, directory);
+    return record.commandControlRoot === undefined && record.hostGuardBindingPath === undefined;
+  }, expectedControlSha256);
+  const claim = read('retirement.claim', record => exactPosixRetirementClaim(record)
+    && record.purpose === 'DISPOSE' && record.recoveryScope === null
+    && canonicalJson(record.recoveryState.result) === canonicalJson({ absence: 'absent', state: 'incomplete' }), expectedClaimSha256);
+  const startup = read('startup.claim', record => record.kind === 'LAUNCH'
+    && canonicalJson(record) === canonicalJson(startupClaimRecord(specification, {
+      kind: 'LAUNCH', identity: { processId: record.wrapperPid, processGroupId: record.processGroupId,
+        sessionId: record.sessionId, startTime: record.startTime },
+    })));
+  const identity = { processGroupId: startup.processGroupId, sessionId: startup.sessionId, startTime: startup.startTime };
+  read('ready.proof', record => exactRecoveredProof(record, 'READY', specification.proofToken,
+    ['processGroupId', 'sessionId', 'startTime', 'targetPid', 'wrapperPid'])
+    && record.processGroupId === identity.processGroupId && record.sessionId === identity.sessionId
+    && record.startTime === identity.startTime && record.wrapperPid === startup.wrapperPid
+    && record.targetPid === null);
+  read('target-status.proof', record => exactRecoveredProof(record, 'TARGET_STATUS', specification.proofToken,
+    ['errorCode', 'exitCode', 'signal']) && record.exitCode === 0 && record.signal === null && record.errorCode === null);
+  read('kill-armed.proof', record => exactRecoveredProof(record, 'KILL_ARMED', specification.proofToken,
+    ['reason']) && record.reason === 'target-closed');
+  for (const name of signals) read(name, record => record.protocol === POSIX_SESSION_CONTROL_PROTOCOL
+    && record.token === specification.controlToken && record.signal === (name === 'term.request' ? 'SIGTERM' : 'SIGKILL')
+    && Object.keys(record).sort().join('\0') === ['protocol', 'signal', 'token'].join('\0'));
+  if (recoveryDirectoryFingerprint(directory, { ignoreNames: ['retirement.claim', ...signals] })
+    !== claim.recoveryState.fingerprint) throw fail();
+  const proveAbsent = () => {
+    for (const pid of [expectedOwnerPid, startup.wrapperPid]) {
+      try { process.kill(pid, 0); } catch (error) {
+        if (error?.code === 'ESRCH') continue;
+        throw fail();
+      }
+      throw fail();
+    }
+    if (inspectPosixSession(identity).state !== 'absent') throw fail();
+  };
+  proveAbsent();
+  if (!sameFileIdentity(rootIdentity, safeOwnedRecoveryDirectory(root, 'POSIX retained disposal root'))
+    || !sameFileIdentity(directoryIdentity, safeOwnedRecoveryDirectory(directory, 'POSIX retained disposal directory'))
+    || recoveryDirectoryFingerprint(directory) !== fingerprint) throw fail();
+  proveAbsent();
+  const result = recoveredPosixAuthority(controlKey, {
+    state: 'absent', processGroupId: identity.processGroupId, sessionId: identity.sessionId,
+  }, { controlDirectory: directory, controlRoot: root, recoveryScope: null });
+  if (recoveryDirectoryFingerprint(directory) !== fingerprint) throw fail();
+  return result;
+}
+
 // Every adoption adds an exclusive deterministic hard-link successor and keeps
 // every predecessor. A crash before directory fsync therefore leaves either
 // the old tip or a discoverable next tip; no transfer deletes or overwrites a

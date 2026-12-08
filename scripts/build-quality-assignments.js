@@ -51,6 +51,41 @@ export function parseTask37(assignment) {
   };
 }
 
+// This opt-in helper supplies a provenance overlay; it never rewrites the historical gold file.
+// Recover only a single explicitly printed question, not a guess from a project topic or labels.
+export function extractTask38SurveyQuestion(assignment) {
+  const text = squash(assignment);
+  const markers = [...text.matchAll(/\bThe\s+(?:survey|opinion\s+poll)\s+question\s*:/giu)];
+  if (markers.length !== 1) return null;
+  const marker = markers[0];
+  const rest = text.slice(marker.index + marker[0].length).trim();
+  const question = rest.match(/^["“‘']?([^?]+\?)/u)?.[1]?.trim();
+  return question && question.length <= 500 ? question : null;
+}
+
+// Opt-in source-page extraction only. The caller owns the source/page/hash provenance;
+// historical assignmentData and gold are never changed by this pure helper.
+export function extractTask38Plan(pageText) {
+  const text = String(pageText || '');
+  const markers = [...text.matchAll(/\bUse\s+the\s+following\s+plan\s*:/giu)];
+  if (markers.length !== 1) return null;
+  const marker = markers[0];
+  let rest = text.slice(marker.index + marker[0].length);
+  const starts = [/^make an opening statement\b/iu, /^select and report\b/iu,
+    /^make 1[–-]2 comparisons\b/iu, /^outline a problem\b/iu, /^conclude by giving\b/iu];
+  const plan = [];
+  for (let index = 0; index < 5; index += 1) {
+    const match = rest.match(index < 4 ? /^\s*[–—-]\s+([\s\S]*?;)/u : /^\s*[–—-]\s+([\s\S]*?\.)/u);
+    if (!match || /(?:^|\n)\s*[–—-]\s+/u.test(match[1])) return null;
+    const point = squash(match[1]);
+    if (!starts[index].test(point) || point.length > 500) return null;
+    plan.push(point);
+    rest = rest.slice(match[0].length);
+  }
+  if (/^\s*[–—-]\s+/u.test(rest)) return null;
+  return plan;
+}
+
 export function parseTableRows(pageText) {
   const lines = pageText.split(/\r?\n/);
   const header = lines.findIndex((line) => TABLE_HEADER.test(line));

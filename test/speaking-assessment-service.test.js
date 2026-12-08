@@ -7,6 +7,7 @@ import test from 'node:test';
 import { createSpeakingAssessmentService } from '../speaking/assessment-service.js';
 import { SPEAKING_ASSESSMENT_LEASE_MS } from '../speaking/assessment-quota.js';
 import { createFakePronunciationProvider, SpeakingPronunciationError } from '../speaking/pronunciation-provider.js';
+import { createXaiSpeakingProvider } from '../speaking/xai-transcript-provider.js';
 import { createFileRepository } from '../storage/file-repository.js';
 import { testPcmWavAudio } from './support/wav-audio.js';
 
@@ -43,6 +44,27 @@ const assessmentInput = (idempotencyKey, overrides = {}) => {
     ...overrides,
   };
 };
+
+test('xAI no-speech is a final paid observation and exact retry replays it without another charge', async () => {
+  let calls = 0;
+  const provider = createXaiSpeakingProvider({ apiKey: 'fixture-key', fetch: async () => {
+    calls++;
+    return new Response(JSON.stringify({ text: '', duration: 3 }), { headers: { 'Content-Type': 'application/json' } });
+  } });
+  await withService(provider, async ({ service, repository, username }) => {
+    const input = assessmentInput('10000000-0000-4000-8000-000000000097');
+    const result = await service.assess(username, input);
+    assert.equal(result.assessment.status, 'no_speech');
+    assert.equal(result.assessment.isFinal, true);
+    assert.equal(result.assessment.evidenceType, 'transcript_only');
+    assert.equal(result.assessment.accuracyScore, undefined);
+    assert.equal(result.billing.billableSeconds, 3);
+    assert.equal(result.quota.usedSeconds, 3);
+    assert.deepEqual(await service.assess(username, input), result);
+    assert.equal(calls, 1);
+    assert.equal((await repository.exportUserData(username)).speaking_assessments.length, 1);
+  });
+});
 
 test('service reserves before provider start, bills capped observed seconds once and replays canonical result', async () => {
   await withService(createFakePronunciationProvider({ scenario: 'success' }), async ({ service, repository, username }) => {

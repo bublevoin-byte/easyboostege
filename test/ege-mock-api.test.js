@@ -140,7 +140,9 @@ test('explicit assessment run POST executes deterministic zeros and exact replay
   });
 });
 
-test('result history keeps the diagnostic baseline while a repeat starts in training mode', async () => {
+test('result history keeps the diagnostic baseline while a repeat starts in training mode', async (t) => {
+  // Repository defaults and the HTTP fixture must observe the same exam day.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-13T06:00:00.000Z') });
   await withServer(async ({ owner, other, repository, request }) => {
     const form = getEgeMockForm(EGE_MOCK_FORM_ID, EGE_MOCK_FORM_REVISION);
     const started = await (await request(owner, '/api/v1/ege-mocks/attempts', {
@@ -204,7 +206,9 @@ test('result history keeps the diagnostic baseline while a repeat starts in trai
   });
 });
 
-test('offline assessment replay keeps one server-durable subscription block across reloads and renewal', async () => {
+test('offline assessment replay keeps one server-durable subscription block across reloads and renewal', async (t) => {
+  // Keep entitlement expiry relative to this attempt, not the machine's current date.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-13T06:00:00.000Z') });
   let dispatches = 0;
   await withServer(async ({
     owner, repository, request, setNow, ownerSubscriptionExpiresAt,

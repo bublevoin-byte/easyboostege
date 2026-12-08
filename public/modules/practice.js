@@ -65,7 +65,7 @@ function activeGrammarRunner(value, state) {
       && Number.isSafeInteger(value.startedAt) && value.startedAt >= 0
       && ['builtin', 'generated'].includes(value.source);
   }
-  if (!['grammar-runner-v4', 'grammar-runner-v5'].includes(value.schema)
+  if (!['grammar-runner-v4', 'grammar-runner-v5', 'grammar-runner-v6'].includes(value.schema)
     || !GRAMMAR_PRACTICE_MODES.includes(value.mode) || !isUuid(value.sessionId)
     || !Array.isArray(value.queue) || value.queue.length < 1 || !Number.isInteger(value.i) || value.i < 0) return false;
   return value.phase === 'completion_pending' ? value.i === value.queue.length : value.i < value.queue.length;
@@ -160,7 +160,7 @@ export function projectPractice(input = {}) {
 
   return Object.freeze({
     title: 'Практика',
-    description: 'Выберите навык для дополнительной работы. Незавершённые задания останутся на месте.',
+    description: 'Выберите, что потренировать.',
     skills: Object.freeze(skills),
     nextAction: nextSkill ? Object.freeze({
       skillId: nextSkill.id,

@@ -60,8 +60,8 @@ export function createAiTextTutor({
     }
   }
   return Object.freeze({
-    async createTurn({ capsule, state = 'diagnose', username, diagnosticReply = '' }) {
-      return run({ capsule, state, username, request: textTurnRequest(capsule, state, { diagnosticReply }) });
+    async createTurn({ capsule, state = 'diagnose', username, diagnosticReply = '', failedCheck = null }) {
+      return run({ capsule, state, username, request: textTurnRequest(capsule, state, { diagnosticReply, failedCheck }) });
     },
     async createClarification({ capsule, state = 'explain', username, kind, message = '' }) {
       return run({ capsule, state, username, kind, request: clarificationTurnRequest(capsule, state, kind, message) });

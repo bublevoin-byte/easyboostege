@@ -203,8 +203,9 @@ test('progress async overview and recovery continuations are exact-owner guarded
   assert.match(screen, /async function renderRecoveryMap\(\)\{[^}]*captureAdaptiveAuthority\(\)[\s\S]*?await adaptiveGet\('\/api\/v1\/voice-tutor\/recovery-map',recoveryAuthority\)[\s\S]*?drawRecoveryMap/u);
   assert.match(screen, /async function resumeAdaptiveSession\(authority\)[\s\S]*?await adaptiveGet\('\/api\/v1\/adaptive-learning\/sessions\/current',authority\)[\s\S]*?adaptiveAuthorityCurrent\(authority\)[\s\S]*?drawAdaptiveSession/u,
     'the nested session continuation must validate the captured incarnation before redraw');
-  assert.match(screen, /async function resumeAdaptiveDiagnostic\(retention,authority\)[\s\S]*?await adaptiveGet\('\/api\/v1\/adaptive-learning\/diagnostics\/current',authority\)[\s\S]*?adaptiveAuthorityCurrent\(authority\)[\s\S]*?drawAdaptiveDiagnostic/u,
-    'the nested diagnostic continuation must validate the captured incarnation before redraw');
+  assert.match(screen, /async function readCurrentDiagnostic\(authority\)[\s\S]*?boundedDiagnosticRequest\(signal=>adaptiveBoundRequest\(\(\)=>apiGet\('\/api\/v1\/adaptive-learning\/diagnostics\/current',\{\.\.\.adaptiveOwnerHeaders\(authority\),signal\}\),authority\)\)/u,
+    'the diagnostic current read uses the same exact-incarnation guard and a bounded request');
+  assert.match(screen, /async function resumeAdaptiveDiagnostic\(retention,authority\)[\s\S]*?await readCurrentDiagnostic\(authority\)[\s\S]*?acceptDiagnosticCurrent\(current,authority\)/u);
   assert.match(screen, /apiGet\('\/api\/v1\/adaptive-learning\/overview',adaptiveOwnerHeaders\(overviewAuthority\)\)/u,
     'adaptive reads carry the intended owner so a shared cookie switch fails closed');
 });
@@ -249,7 +250,9 @@ test('browser evidence tracers share one server and Chromium harness', async () 
 test('adaptive async handlers commit notices and controls only for their captured incarnation', async () => {
   const screen = await fs.readFile(new URL('../public/screens/progress.js', import.meta.url), 'utf8');
   assert.match(screen, /viewToken/u);
-  assert.match(screen, /complete\.addEventListener\('click',[\s\S]*?await loadAdaptiveOverview\(authority\)[\s\S]*?commitAdaptiveUi\(authority/u);
+  assert.match(screen, /complete\.addEventListener\('click',function\(\)\{prepareDiagnosticOperation\('complete',\{\}\)\}\)/u);
+  assert.match(screen, /async function sendDiagnosticOperation\(operation,authority\)[\s\S]*?await boundedDiagnosticRequest[\s\S]*?if\(!adaptiveAuthorityCurrent\(authority\)\)return;[\s\S]*?drawAdaptiveDiagnostic\(result\)/u,
+    'completion and answer operations share a captured-authority guard before rendering');
   assert.match(screen, /list\.replaceChildren\(\);create\.hidden=!preview;start\.hidden=preview\|\|!session;if\(!preview&&session\)start\.disabled=false/u);
   assert.match(screen, /function commitAdaptiveUi\(authority,commit\)\{if\(!adaptiveAuthorityCurrent\(authority\)\)return false;commit\(\);return true\}/u);
   assert.doesNotMatch(screen, /catch\(error\)\{if\(error&&error\.code==='OWNER_CHANGED'\)return;notice\.textContent/u);
@@ -296,6 +299,7 @@ test('adaptive authority reset clears only the matching owner recovery view and 
     /function clearAdaptivePrivateUi\(authority=adaptiveViewAuthority\)\{[\s\S]*?\n\}\nregisterAuthorityReset/u,
   )[0].replace(/\nregisterAuthorityReset$/u, '');
   const nodes = new Map();
+  const goalControlRefreshes = [];
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, {
       id, hidden: false, value: 'private', textContent: 'private', dataset: {}, children: ['private'],
@@ -315,18 +319,28 @@ test('adaptive authority reset clears only the matching owner recovery view and 
     adaptiveViewAuthority: { owner: 'alice', ownerGeneration: 0 },
     adaptiveViewToken: 7,
     adaptiveAccessState: {}, adaptiveSessionPreview: {}, adaptiveCurrentSession: {}, adaptiveCurrentExecution: {},
+    adaptiveDiagnosticTimer: null, clearTimeout, diagnosticWorkspace() {},
     sameAdaptiveOwner(a, b) { return Boolean(a && b && a.owner === b.owner && a.ownerGeneration === b.ownerGeneration); },
     document: { getElementById: node },
     drawAdaptiveSession() {}, drawAdaptiveDiagnostic() {}, drawEgeMockDashboard() {}, drawProgressNarrative() {},
     drawEvidenceProgressSummary() {}, setAdaptiveReadOnly() {},
+    refreshLearningGoalControls(options) { goalControlRefreshes.push({ ...options }); },
   });
   vm.runInContext(`${resetSource}\nthis.clearAdaptivePrivateUi=clearAdaptivePrivateUi;`, context);
 
   assert.equal(context.clearAdaptivePrivateUi({ owner: 'bob', ownerGeneration: 0 }), false);
+  assert.deepEqual(goalControlRefreshes, []);
   assert.deepEqual(recovery.children, ['private']);
   assert.equal(screenNode.dataset.adaptiveRecoverySkillId, 'alice-skill');
+  for (const id of ['adaptive_target_score', 'adaptive_exam_date', 'adaptive_exam_year', 'adaptive_weekly_minutes']) {
+    assert.equal(node(id).value, 'private', 'a different owner must not clear goal inputs');
+  }
 
   assert.equal(context.clearAdaptivePrivateUi({ owner: 'alice', ownerGeneration: 0 }), true);
+  assert.deepEqual(goalControlRefreshes, [{ showPreferences: false }]);
+  for (const id of ['adaptive_target_score', 'adaptive_exam_date', 'adaptive_exam_year', 'adaptive_weekly_minutes']) {
+    assert.equal(node(id).value, '', 'matching-owner reset clears every goal input before refreshing controls');
+  }
   assert.equal(recovery.hidden, true);
   assert.deepEqual(recovery.children, []);
   assert.equal('adaptiveRecoverySkillId' in screenNode.dataset, false);

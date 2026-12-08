@@ -501,7 +501,8 @@ body,
   inset: 0;
   z-index: 100000;
   display: grid;
-  place-items: center;
+  place-items: safe center;
+  overflow: auto;
   padding: var(--aisy-space-6);
   background:
     radial-gradient(circle at 14% 10%, color-mix(in srgb, var(--aisy-color-primary) 12%, transparent) 0 2px, transparent 3px),
@@ -544,6 +545,18 @@ body,
 
 .aisy-access-gate__privacy[hidden] {
   display: none;
+}
+
+@media (max-width: 420px) {
+  .aisy-access-gate { padding: var(--aisy-space-4); }
+  .aisy-access-gate__card { padding: var(--aisy-space-5) var(--aisy-space-4); }
+  .aisy-access-gate__copy { margin-block-end: var(--aisy-space-3); }
+  .aisy-access-gate__privacy {
+    min-block-size: var(--aisy-touch-target);
+    margin-block-start: var(--aisy-space-2);
+    padding-block: var(--aisy-space-2);
+    line-height: 1.3;
+  }
 }
 
 .aisy-choice {

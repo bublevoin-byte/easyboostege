@@ -96,6 +96,30 @@ test('browser task 1 flow checks the microphone, records for local review and co
   assert.equal(flow.state().pronunciationAssessment.available, false);
 });
 
+test('a restored reading keeps the mic evidence with its own dub and accepts legacy drafts', async () => {
+  const session = { id: 'local-reading', task: { responseSeconds: 90 }, status: 'assigned' };
+  const submitted = [];
+  const flow = createSpeakingTask1BrowserFlow({
+    api: {
+      get: async () => session,
+      post: async (_path, body) => { submitted.push(body); return { ...session, status: 'completed' }; },
+    },
+    URL: { createObjectURL: () => 'blob:restored', revokeObjectURL() {} },
+  });
+  const oldDraft = { blob: new Blob(['local recording']), durationSeconds: 12 };
+  for (const [metadata, expected] of [
+    [{}, { micCheck: 'skipped', localPlayback: false }],
+    [{ micCheck: 'quiet', localPlayback: true }, { micCheck: 'quiet', localPlayback: true }],
+  ]) {
+    await flow.restoreSession(session.id);
+    flow.restoreRecordings(new Map([[1, { ...oldDraft, ...metadata }]]));
+    assert.equal(flow.state().micCheck, 'skipped', 'the new page has not requested a microphone');
+    await flow.complete('steady');
+    assert.deepEqual(submitted.at(-1), { ...expected, recordingDurationSeconds: 12, selfRating: 'steady' });
+  }
+  flow.dispose();
+});
+
 test('browser task 1 flow releases the microphone when recorder construction fails', async () => {
   const streams = [];
   const flow = createSpeakingTask1BrowserFlow({
@@ -160,4 +184,44 @@ test('browser task 1 flow coalesces the automatic and screen stop at the 90-seco
   assert.equal(recording.url, 'blob:complete-local-voice');
   assert.equal(recording.durationSeconds, 90);
   assert.equal(flow.state().phase, 'review');
+});
+
+test('a microphone track loss during a retake preserves the previous completed recording', async () => {
+  const track = new EventTarget();
+  track.readyState = 'live';
+  track.stop = () => { track.readyState = 'ended'; };
+  const makeStream = (audioTrack) => ({ getTracks: () => [audioTrack], getAudioTracks: () => [audioTrack] });
+  let calls = 0;
+  let clips = 0;
+  const revoked = [];
+  const interrupted = [];
+  const flow = createSpeakingTask1BrowserFlow({
+    api: { async post() { return { id: 'test-recording-session', task: { responseSeconds: 90 } }; } },
+    mediaDevices: {
+      async getUserMedia() {
+        calls++;
+        return calls === 3 ? makeStream(track) : fakeStream();
+      },
+    },
+    MediaRecorder: FakeMediaRecorder,
+    URL: { createObjectURL: () => 'blob:recording-' + ++clips, revokeObjectURL: (url) => revoked.push(url) },
+    sampleMicrophone: async () => 0.2,
+    onRecordingInterrupted: (error) => interrupted.push(error.code),
+    setTimeout: () => 1,
+    clearTimeout() {},
+  });
+
+  await flow.loadAssignment();
+  await flow.checkMicrophone();
+  await flow.startRecording();
+  const first = await flow.stopRecording();
+  await flow.startRecording();
+  track.dispatchEvent(new Event('ended'));
+
+  assert.equal(flow.state().recording.url, first.url);
+  assert.equal(flow.state().phase, 'review');
+  assert.deepEqual(interrupted, ['MICROPHONE_DISCONNECTED']);
+  assert.deepEqual(revoked, []);
+  assert.equal(track.readyState, 'ended');
+  await assert.rejects(flow.stopRecording(), { code: 'MICROPHONE_DISCONNECTED' });
 });

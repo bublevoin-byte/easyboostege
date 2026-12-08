@@ -15,6 +15,11 @@ import {
 const THANKS = /\b(?:thanks?(?:\s+(?:a\s+lot|so\s+much|for))?|thank\s+you|(?:great|glad|nice|lovely)\s+to\s+hear)\b/iu;
 const CLOSING = /\b(?:hope\s+to\s+hear|write\s+back|see\s+you|take\s+care|looking\s+forward|keep\s+in\s+touch|got\s+to\s+go|have\s+to\s+go)\b/iu;
 
+// These hints locate an ending, not whether its wording/punctuation earns exam credit. Keep
+// them separate from shared counting/scope rules: a pattern miss cannot prove an absence.
+const SIGN_OFF_HINT = /^(?:(?:with\s+)?(?:best\s+wishes|love)|yours(?:\s+(?:sincerely|faithfully))?|kind\s+regards|regards|all\s+the\s+best|take\s+care|cheers)\s*[,!.]?$/iu;
+const SIGNATURE_HINT = /^[\p{L}\p{M}'’-]+(?:\s+[\p{L}\p{M}'’-]+)?\s*[.,]?$/u;
+
 const COMPARISON = [
   /\b\w+er\s+than\b/iu,
   /\b(?:more|less|fewer|higher|lower|greater|smaller)\b/iu,
@@ -54,15 +59,23 @@ export function countQuestionSentences(text) {
   return runs.filter((run) => run.includes('?')).length;
 }
 
-export function findLetterParts(text) {
+export function findLetterParts(text, { tolerantStructure = true } = {}) {
   const value = String(text ?? '');
   const structure = egeWritingLetterStructure(value);
+  let { signOff, signature } = structure;
+  if (tolerantStructure) {
+    const lines = egeWritingAssessableText(value, { taskType: 'writing_37' })
+      .split(/\n/u).map((line) => line.trim()).filter(Boolean);
+    const signOffIndex = lines.findIndex((line) => SIGN_OFF_HINT.test(line));
+    signOff = signOffIndex !== -1;
+    signature = signOff && signOffIndex < lines.length - 1 && SIGNATURE_HINT.test(lines.at(-1));
+  }
   return {
     greeting: structure.greeting,
     thanks: THANKS.test(value),
     closing: CLOSING.test(value),
-    signOff: structure.signOff,
-    signature: structure.signature,
+    signOff,
+    signature,
   };
 }
 
@@ -87,7 +100,7 @@ export function findProblemAndSolution(text) {
   return { problem: PROBLEM.test(value), solution: SOLUTION.test(value) };
 }
 
-export function analyzeWriting(input) {
+export function analyzeWriting(input, options) {
   const answer = String(input?.answer ?? '');
   const assessableAnswer = input?.taskType === 'writing_37'
     ? egeWritingAssessableText(answer, { taskType: input.taskType }) : answer;
@@ -99,7 +112,7 @@ export function analyzeWriting(input) {
     questionSentences: countQuestionSentences(assessableAnswer),
   };
   if (input?.taskType === 'writing_37') {
-    return { ...facts, letterParts: findLetterParts(assessableAnswer) };
+    return { ...facts, letterParts: findLetterParts(assessableAnswer, options) };
   }
   return {
     ...facts,
@@ -112,7 +125,7 @@ export function analyzeWriting(input) {
 
 // Rendered into the prompt. Counts are stated as verified; markers are stated as hints, because a
 // pattern can prove that something is present but never that it is absent.
-export function describeFacts(facts, taskType) {
+export function describeFacts(facts, taskType, { tolerantStructure = true } = {}) {
   const verified = [
     `слов: ${facts.words}`,
     `абзацев: ${facts.paragraphs}`,
@@ -123,11 +136,18 @@ export function describeFacts(facts, taskType) {
 
   if (taskType === 'writing_37') {
     const parts = facts.letterParts;
-    verified.push(`обращение на первой строке: ${parts.greeting ? 'есть' : 'нет'}`);
-    verified.push(`завершающая фраза на отдельной строке: ${parts.signOff ? 'есть' : 'нет'}`);
-    verified.push(`подпись после завершающей фразы: ${parts.signature ? 'есть' : 'нет'}`);
+    if (tolerantStructure) {
+      hints.push(`обращение на первой строке: ${parts.greeting ? 'найдено' : 'не распознано'}`);
+      hints.push(`завершающая фраза на отдельной строке: ${parts.signOff ? 'найдено' : 'не распознано'}`);
+      hints.push(`подпись после завершающей фразы: ${parts.signature ? 'найдено' : 'не распознано'}`);
+    } else {
+      verified.push(`обращение на первой строке: ${parts.greeting ? 'есть' : 'нет'}`);
+      verified.push(`завершающая фраза на отдельной строке: ${parts.signOff ? 'есть' : 'нет'}`);
+      verified.push(`подпись после завершающей фразы: ${parts.signature ? 'есть' : 'нет'}`);
+    }
     hints.push(`благодарность за письмо: ${parts.thanks ? 'найдена' : 'не найдена'}`);
     hints.push(`объяснение окончания письма: ${parts.closing ? 'найдено' : 'не найдено'}`);
+    if (tolerantStructure) hints.push('нераспознанная форма не подтверждает отсутствие элемента; наличие не подтверждает правильность оформления: проверь формулировку, пунктуацию и соответствие заданию по тексту');
   } else {
     const figures = facts.tableFigures;
     verified.push(`числа из таблицы использованы: ${figures.used.length ? figures.used.map((value) => value + '%').join(', ') : 'нет'}`);

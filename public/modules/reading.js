@@ -407,6 +407,11 @@ import {
   }
 
   function examEvidenceSlices(scores, durationMs, metadata = {}) {
+    if (metadata.complete === false) return [];
+    return fullSectionHistorySlices(scores, durationMs, metadata);
+  }
+
+  function fullSectionHistorySlices(scores, durationMs, metadata) {
     const task10 = boundedInteger(scores?.task10 ?? scores?.headings, 7);
     const task11 = boundedInteger(scores?.task11 ?? scores?.gaps, 6);
     const task12 = boundedInteger(scores?.task12_18 ?? scores?.questions, 7);
@@ -422,7 +427,6 @@ import {
         maxScore: 13,
       },
     ], durationMs);
-    if (metadata.complete === false) return [];
     if (!Array.isArray(metadata.sets)) return slices;
     const references = metadata.sets.map(setReference).filter(Boolean)
       .map(({ id, revision, kind }) => ({ id, revision, kind }));
@@ -514,7 +518,7 @@ import {
     const rawScore = KINDS.reduce((total, kind) => total + perKind[kind].rawScore, 0);
     const officialTotal = KINDS.reduce((total, kind) => total + perKind[kind].officialScore, 0);
     const complete = answeredFieldCount(answersByKind) === 20;
-    const evidenceSlices = examEvidenceSlices({
+    const historySlices = fullSectionHistorySlices({
       task10: perKind.task10.rawScore,
       task11: perKind.task11.rawScore,
       task12_18: perKind.task12_18.rawScore,
@@ -523,6 +527,7 @@ import {
     });
     return {
       submitted: true,
+      complete,
       officialScore: officialTotal,
       officialMaxScore: 12,
       rawScore,
@@ -530,7 +535,8 @@ import {
       durationMs: boundedInteger(durationMs),
       perKind,
       review: KINDS.flatMap((kind) => perKind[kind].review),
-      evidenceSlices,
+      evidenceSlices: complete ? historySlices : [],
+      historySlices,
     };
   }
 
@@ -554,6 +560,7 @@ import {
       durationMs, submitted: true, source, assistance, attemptId: attempt.id,
     });
     if (duplicate) return { duplicate: true, history: normalizedHistory, result: { ...result, evidenceSlices: [] } };
+    if (!result.complete) return { duplicate: false, history: normalizedHistory, result };
 
     const durations = splitLearningActivityDuration(KINDS.map((kind) => ({
       kind, maxScore: READING_KIND_RULES[kind].rawMaxScore,
@@ -623,6 +630,40 @@ import {
     });
   }
 
+  function projectReadingProgress(ownerId, writableState, fullProgress) {
+    const projected = migrateLegacyState(ownerId, writableState);
+    if (fullProgress?.version !== 1) return projected;
+
+    projected.completedSets += 3 * boundedInteger(fullProgress.completedSections, 1_000_000);
+    for (const kind of KINDS) {
+      const { correct, total } = normalizedTotal(fullProgress.totals?.[kind]);
+      projected.totals[kind].correct += correct;
+      projected.totals[kind].total += total;
+    }
+
+    const keyOf = ({ id, revision }) => `${id}@${revision}`;
+    const items = new Map(projected.history.items.map((row) => [keyOf(row), row]));
+    const fullRows = Array.isArray(fullProgress.sets) ? fullProgress.sets.slice(0, HISTORY_LIMIT) : [];
+    for (const entry of fullRows) {
+      const row = normalizeHistoryItem(entry);
+      if (!row) continue;
+      const key = keyOf(row);
+      const previous = items.get(key);
+      items.set(key, previous ? {
+        ...previous,
+        attempts: previous.attempts + row.attempts,
+        score: previous.score + row.score,
+        maxScore: previous.maxScore + row.maxScore,
+        durationMs: previous.durationMs + row.durationMs,
+        firstAttemptAt: Math.min(previous.firstAttemptAt, row.firstAttemptAt),
+        lastAttemptAt: Math.max(previous.lastAttemptAt, row.lastAttemptAt),
+        assistance: { ...previous.assistance, ...row.assistance },
+      } : row);
+    }
+    projected.history = normalizeHistory(ownerId, { ...projected.history, items: Array.from(items.values()) });
+    return projected;
+  }
+
   function serializeFullAttempt(attempt) {
     const owner = ownerIdOf(attempt?.ownerId);
     if (typeof attempt?.id !== 'string' || !attempt.id.trim() || attempt.id.length > 160) {
@@ -686,6 +727,7 @@ import {
 
   global.EasyBoostReading = Object.freeze({
     normalizeState,
+    projectReadingProgress,
     summary,
     permutation,
     shuffleHeadings,

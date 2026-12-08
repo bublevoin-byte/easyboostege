@@ -1,7 +1,10 @@
+import { isSpeakingTextEstimateReview } from '../speaking-estimate-contract.js';
+import { speakingPreliminaryMatchesReviews } from '../../shared/ege-mock-result-contract.js';
 import { loadEgeMockPublicForm } from '../ege-mock-catalog-contract.js';
 import '../modules/listening.js';
 import '../modules/reading.js';
-import { createEgeMockAssetPreflight, egeMockAssetPlaybackUrl } from '../ege-mock-written-assets.js';
+import { isAndroidRuntime } from '../android-runtime.js';
+import { createEgeMockAssetPreflight } from '../ege-mock-written-assets.js';
 import { egeMockWrittenInvalidationKey } from '../ege-mock-written-continuation.js';
 import { createEgeMockWrittenRunner, normalizeEgeMockSelection } from '../ege-mock-written-runner.js';
 import { createEgeMockOralRunner } from '../ege-mock-oral-runner.js';
@@ -31,6 +34,7 @@ import {
   registerAuthorityReset,
 } from '../app.js';
 import { back, registerRouteHook, tab } from '../router.js';
+import { illustrationMarkup, setIllustration } from '../aisy-illustrations.js';
 
 const SECTION_LABELS = Object.freeze({
   listening: 'Аудирование', reading: 'Чтение', grammar_lexis: 'Грамматика и лексика',
@@ -40,6 +44,7 @@ const SECTION_STARTS = Object.freeze({ listening: 1, reading: 10, grammar_lexis:
 const ORAL_WARNING_MINUTES = Object.freeze([10, 5, 1]);
 
 let runner = null;
+let writtenAssets = null;
 let runnerOwnerKey = '';
 let runnerStorageKey = '';
 let runnerInvalidationKey = '';
@@ -59,7 +64,12 @@ let oralMedia = null;
 let oralOpening = null;
 let oralTimer = null;
 let oralCaptured = null;
-let oralRecordingActive = false;
+let oralActiveRecordingStage = '';
+let oralStartingStage = '';
+let interruptedOralStage = '';
+let oralTickInFlight = null;
+let nativeOralBackgrounded = false;
+let lastNativeBackgroundRevision = 0;
 let oralAssessing = false;
 let oralProviderRepeatAckRequired = false;
 let oralStorageKey = '';
@@ -245,7 +255,7 @@ function oralOperationCurrent(operation) {
     && operation.form === form && operation.attemptId === runner?.snapshot().attemptId;
 }
 
-function ownerHeaders(owner) { return { 'X-EasyBoost-Expected-Owner': owner.username }; }
+function ownerHeaders(owner) { return { 'X-EasyBoost-Expected-Owner': owner.username, 'X-EasyBoost-Speaking-Feedback': 'text-estimate-v1' }; }
 
 function assertOwnedResponse(result, owner) {
   if (apiResponseOwner(result) !== owner.username) throw Object.assign(new Error('OWNER_CHANGED'), {
@@ -380,6 +390,12 @@ function stopTimers() {
   oralTimer = null;
 }
 
+function releaseWrittenAssets() {
+  document.querySelectorAll('#ege_mock_area [data-ege-audio-segment]').forEach((audio) => audio.pause());
+  writtenAssets?.dispose?.();
+  writtenAssets = null;
+}
+
 function clearPrivateRunnerDom() {
   const area = document.getElementById('ege_mock_area');
   if (!area) return;
@@ -392,6 +408,7 @@ function resetRunnerState(keepOpening = false, invalidateOpening = true) {
   settleEgeConfirmation(false);
   answerDispatch = Promise.resolve();
   stopTimers();
+  releaseWrittenAssets();
   clearPrivateRunnerDom();
   runner = null;
   runnerOwnerKey = '';
@@ -402,7 +419,10 @@ function resetRunnerState(keepOpening = false, invalidateOpening = true) {
   oralMedia = null;
   oralOpening = null;
   oralCaptured = null;
-  oralRecordingActive = false;
+  oralActiveRecordingStage = '';
+  oralStartingStage = '';
+  interruptedOralStage = '';
+  oralTickInFlight = null;
   oralAssessing = false;
   oralProviderRepeatAckRequired = false;
   oralStorageKey = '';
@@ -546,11 +566,11 @@ function speakingAssessmentIdentity(assessment) {
   if (!assessment || typeof assessment !== 'object') return '';
   const items = Object.values(assessment.items || {}).map((item) => ([
     Number(item?.position), item?.status ?? null, item?.score ?? null,
-    item?.errorCode ?? null,
+    item?.errorCode ?? null, item?.scoringVersion ?? null, item?.review ?? null,
   ])).sort((left, right) => left[0] - right[0]);
   return JSON.stringify([
     assessment.status ?? null, assessment.retryCount ?? null,
-    assessment.updatedAt ?? null, items,
+    assessment.updatedAt ?? null, assessment.preliminary ?? null, items,
   ]);
 }
 
@@ -592,7 +612,8 @@ function finalAssessmentControls(writtenSnapshot, oralSnapshot) {
     queued: writtenSnapshot.assessmentRetryQueued || writtenSnapshot.assessmentRunQueued,
     revisionBlocked: writtenSnapshot.assessmentRunBlocked,
   });
-  const speakingPending = finalResult?.speakingAssessment?.status !== 'completed';
+  const speakingPending = !['completed', 'feedback_only', 'preliminary']
+    .includes(finalResult?.speakingAssessment?.status);
   if (!writingActions && !speakingPending) return '';
   return `<section class="ege-mock__card"><h3>Предварительная оценка</h3>${renderEgeMockWritingAssessmentStatus(writingAssessment)}${writingActions}${speakingPending ? oralMarkup(oralSnapshot) : ''}</section>`;
 }
@@ -605,12 +626,22 @@ async function startTrainingRepeat() {
   const historicalResult = !operation && canonical?.attemptId === historicalResultAttemptId
     && historicalResultOwnerKey === ownerKey(owner);
   if (!owner || !canonical || (!runnerResult && !historicalResult)) return;
+  const opening = { epoch: openEpoch, ownerKey: ownerKey(owner) };
+  const stillCurrent = () => openOperationCurrent(opening) && finalResult?.result?.canonical === canonical;
+  const repeatForm = await loadEgeMockPublicForm();
+  if (!stillCurrent()) return;
+  if (repeatForm.id !== canonical.formId || repeatForm.revision !== Number(canonical.formRevision)
+    || repeatForm.fingerprint !== canonical.catalogFingerprint) throw new Error('EGE_MOCK_REPEAT_INVALID');
+  writtenAssets ||= createEgeMockAssetPreflight({ packagedAndroid: isAndroidRuntime });
+  await writtenAssets.preflight(repeatForm);
+  if (!stillCurrent()) return;
   const idempotencyKey = globalThis.crypto.randomUUID();
   const started = timedOwnedResponse(await apiPostIdempotent('/api/v1/ege-mocks/attempts', {
     formId: canonical.formId,
     formRevision: canonical.formRevision,
     catalogFingerprint: canonical.catalogFingerprint,
   }, idempotencyKey, ownerHeaders(owner)), owner);
+  if (!stillCurrent()) return;
   if (started.attempt?.mode !== 'training' || started.attempt?.id === canonical.attemptId
     || started.attempt?.formId !== canonical.formId
     || Number(started.attempt?.formRevision) !== Number(canonical.formRevision)
@@ -621,6 +652,7 @@ async function startTrainingRepeat() {
   else localStorage.removeItem(
     `easyboost-ege-mock-written-v1:${owner.username}:${owner.generation}`,
   );
+  if (!stillCurrent()) return;
   localStorage.removeItem(`easyboost-ege-mock-oral-v1:${owner.username}:${owner.generation}`);
   resetRunnerState(true, false);
   await beginOpenRunner();
@@ -659,6 +691,7 @@ function renderDiscardedAttempt() {
 
 function renderUnavailableAttempt() {
   stopTimers();
+  releaseWrittenAssets();
   runner = null;
   runnerOwnerKey = '';
   runnerStorageKey = '';
@@ -746,16 +779,17 @@ function renderOralHeader(snapshot) {
 function introMarkup(snapshot) {
   const working = snapshot.phase === 'preflighting';
   const ready = snapshot.phase === 'ready';
-  return `${visibleError ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p>` : ''}<section class="ege-mock__card ege-mock__intro" data-state="${working ? 'loading' : ready ? 'ready' : 'idle'}">
+  return `${visibleError ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p>` : ''}<section class="ege-mock__card ege-mock__intro ege-mock__illustrated-intro" data-state="${working ? 'loading' : ready ? 'ready' : 'idle'}">
     <p class="ege-mock__status" role="status">${working ? 'Проверяем и сохраняем 20 аудиофайлов…' : ready ? 'Техническая проверка завершена. Таймер ещё не запущен.' : 'Один эталонный авторский вариант по структуре ЕГЭ-2026.'}</p>
     <h2>Задания 1–38 в единой строгой письменной части</h2>
     <p>До старта приложение загрузит и сверит все записи. После запуска сервер отсчитает 190 минут: перезагрузка и отсутствие сети не ставят время на паузу.</p>
     <div class="ege-mock__facts">
       <div class="ege-mock__fact"><strong>38</strong> заданий, включая письмо и эссе</div>
       <div class="ege-mock__fact"><strong>190 мин</strong> общий письменный таймер</div>
-      <div class="ege-mock__fact"><strong>20 аудио</strong> exact digest preflight</div>
+      <div class="ege-mock__fact"><strong>20 аудио</strong> проверка готовности записей</div>
       <div class="ege-mock__fact"><strong>Без подсказок</strong> ключи и баллы скрыты</div>
     </div>
+    <div class="secondary-art-host ege-mock__preflight-art">${illustrationMarkup('exam-ready', { size: 'section' })}</div>
     ${ready
       ? '<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="start">Начать письменную часть</button>'
       : `<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="prepare" ${working ? 'disabled aria-disabled="true"' : ''}>${working ? 'Проверяем файлы…' : 'Проверить готовность'}</button>`}
@@ -790,7 +824,7 @@ function audioMarkup(item, snapshot) {
   return `<section class="ege-mock__audio" aria-label="Экзаменационная запись">
     <p>Запись можно включить дважды. Осталось: <strong>${Math.max(0, 2 - used)}</strong></p>
     <button type="button" class="ege-mock__action ege-mock__action--secondary" data-ege-audio-play="${group}" ${used >= 2 || snapshot.audioInFlight ? 'disabled' : ''}>Воспроизвести запись</button>
-    ${item.assetIds.map((path, index) => `<audio hidden preload="auto" data-ege-audio-segment src="${escapeHtml(egeMockAssetPlaybackUrl(form, path))}" aria-label="Задание ${item.position}, аудиофрагмент ${index + 1}"></audio>`).join('')}</section>`;
+    ${item.assetIds.map((path, index) => `<audio hidden preload="auto" data-ege-audio-segment src="${escapeHtml(writtenAssets.assetUrl(form, path))}" aria-label="Задание ${item.position}, аудиофрагмент ${index + 1}"></audio>`).join('')}</section>`;
 }
 
 function stimulusMarkup(item) {
@@ -835,8 +869,19 @@ function taskFields(item, answer) {
       <label class="ege-mock__field"><span>Ваш ответ на задание 37</span><textarea data-ege-writing maxlength="12000" spellcheck="true" aria-label="Ответ на задание 37" aria-describedby="ege_mock_word_count">${escapeHtml(answer || '')}</textarea><small id="ege_mock_word_count" role="status">Слов: ${countEgeWritingWords(sanitizeEgeWritingText(answer), { taskType: 'writing_37', assignment: presentation })}</small></label>`;
   }
   if (presentation.kind === 'writing_report') {
-    return `<article class="ege-mock__stimulus"><strong>${escapeHtml(presentation.topic)}</strong><table><tbody>${presentation.rows.map((row) => `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${row.percent}%</td></tr>`).join('')}</tbody></table></article>
-      <p class="ege-mock__prompt">Опишите 2–3 факта, сравните данные, обозначьте проблему и решение, завершите обоснованным мнением.</p>
+    const hasPlan = Object.hasOwn(presentation, 'plan');
+    if (hasPlan && (!Array.isArray(presentation.plan) || presentation.plan.length !== 5
+      || !presentation.plan.every((point) => typeof point === 'string' && point.trim() && point.trim().length <= 500))) {
+      return '<p class="ege-mock__error">Не удалось открыть полный план задания.</p>';
+    }
+    const survey = typeof presentation.surveyQuestion === 'string' && presentation.surveyQuestion.trim()
+      && presentation.surveyQuestion.length <= 500
+      ? `<p><strong>Вопрос опроса:</strong> ${escapeHtml(presentation.surveyQuestion)}</p>` : '';
+    const plan = hasPlan
+      ? `<p class="ege-mock__prompt"><strong>План задания</strong></p><ol>${presentation.plan.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ol>`
+      : '<p class="ege-mock__prompt">Опишите 2–3 факта, сравните данные, обозначьте проблему и решение, завершите обоснованным мнением.</p>';
+    return `<article class="ege-mock__stimulus"><strong>${escapeHtml(presentation.topic)}</strong>${survey}<table><tbody>${presentation.rows.map((row) => `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${row.percent}%</td></tr>`).join('')}</tbody></table></article>
+      ${plan}
       <p class="ege-mock__status"><strong>Объём: 200–250 слов.</strong> ${escapeHtml(AUTOMATIC_ASSESSMENT_WARNING)}</p>
       <label class="ege-mock__field"><span>Ваш ответ на задание 38</span><textarea data-ege-writing maxlength="20000" spellcheck="true" aria-label="Ответ на задание 38" aria-describedby="ege_mock_word_count">${escapeHtml(answer || '')}</textarea><small id="ege_mock_word_count" role="status">Слов: ${countEgeWritingWords(sanitizeEgeWritingText(answer), { taskType: 'writing_38', assignment: presentation })}</small></label>`;
   }
@@ -904,23 +949,27 @@ function oralTaskMarkup(snapshot) {
 }
 
 function oralMarkup(snapshot) {
-  const warning = `<p class="ege-mock__status"><strong>Оценка речи предварительная.</strong> ${escapeHtml(AUTOMATIC_ASSESSMENT_WARNING)}</p>`;
-  if (snapshot.phase === 'ready') return `<section class="ege-mock__card ege-mock__success" data-state="submitted"><h2>Письменная часть сдана</h2><p>Устную часть можно начать после проверки микрофона и фотографий. Отдельные 17 минут начнутся только после этой проверки.</p>${warning}<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-preflight">Проверить микрофон и материалы</button></section>`;
-  if (snapshot.phase === 'prepared') return `<section class="ege-mock__card ege-mock__success" data-state="success"><h2>Устная часть готова</h2><p>Микрофон и материалы доступны. После старта таймер нельзя поставить на паузу.</p><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-start">Начать 17 минут</button></section>`;
+  const warning = '<p class="ege-mock__status"><strong>Автоматический разбор речи.</strong> Проверка по расшифровке даёт рекомендации по ответам; если доступна предварительная оценка, её баллы показываются отдельно. Произношение, интонация и беглость не оцениваются. Чтение вслух остаётся без балла.</p>';
+  if (snapshot.phase === 'ready') return `<section class="ege-mock__card ege-mock__success ege-mock__handoff" data-state="submitted"><h2>Письменная часть сдана</h2><p>Устную часть можно начать после проверки микрофона и фотографий. Отдельные 17 минут начнутся только после этой проверки.</p>${warning}<div class="secondary-art-host ege-mock__handoff-art">${illustrationMarkup('access', { size: 'small' })}</div><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-preflight">Проверить микрофон и материалы</button></section>`;
+  if (snapshot.phase === 'prepared') return `<section class="ege-mock__card ege-mock__success ege-mock__handoff" data-state="success"><h2>Устная часть готова</h2><p>Микрофон и материалы доступны. После старта таймер нельзя поставить на паузу.</p><div class="secondary-art-host ege-mock__handoff-art">${illustrationMarkup('access', { size: 'small' })}</div><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-start">Начать 17 минут</button></section>`;
   if (snapshot.phase === 'submitted') {
     const assessment = snapshot.speakingAssessment;
-    const rows = Object.values(assessment?.items || {}).map((item) => `<li>Задание ${item.position}: ${item.score == null ? '—' : item.score} из ${item.maximum} · ${escapeHtml(item.status)}</li>`).join('');
+    const rows = Object.values(assessment?.items || {}).map((item) => `<li>Задание ${item.position}: ${item.status === 'estimated' && isSpeakingTextEstimateReview(item.review) ? `предварительно ${item.review.got} из ${item.review.max} · по расшифровке, без произношения` : item.status === 'not_assessed' ? 'без оценки · нет записи для проверки' : item.status === 'feedback_only' ? 'разбор готов · без балла' : `${item.score == null ? '—' : item.score} из ${item.maximum}`}</li>`).join('');
     const localReady = snapshot.assessmentEvidenceReady === true;
     const assessmentAction = oralProviderRepeatAckRequired
       ? '<p class="ege-mock__error" role="alert" data-state="error">Предыдущий вызов провайдера мог состояться. Повтор может создать ещё один платный вызов.</p><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-assess-repeat">Повторить, понимаю риск повторного платного вызова</button>'
+      : assessment?.status === 'preliminary' && speakingPreliminaryMatchesReviews(assessment.preliminary, Object.values(assessment.items || {}))
+      ? `<p role="status">Предварительно по расшифровке: ${assessment.preliminary.score} из 19. Оценено заданий: ${assessment.preliminary.assessedTaskTypes.length} из 3.${assessment.preliminary.complete ? '' : ' Это сумма только доступных оценок.'} Чтение вслух и произношение не оценены.</p><ul>${rows}</ul>`
+      : assessment?.status === 'feedback_only'
+      ? `<p role="status">Разбор готов. Балл ЕГЭ за устную часть не выставляется: произношение не оценивалось.</p><ul>${rows}</ul>`
       : assessment?.status === 'completed'
       ? `<p role="status">Ориентировочная оценка готова.</p><ul>${rows}</ul>`
       : assessment?.status === 'retryable'
         ? `<p class="ege-mock__error" role="alert">Данных одной или нескольких записей недостаточно. Нулевой балл за недоступное доказательство не выставлен.</p><ul>${rows}</ul>`
-        : `<p role="status">Оценка запускается только отдельным явным действием. Записи обработает внешний сервис; обычный исходный звук сервер приложения не сохраняет.</p><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-assess" ${oralAssessing || !localReady ? 'disabled aria-disabled="true"' : ''}>${oralAssessing ? 'Получаем примерную оценку…' : localReady ? 'Получить примерную автоматическую оценку' : 'Локальные записи недоступны'}</button>`;
+        : `<p role="status">Проверка запускается по нажатию кнопки. Записи обработает внешний сервис; обычный исходный звук сервер приложения не сохраняет.</p><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-assess" ${oralAssessing || !localReady ? 'disabled aria-disabled="true"' : ''}>${oralAssessing ? 'Готовим разбор записей…' : localReady ? 'Получить разбор записей' : 'Локальные записи недоступны'}</button>`;
     return `<section class="ege-mock__card ege-mock__success" data-state="submitted"><h2>Устная часть сдана</h2>${visibleError ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p>` : ''}${warning}<p>Записи привязаны к этой попытке. Сбой или неоднозначный ответ провайдера не создаст повторную платную оценку при перезагрузке.</p>${assessmentAction}</section>`;
   }
-  if (snapshot.phase === 'expired') return '<section class="ege-mock__card ege-mock__error" role="alert" data-state="locked"><h2>Устная часть завершена по времени</h2><p>Сервер закрыл отдельные 17 минут. Уже подтверждённые ответы сохранены.</p></section>';
+  if (snapshot.phase === 'expired') return `<section class="ege-mock__card ege-mock__error" role="alert" data-state="locked"><h2>Устная часть завершена по времени</h2><p>Сервер закрыл отдельные 17 минут. Уже подтверждённые ответы сохранены.</p><div class="secondary-art-host ege-mock__handoff-art">${illustrationMarkup('pause', { size: 'small' })}</div></section>`;
   if (snapshot.phase !== 'oral') return '<section class="ege-mock__card"><p role="status">Восстанавливаем устную часть…</p></section>';
   if (snapshot.readyToSubmit) return `<section class="ege-mock__card ege-mock__success" data-state="success"><h2>Все задания 39–42 пройдены</h2>${warning}<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-submit">Сдать устную часть</button></section>`;
   const current = snapshot.current;
@@ -931,15 +980,19 @@ function oralMarkup(snapshot) {
     )) : null;
   const limit = EGE_MOCK_ORAL_TASK_BY_POSITION[current.position].responseSeconds;
   const captureOwned = oralMedia?.hasRecordingLease?.() === true;
+  const recordingStage = oralRecordingStage(snapshot);
+  const interrupted = recordingStage && recordingStage === interruptedOralStage;
   const controls = current.phase === 'ready'
     ? captureOwned
       ? '<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-advance">Начать этап</button>'
       : '<p role="status">Запись активна в другой вкладке. Здесь отображается подтверждённый прогресс.</p><button class="ege-mock__action ege-mock__action--primary" type="button" disabled aria-disabled="true">Начать этап</button>'
     : current.phase === 'preparing'
       ? '<p role="status">Подготовка идёт до серверного дедлайна. Запись начнётся автоматически.</p>'
-      : oralCaptured
-        ? `<p role="status">Запись завершена автоматически: ${Math.round(oralCaptured.durationSeconds)} сек. Сохраняем…</p>`
-        : `<p role="status">${oralRecordingActive ? 'Идёт автоматическая запись' : 'Готовим автоматическую запись'} до серверного дедлайна (${limit} сек.). Остановить или перезаписать ответ нельзя.</p>`;
+      : interrupted
+        ? '<p role="status">Запись этого ответа прервана. Отсчёт продолжается до конца этапа.</p>'
+        : oralCaptured
+          ? `<p role="status">Запись завершена автоматически: ${Math.round(oralCaptured.durationSeconds)} сек. Сохраняем…</p>`
+          : `<p role="status">${oralActiveRecordingStage === recordingStage ? 'Идёт автоматическая запись' : 'Готовим автоматическую запись'} до серверного дедлайна (${limit} сек.). Остановить или перезаписать ответ нельзя.</p>`;
   return `${visibleError ? `<p class="ege-mock__error" role="alert">${escapeHtml(visibleError)}</p>` : ''}<div class="ege-mock__layout"><aside class="ege-mock__side"><section class="ege-mock__card ege-mock__progress"><p><span>Устная часть</span><strong id="ege_mock_oral_timer">${Math.ceil(snapshot.remainingMs / 60_000)} мин</strong></p><p><span>Этап</span><strong>${stage}${stageRemaining == null ? '' : ` · ${stageRemaining} сек.`}</strong></p><p><span>Сохранение</span><strong>${snapshot.saveStatus === 'saved' ? 'на сервере' : 'в очереди'}</strong></p></section></aside><section class="ege-mock__card ege-mock__task"><header class="ege-mock__task-head"><div><p>Говорение</p><h2 tabindex="-1">Задание ${current.position} · ответ ${current.responseNumber}</h2></div><p>${stage}</p></header>${oralTaskMarkup(snapshot)}<div class="ege-mock__nav">${controls}</div></section></div>`;
 }
 
@@ -984,7 +1037,16 @@ function oralRecordingLeaseIdentity(snapshot) {
     ? `${owner.username}:${owner.generation}:${snapshot.attemptId}` : '';
 }
 
+function oralScreenVisible() { return !nativeOralBackgrounded && document.visibilityState !== 'hidden'; }
+
+function oralRecordingStage(snapshot) {
+  const current = snapshot?.current;
+  return snapshot?.phase === 'oral' && current?.phase === 'recording'
+    ? `${snapshot.attemptId}:${current.position}:${current.responseNumber}:${current.stageDeadlineAt}` : '';
+}
+
 async function ensureOralRecordingLease(snapshot, media = oralMedia) {
+  if (!oralScreenVisible()) return false;
   if (!media || !['prepared', 'oral'].includes(snapshot?.phase)) {
     media?.releaseRecordingLease?.();
     return false;
@@ -993,22 +1055,21 @@ async function ensureOralRecordingLease(snapshot, media = oralMedia) {
   const identity = oralRecordingLeaseIdentity(snapshot);
   if (!identity) return false;
   const acquired = await media.acquireRecordingLease(identity);
-  if (media !== oralMedia) {
+  if (media !== oralMedia || !oralScreenVisible()) {
     media.releaseRecordingLease();
     return false;
   }
   return acquired;
 }
 
-function oralRecordingBinding(recording) {
-  const owner = currentEgeMockOwnerBinding();
+function oralRecordingBinding(recording, { owner, form: examForm }, attemptId) {
   return {
     username: owner.username,
     ownerGeneration: owner.generation,
-    attemptId: oralRunner.snapshot().attemptId,
-    formId: form.id,
-    formRevision: form.revision,
-    catalogFingerprint: form.fingerprint,
+    attemptId,
+    formId: examForm.id,
+    formRevision: examForm.revision,
+    catalogFingerprint: examForm.fingerprint,
     position: Number(recording.position),
     taskType: Number(recording.taskType),
     responseNumber: Number(recording.responseNumber),
@@ -1017,13 +1078,32 @@ function oralRecordingBinding(recording) {
   };
 }
 
+function oralAssessmentErrorMessage(error) {
+  if (error?.code === 'SPEAKING_CLIENT_UPDATE_REQUIRED') {
+    return 'Обновите приложение, чтобы открыть разбор речи без балла ЕГЭ. Ваши записи сохранены на этом устройстве; после обновления повторите проверку.';
+  }
+  return apiMessage(error);
+}
+
 async function assessOralRecordings(acknowledgePossibleProviderRepeat = false) {
-  if (!oralRunner || !oralMedia || oralAssessing) return;
+  const operation = currentRunnerOperation();
+  const candidate = oralRunner;
+  const media = oralMedia;
+  const isCurrent = () => operation && runnerOperationCurrent(operation)
+    && oralRunner === candidate && oralMedia === media;
+  if (!candidate || !media || oralAssessing || !isCurrent()) return;
+  const { owner, form: examForm } = operation;
+  const feedbackHeaders = ownerHeaders(owner);
+  function verifyOwner(response) {
+    if (isAndroidRuntime || apiResponseOwner(response)) assertOwnedResponse(response, owner);
+  }
   oralAssessing = true;
   render();
   try {
-    const snapshot = oralRunner.snapshot();
-    const session = await apiGet(`/api/v1/speaking/full-sessions/${snapshot.attemptId}`);
+    const snapshot = candidate.snapshot();
+    const session = await apiGet(`/api/v1/speaking/full-sessions/${snapshot.attemptId}`, { headers: feedbackHeaders });
+    if (!isCurrent()) return;
+    verifyOwner(session);
     const locale = session?.accentProfile?.locale || 'en-GB';
     const grouped = new Map();
     for (const recording of Object.values(snapshot.recordings || {})) {
@@ -1040,9 +1120,11 @@ async function assessOralRecordings(acknowledgePossibleProviderRepeat = false) {
         || recordings.some(({ status }) => status !== 'completed')) continue;
       const keys = [];
       for (const recording of recordings) {
-        const blob = await oralMedia.get(oralRecordingBinding(recording));
+        const blob = await media.get(oralRecordingBinding(recording, operation, snapshot.attemptId));
+        if (!isCurrent()) return;
         if (!blob) throw new Error('EGE_MOCK_ORAL_RECORDING_UNAVAILABLE');
         const headers = {
+          ...feedbackHeaders,
           'Idempotency-Key': recording.recordingId,
           'X-Speech-Locale': locale,
           'X-Audio-Duration-Seconds': String(recording.durationSeconds),
@@ -1054,6 +1136,8 @@ async function assessOralRecordings(acknowledgePossibleProviderRepeat = false) {
           `/api/v1/speaking/full-sessions/${snapshot.attemptId}/pronunciation-assessment`,
           blob, 'audio/wav', headers,
         );
+        if (!isCurrent()) return;
+        verifyOwner(uploaded);
         if (!uploaded?.billing?.assessmentId || uploaded.assessment?.status !== 'success') {
           throw new Error('SPEAKING_PRONUNCIATION_UNAVAILABLE');
         }
@@ -1066,24 +1150,27 @@ async function assessOralRecordings(acknowledgePossibleProviderRepeat = false) {
           ? { pronunciationAssessmentKeys: keys }
           : { pronunciationAssessmentKey: keys[0] }),
       };
-      const evaluated = await apiPost('/api/v1/ai/evaluate-speaking', request, true);
+      const evaluated = await apiPost('/api/v1/ai/evaluate-speaking', request, feedbackHeaders);
+      if (!isCurrent()) return;
+      verifyOwner(evaluated);
       if (!Number.isSafeInteger(Number(evaluated?.attemptId))) {
         throw new Error('EGE_MOCK_SPEAKING_ASSESSMENT_INVALID');
       }
       attemptIds.push(Number(evaluated.attemptId));
     }
-    await apiPost(
-      `/api/v1/speaking/full-sessions/${snapshot.attemptId}/evaluation`, { attemptIds },
+    const committed = await apiPost(
+      `/api/v1/speaking/full-sessions/${snapshot.attemptId}/evaluation`, { attemptIds }, feedbackHeaders,
     );
-    await oralRunner.dispatch({ type: 'restore', form });
-    const operation = currentRunnerOperation();
-    if (operation) {
-      const refreshed = await loadFinalResult(operation, snapshot.attemptId);
-      if (!refreshed) return;
-    }
+    if (!isCurrent()) return;
+    verifyOwner(committed);
+    await candidate.dispatch({ type: 'restore', form: examForm });
+    if (!isCurrent()) return;
+    const refreshed = await loadFinalResult(operation, snapshot.attemptId);
+    if (!refreshed || !isCurrent()) return;
     oralProviderRepeatAckRequired = false;
     visibleError = '';
   } catch (error) {
+    if (!isCurrent()) return;
     if (error?.code === 'SPEAKING_PROVIDER_REPEAT_ACKNOWLEDGEMENT_REQUIRED') {
       oralProviderRepeatAckRequired = true;
       visibleError = 'Предыдущий вызов провайдера мог состояться. Автоматический повтор заблокирован.';
@@ -1091,7 +1178,7 @@ async function assessOralRecordings(acknowledgePossibleProviderRepeat = false) {
     }
     throw error;
   } finally {
-    oralAssessing = false;
+    if (isCurrent()) oralAssessing = false;
   }
 }
 
@@ -1104,7 +1191,10 @@ async function ensureOralRunner() {
   const owner = currentEgeMockOwnerBinding();
   const attemptId = runner.snapshot().attemptId;
   if (!owner || !attemptId || !form) throw new Error('EGE_MOCK_ORAL_AUTHORITY_REQUIRED');
-  const media = createEgeMockOralMedia();
+  const media = createEgeMockOralMedia({
+    canRecord: () => oralOperationCurrent(oralOperation) && oralMedia === media
+      && oralScreenVisible() && oralRecordingStage(candidate.snapshot()) !== interruptedOralStage,
+  });
   const candidate = createEgeMockOralRunner({
     owner, attemptId, storage: localStorage, media, online: () => navigator.onLine,
     lockManager: navigator.locks,
@@ -1163,35 +1253,49 @@ async function ensureOralRunner() {
 }
 
 async function tickOral() {
-  if (!oralRunner) return;
+  const operation = currentRunnerOperation();
+  const candidate = oralRunner;
+  const media = oralMedia;
+  const isCurrent = () => operation && runnerOperationCurrent(operation)
+    && oralRunner === candidate && oralMedia === media;
+  const canContinue = () => isCurrent() && oralScreenVisible();
+  if (!candidate || !media || !canContinue() || oralTickInFlight === candidate) return;
+  oralTickInFlight = candidate;
+  const activeStageBefore = oralActiveRecordingStage;
   try {
-    const before = oralRunner.snapshot();
-    if (before.phase === 'oral' && !oralMedia?.hasRecordingLease?.()) {
-      const acquired = await ensureOralRecordingLease(before);
+    const before = candidate.snapshot();
+    if (before.phase === 'oral' && !media.hasRecordingLease()) {
+      const acquired = await ensureOralRecordingLease(before, media);
+      if (!canContinue()) return;
       if (!acquired) {
-        const observed = await oralRunner.dispatch({ type: 'refreshLocal' });
+        const observed = await candidate.dispatch({ type: 'refreshLocal' });
+        if (!canContinue()) return;
         if (oralProjectionIdentity(before) === oralProjectionIdentity(observed)) {
           refreshOralProjection(observed);
         } else render();
         return;
       }
-      await beginAutomaticOralRecording(oralRunner.snapshot());
     }
-    let snapshot = before;
-    const expiring = before.current;
-    if (before.phase === 'oral' && expiring?.stageDeadlineAt
-      && oralAuthorityNow(before) >= new Date(expiring.stageDeadlineAt).getTime()) {
+    await beginAutomaticOralRecording(candidate.snapshot(), media);
+    if (!canContinue()) return;
+    let snapshot = candidate.snapshot();
+    const expiring = snapshot.current;
+    if (snapshot.phase === 'oral' && expiring?.stageDeadlineAt
+      && oralAuthorityNow(snapshot) >= new Date(expiring.stageDeadlineAt).getTime()) {
       if (expiring.phase === 'preparing') {
-        snapshot = await oralRunner.dispatch({ type: 'advance' });
-        await beginAutomaticOralRecording(snapshot);
+        snapshot = await candidate.dispatch({ type: 'advance' });
+        await beginAutomaticOralRecording(snapshot, media);
       } else if (expiring.phase === 'recording') {
-        if (oralRecordingActive) {
-          try { oralCaptured = await oralMedia.stopRecording(); }
-          catch { oralCaptured = null; }
-          oralRecordingActive = false;
+        if (oralActiveRecordingStage === oralRecordingStage(snapshot)) {
+          let captured = null;
+          try { captured = await media.stopRecording(); }
+          catch { /* Missing audio is recorded as a technical issue below. */ }
+          if (!canContinue()) return;
+          oralCaptured = oralRecordingStage(snapshot) === interruptedOralStage ? null : captured;
+          oralActiveRecordingStage = '';
         }
         snapshot = oralCaptured
-          ? await oralRunner.dispatch({
+          ? await candidate.dispatch({
             type: 'completeResponse', blob: oralCaptured.blob,
             recording: {
               recordingId: oralCaptured.recordingId,
@@ -1200,63 +1304,120 @@ async function tickOral() {
               status: 'completed',
             },
           })
-          : await oralRunner.dispatch({
+          : await candidate.dispatch({
             type: 'completeResponse', blob: null,
             recording: {
               recordingId: globalThis.crypto.randomUUID(), status: 'technical_issue', durationSeconds: 0,
               technicalIssueCode: 'response_timeout',
             },
           });
-        oralCaptured = null;
+        if (isCurrent()) oralCaptured = null;
       }
     }
-    snapshot = await oralRunner.dispatch({ type: 'tick' });
+    if (!canContinue()) return;
+    snapshot = await candidate.dispatch({ type: 'tick' });
+    if (!canContinue()) return;
     if (snapshot.pendingCommand && navigator.onLine && Date.now() >= oralRetryAt) {
       try {
-        snapshot = await oralRunner.dispatch({ type: 'sync' });
+        snapshot = await candidate.dispatch({ type: 'sync' });
+        if (!canContinue()) return;
         oralRetryAt = 0;
-        await beginAutomaticOralRecording(snapshot);
+        await beginAutomaticOralRecording(snapshot, media);
       } catch (error) {
-        oralRetryAt = Date.now() + 2_000;
+        if (isCurrent()) oralRetryAt = Date.now() + 2_000;
         throw error;
       }
     }
+    if (!canContinue()) return;
     const projectionChanged = oralProjectionIdentity(before) !== oralProjectionIdentity(snapshot);
-    if (snapshot.phase !== 'oral') oralMedia?.releaseRecordingLease?.();
-    if (!projectionChanged) {
+    if (snapshot.phase !== 'oral') media.releaseRecordingLease();
+    if (!projectionChanged && activeStageBefore === oralActiveRecordingStage) {
       refreshOralProjection(snapshot);
     } else {
       render();
-      requestAnimationFrame(() => document.querySelector('.ege-mock__task h2')?.focus?.());
+      if (projectionChanged) requestAnimationFrame(() => document.querySelector('.ege-mock__task h2')?.focus?.());
     }
-  } catch (error) { visibleError = apiMessage(error); render(); }
+  } catch (error) {
+    if (canContinue()) { visibleError = apiMessage(error); render(); }
+  } finally {
+    if (oralTickInFlight === candidate) oralTickInFlight = null;
+  }
 }
 
 async function beginAutomaticOralRecording(snapshot, media = oralMedia) {
-  const current = snapshot?.current;
-  if (snapshot?.phase !== 'oral' || current?.phase !== 'recording'
-    || !media?.hasRecordingLease?.() || oralRecordingActive || oralCaptured) return snapshot;
+  const operation = currentRunnerOperation();
+  const stage = oralRecordingStage(snapshot);
+  if (!operation || !runnerOperationCurrent(operation) || !stage || stage === interruptedOralStage
+    || !oralScreenVisible() || media !== oralMedia || !media?.hasRecordingLease?.()
+    || oralStartingStage === stage || oralActiveRecordingStage || oralCaptured) return snapshot;
   const remainingSeconds = Math.ceil(
-    (new Date(current.stageDeadlineAt).getTime() - oralAuthorityNow(snapshot)) / 1_000,
+    (new Date(snapshot.current.stageDeadlineAt).getTime() - oralAuthorityNow(snapshot)) / 1_000,
   );
   if (remainingSeconds <= 0) return snapshot;
-  await media.startRecording(remainingSeconds);
-  if (media !== oralMedia) {
+  oralStartingStage = stage;
+  try { await media.startRecording(remainingSeconds); }
+  catch (error) {
+    if (media === oralMedia && runnerOperationCurrent(operation)
+      && stage !== interruptedOralStage && oralScreenVisible()) throw error;
+    return snapshot;
+  } finally {
+    if (runnerOperationCurrent(operation) && oralStartingStage === stage) oralStartingStage = '';
+  }
+  if (media !== oralMedia || !runnerOperationCurrent(operation)
+    || stage === interruptedOralStage || !oralScreenVisible()) {
     await media.cancelRecording?.();
     return snapshot;
   }
-  oralRecordingActive = true;
+  oralActiveRecordingStage = stage;
   return snapshot;
+}
+
+function resumeOralInForeground() {
+  const operation = currentRunnerOperation();
+  if (!operation || !runnerOperationCurrent(operation) || !oralRunner || !oralScreenVisible()) return;
+  if (interruptedOralStage && oralRecordingStage(oralRunner.snapshot()) === interruptedOralStage) render();
+  void tickOral();
+}
+
+function interruptOralOnBackground() {
+  const operation = currentRunnerOperation();
+  if (!operation || !runnerOperationCurrent(operation)) return;
+  const stage = oralRecordingStage(oralRunner?.snapshot());
+  if (!stage || stage === interruptedOralStage
+    || (oralActiveRecordingStage !== stage && oralStartingStage !== stage)) return;
+  interruptedOralStage = stage;
+  oralActiveRecordingStage = '';
+  oralCaptured = null;
+  void oralMedia?.cancelRecording?.().catch(() => {
+    // The existing timeout path records a technical issue for the interrupted answer.
+  });
 }
 
 async function cancelAutomaticOralRecording(media = oralMedia) {
   try { await media?.cancelRecording?.(); }
   finally {
     if (media === oralMedia) {
-      oralRecordingActive = false;
+      oralActiveRecordingStage = '';
       oralCaptured = null;
     }
   }
+}
+
+function decorateMockResult(area, envelope) {
+  const result = area.querySelector('.ege-mock__result');
+  if (!result) return;
+  const partial = envelope?.result?.canonical?.items?.some((item) => item.score == null
+    && !['feedback_only', 'estimated', 'not_assessed'].includes(item.status));
+  const target = partial
+    ? result.querySelector('.ege-mock__result-summary .ege-mock__status[role="status"]')
+    : [...result.querySelectorAll('section.ege-mock__card')].find((section) =>
+      section.querySelector('h3')?.textContent === 'Что потренировать дальше');
+  if (!target) return;
+  const art = document.createElement('div');
+  art.className = `secondary-art-host ${partial ? 'ege-mock__pending-art' : 'ege-mock__recommendation-art'}`;
+  setIllustration(art, partial ? 'thinking' : 'progress-folder', { size: 'small' });
+  if (partial) target.after(art);
+  else target.appendChild(art);
 }
 
 function render() {
@@ -1285,6 +1446,7 @@ function render() {
           ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p><button class="ege-mock__action ege-mock__action--secondary" type="button" data-ege-action="result-refresh">Повторить загрузку результата</button>`
             : visibleError ? `<p class="ege-mock__error" role="alert">${escapeHtml(visibleError)}</p>` : '';
           area.innerHTML = `${staleResult}${renderEgeMockResult(finalResult, finalHistory)}${finalAssessmentControls(snapshot, oralSnapshot)}`;
+          decorateMockResult(area, finalResult);
           normalizePrimaryActions(area);
           if (finalResultFocusedAttemptId !== snapshot.attemptId) {
             finalResultFocusedAttemptId = snapshot.attemptId;
@@ -1317,7 +1479,7 @@ function render() {
         revisionBlocked: snapshot.assessmentRunBlocked,
       },
     );
-    area.innerHTML = `<section class="ege-mock__card ege-mock__success" data-state="submitted"><h2>Задания 1–38 сданы</h2>${visibleError ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p>` : ''}${renderEgeMockWritingAssessmentStatus(snapshot.result?.writingAssessment)}${retryWarning ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(retryWarning)}</p>` : ''}${retryActions}<p>Сервер принял ответы и пропуски. Баллы, критерии и ключи не раскрываются до завершения обеих частей пробника.</p>${snapshot.result?.offlineChangesNotAccepted ? '<p class="ege-mock__error" role="alert" data-state="error">После истечения времени сервер уже закрыл письменную часть. Изменения, оставшиеся только на этом устройстве, не вошли в принятую работу.</p>' : ''}<button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-open">Перейти к устной части</button></section>`;
+    area.innerHTML = `<section class="ege-mock__card ege-mock__success ege-mock__handoff" data-state="submitted"><h2>Задания 1–38 сданы</h2>${visibleError ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(visibleError)}</p>` : ''}${renderEgeMockWritingAssessmentStatus(snapshot.result?.writingAssessment)}${retryWarning ? `<p class="ege-mock__error" role="alert" data-state="error">${escapeHtml(retryWarning)}</p>` : ''}${retryActions}<p>Сервер принял ответы и пропуски. Баллы, критерии и ключи не раскрываются до завершения обеих частей пробника.</p>${snapshot.result?.offlineChangesNotAccepted ? '<p class="ege-mock__error" role="alert" data-state="error">После истечения времени сервер уже закрыл письменную часть. Изменения, оставшиеся только на этом устройстве, не вошли в принятую работу.</p>' : ''}<div class="secondary-art-host ege-mock__handoff-art">${illustrationMarkup('exam-ready', { size: 'small' })}</div><button class="ege-mock__action ege-mock__action--primary" type="button" data-ege-action="oral-open">Перейти к устной части</button></section>`;
   }
   normalizePrimaryActions(area);
   commitPresentationPhase(presentationPhase);
@@ -1414,15 +1576,27 @@ async function handleAction(event) {
       token = acquired.audioInFlight.token;
       const remaining = audioButton.parentElement?.querySelector('strong');
       if (remaining) remaining.textContent = String(Math.max(0, 2 - plays[group]));
-      for (const audio of document.querySelectorAll('[data-ege-audio-segment]')) {
-        audio.currentTime = 0;
-        const ended = new Promise((resolve) => audio.addEventListener('ended', resolve, { once: true }));
-        await audio.play();
-        if (!runnerOperationCurrent(operation)) return;
-        await ended;
-        if (!runnerOperationCurrent(operation)) return;
-      }
       visibleError = '';
+      for (const audio of document.querySelectorAll('[data-ege-audio-segment]')) {
+        const listeners = new AbortController();
+        const options = { once: true, signal: listeners.signal };
+        const completed = new Promise((resolve) => {
+          audio.addEventListener('ended', () => resolve('ended'), options);
+          audio.addEventListener('pause', () => resolve(audio.ended ? 'ended' : 'paused'), options);
+          audio.addEventListener('error', () => resolve('error'), options);
+        });
+        let outcome;
+        try {
+          audio.currentTime = 0;
+          await audio.play();
+          if (!runnerOperationCurrent(operation)) return;
+          outcome = await completed;
+        } catch { outcome = 'error'; }
+        finally { listeners.abort(); }
+        if (!runnerOperationCurrent(operation)) return;
+        if (outcome === 'error') visibleError = 'Не удалось воспроизвести экзаменационную запись.';
+        if (outcome !== 'ended') break;
+      }
     } catch (error) {
       if (!runnerOperationCurrent(operation)) return;
       await handleRunnerError(error, operation);
@@ -1526,6 +1700,8 @@ async function handleAction(event) {
     return;
   }
   if (button.dataset.egeAction.startsWith('oral-')) {
+    const operation = currentRunnerOperation();
+    if (!operation || !runnerOperationCurrent(operation) || !oralScreenVisible()) return;
     try {
       if (button.dataset.egeAction === 'oral-open') {
         const opened = await ensureOralRunner();
@@ -1562,9 +1738,11 @@ async function handleAction(event) {
           oralMedia?.releaseRecordingLease?.();
         }
       }
-      visibleError = '';
-    } catch (error) { visibleError = apiMessage(error); }
-    render();
+      if (runnerOperationCurrent(operation)) visibleError = '';
+    } catch (error) {
+      if (runnerOperationCurrent(operation)) visibleError = oralAssessmentErrorMessage(error);
+    }
+    if (runnerOperationCurrent(operation)) render();
     return;
   }
   const operation = currentRunnerOperation();
@@ -1719,9 +1897,10 @@ async function openRunner(operation) {
       : operation.epoch === openEpoch && operation.ownerKey === bindingKey && active;
     return current;
   };
+  writtenAssets = createEgeMockAssetPreflight({ packagedAndroid: isAndroidRuntime });
   localRunner = createEgeMockWrittenRunner({
     owner, storage: localStorage, online: () => navigator.onLine,
-    assets: createEgeMockAssetPreflight(),
+    assets: writtenAssets,
     transport: transportFor(owner, { restoreCompleted: operation.intent?.kind !== 'start' }),
     authority: {
       commit: (commit) => commitEgeMockOwnerMutation(
@@ -1789,6 +1968,7 @@ async function openHistoricalResult(operation) {
   area.innerHTML = renderEgeMockResult(result, history, {
     allowRepeat: current.attempt == null,
   });
+  decorateMockResult(area, result);
   normalizePrimaryActions(area);
   commitPresentationPhase('result');
 }
@@ -1797,6 +1977,7 @@ async function handleOpenFailure(error, operation) {
   if (!openOperationCurrent(operation) || await handleRunnerError(error, operation)) return;
   if (!openOperationCurrent(operation)) return;
   stopTimers();
+  releaseWrittenAssets();
   runner = null;
   runnerOwnerKey = '';
   runnerStorageKey = '';
@@ -1840,7 +2021,7 @@ area?.addEventListener('input', (event) => {
   answerDispatch = current.catch((error) => queueMicrotask(() => { throw error; }));
 });
 window.addEventListener('online', () => {
-  if (oralRunner) {
+  if (oralRunner && oralScreenVisible()) {
     const candidateRunner = oralRunner;
     const candidateMedia = oralMedia;
     void (async () => {
@@ -1916,6 +2097,21 @@ window.addEventListener('storage', (event) => {
     });
   }
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') interruptOralOnBackground();
+  else resumeOralInForeground();
+});
+document.addEventListener('aisy:background', (event) => {
+  if (!Number.isSafeInteger(event.detail) || event.detail <= lastNativeBackgroundRevision) return;
+  lastNativeBackgroundRevision = event.detail;
+  nativeOralBackgrounded = true;
+  interruptOralOnBackground();
+});
+document.addEventListener('aisy:foreground', (event) => {
+  if (event.detail !== lastNativeBackgroundRevision) return;
+  nativeOralBackgrounded = false;
+  resumeOralInForeground();
+});
 registerRouteHook((id) => {
   if (id === 'scr16') {
     beginOpenRunner();
@@ -1925,8 +2121,9 @@ registerRouteHook((id) => {
     opening = null;
     openingOwnerKey = '';
     stopTimers();
+    releaseWrittenAssets();
     oralMedia?.dispose?.();
-    oralRecordingActive = false;
+    oralActiveRecordingStage = '';
     document.getElementById('frame')?.classList.remove('ege-mock-expanded');
   }
 });

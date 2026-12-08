@@ -1,4 +1,5 @@
 const TARGET_SAMPLE_RATE = 16_000;
+const MAX_ASSESSMENT_SECONDS = 180;
 
 function clampSample(value) {
   return Math.max(-1, Math.min(1, Number(value) || 0));
@@ -56,6 +57,10 @@ export function encodePcm16Mono16kWav(samples) {
 
 export async function convertRecordingToPcm16Wav(blob, options = {}) {
   if (!blob || typeof blob.arrayBuffer !== 'function') throw new TypeError('Recording blob is required');
+  const maxDurationSeconds = options.maxDurationSeconds ?? MAX_ASSESSMENT_SECONDS;
+  if (!Number.isInteger(maxDurationSeconds) || maxDurationSeconds < 1 || maxDurationSeconds > MAX_ASSESSMENT_SECONDS) {
+    throw new TypeError('Invalid speaking recording limit');
+  }
   const AudioContext = options.AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext;
   const BlobConstructor = options.Blob || globalThis.Blob;
   if (!AudioContext || !BlobConstructor) throw new TypeError('Browser audio conversion is unavailable');
@@ -65,10 +70,16 @@ export async function convertRecordingToPcm16Wav(blob, options = {}) {
     if (!decoded || decoded.numberOfChannels < 1 || decoded.length < 1) {
       throw new TypeError('Decoded audio is empty');
     }
-    const mono = new Float32Array(decoded.length);
+    if (!Number.isFinite(decoded.sampleRate) || decoded.sampleRate <= 0) {
+      throw new TypeError('Decoded audio sample rate is invalid');
+    }
+    // MediaRecorder may deliver samples after the exam timer's stop callback.
+    // Keep the original blob for playback; upload only the duration allowed for this task.
+    const frameCount = Math.min(decoded.length, Math.floor(decoded.sampleRate * maxDurationSeconds));
+    const mono = new Float32Array(frameCount);
     for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
       const values = decoded.getChannelData(channel);
-      for (let index = 0; index < decoded.length; index += 1) mono[index] += values[index] / decoded.numberOfChannels;
+      for (let index = 0; index < frameCount; index += 1) mono[index] += values[index] / decoded.numberOfChannels;
     }
     const samples = resampleLinear(mono, decoded.sampleRate);
     return Object.freeze({

@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import coreDictionary from '../shared/aisy-core-dictionary.json' with { type: 'json' };
+import { lookupKnownWordForm } from '../services/basic-dictionary-forms.js';
+import { lookupWikdict, lookupWikdictForm } from '../services/wikdict-lookup.js';
+import { normalizeVocabularyWord } from '../public/vocabulary-domain.js';
+import { ESSENTIAL_WORDS } from '../public/essential-word-dictionary.js';
 
 import express from 'express';
 
@@ -8,8 +13,9 @@ import { config } from '../config.js';
 import { bindResponseOwner, requireExpectedOwner } from '../middleware/expected-owner.js';
 import {
   parseAndValidateWritingReview, parseStoredWritingReview, prepareWritingEvaluation,
-  prepareWritingPrompt, WRITING_PROMPT_VERSION, writingRequestSchema,
+  prepareWritingPrompt, RELEASED_WRITING_PROMPT_VERSION, WRITING_PROMPT_VERSION, writingRequestSchema,
 } from '../ai/writing.js';
+import { writingAttemptId, writingHistoryQuery, readableWritingHistoryAttempt, writingHistoryItem } from '../ai/writing-history.js';
 import { buildContentPrompt, CONTENT_PROMPT_VERSION, contentRequestSchema, parseContentResponse } from '../ai/content.js';
 import {
   buildSpeakingPrompt,
@@ -21,6 +27,18 @@ import {
   speakingSampleRequestSchema,
   speakingTrustedInputSchema,
 } from '../ai/speaking.js';
+import {
+  buildSpeakingTranscriptPrompt, parseSpeakingTranscriptFeedback,
+  publicSpeakingTranscriptFeedback, SPEAKING_TRANSCRIPT_PROMPT_VERSION,
+  SPEAKING_TRANSCRIPT_WARNING,
+} from '../ai/speaking-transcript.js';
+import {
+  buildSpeakingEstimatePrompt, parseSpeakingEstimateFacts, publicSpeakingEstimateReview,
+} from '../ai/speaking-estimate.js';
+import {
+  SPEAKING_ESTIMATE_VERSION, SPEAKING_ESTIMATE_CLIENT, SPEAKING_ESTIMATE_WARNING,
+  isSpeakingTextEstimateReview, isSpeakingTextEstimateScored,
+} from '../public/speaking-estimate-contract.js';
 import { assignmentFor, OPERATION_FOR_TASK_TYPE } from '../ai/task-bank.js';
 import { estimateCostMicrousd, TtlCache } from '../ai/provider-control.js';
 import { createProviderClient } from '../ai/provider-client.js';
@@ -45,6 +63,7 @@ import {
 } from '../speaking/evaluation-claim.js';
 import { AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT } from '../shared/automatic-assessment-contract.js';
 import { writingAttemptProgressConfirmation } from '../storage/writing-progress.js';
+import { sanitizeStudentText } from '../validation/student-text.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SPEAKING_TIMING_TOLERANCE_SECONDS = 0.05;
@@ -58,6 +77,7 @@ const SAFE_WRITING_OPERATION_ERRORS = new Set([
   'AI_RESPONSE_INVALID_WORD_COUNT', 'AI_RESPONSE_INVALID_WORD_RANGE',
   'AI_RESPONSE_INVALID_CRITERIA', 'AI_RESPONSE_INVALID_TOTAL',
   'AI_RESPONSE_INVALID_COMMUNICATIVE_ZERO',
+  'AI_RESPONSE_INVALID_EVIDENCE',
 ]);
 
 function safeWritingOperationError(error) {
@@ -142,11 +162,11 @@ function writingReplayPayload(attempt) {
   const review = parseStoredWritingReview(attempt.review, input, attempt.prompt_version);
   const promptVersion = String(attempt.prompt_version || '');
   let scope;
-  if (promptVersion === WRITING_PROMPT_VERSION) {
+  if (promptVersion === WRITING_PROMPT_VERSION || promptVersion === RELEASED_WRITING_PROMPT_VERSION) {
     scope = prepareWritingEvaluation(input).scope;
   } else {
     const evaluatedLimit = attempt.task_type === 'writing_37' ? 140 : 250;
-    const truncated = /^writing-v[5-8]$/u.test(promptVersion)
+    const truncated = /^writing-v(?:[5-9]|10|11)$/u.test(promptVersion)
       && review.words > Math.round(evaluatedLimit * 1.1);
     scope = {
       fullWords: review.words,
@@ -170,6 +190,17 @@ function writingReplayPayload(attempt) {
 }
 
 function speakingAssessmentContract(review, egeMock = false) {
+  if (isSpeakingTextEstimateReview(review)) return {
+    mode: 'transcript_only', scoreKind: isSpeakingTextEstimateScored(review) ? 'approximate' : 'none',
+    scoreUse: 'training_only', allowNumericScore: isSpeakingTextEstimateScored(review),
+    pronunciationAssessed: false, methodicallyValidated: false, masteryEligible: false,
+    warning: SPEAKING_ESTIMATE_WARNING, scoringVersion: SPEAKING_ESTIMATE_VERSION,
+  };
+  if (review.status === 'feedback_only') return {
+    mode: 'transcript_only', scoreKind: 'none', scoreUse: 'feedback_only',
+    allowNumericScore: false, pronunciationAssessed: false,
+    warning: SPEAKING_TRANSCRIPT_WARNING, scoringVersion: review.scoringVersion,
+  };
   return {
     ...(egeMock ? EXPERIMENTAL_SPEAKING_ASSESSMENT : AUTOMATIC_TRAINING_ASSESSMENT),
     scoringVersion: review.scoringVersion,
@@ -237,7 +268,9 @@ export function createAiRoutes({
   access,
   db,
   providerClient = defaultProviderClient,
-  writingPromptPreparer = prepareWritingPrompt,
+  writingDeferred = null,
+  writingPromptPreparer = (input) => prepareWritingPrompt(input, { promptVersion: RELEASED_WRITING_PROMPT_VERSION }),
+  speakingTextEstimatesEnabled = config.speakingAssessment.textEstimatesEnabled,
 }) {
   const router = express.Router();
   const { auth } = authentication;
@@ -253,7 +286,7 @@ export function createAiRoutes({
   const speakingSampleLimiter = perOperation(() => 'speaking_sample');
   const {
     claimWritingEvaluation, getWritingEvaluationClaim, markWritingEvaluationAmbiguous, finishWritingAttempt,
-    getWritingProgressSummary,
+    getWritingProgressSummary, getWritingAttempt, getWritingCompletedAttempts, getWritingDeferredPhase,
     claimSpeakingEvaluation, getSpeakingEvaluationClaim,
     finishSpeakingAttempt,
     getGeneratedTask, getSharedGeneratedTask, saveGeneratedTask, logAiRequest,
@@ -401,6 +434,33 @@ export function createAiRoutes({
       });
     }
     const expectedMode = request.taskType === 1 ? 'scripted' : 'unscripted';
+    if (resolved.some(({ assessment }) => assessment.evidenceType === 'transcript_only')) {
+      const invalidTranscriptEvidence = resolved.some(({ assessment, reservation }) => (
+        typeof assessment.transcript !== 'string' || !assessment.transcript.trim()
+        || assessment.transcript.length > 20_000 || assessmentDuration(assessment) === null
+        || assessment.mode !== expectedMode || assessment.locale !== reservation.locale
+        || (assessment.evidenceType === 'transcript_only' && assessment.provider !== 'xai-stt')
+      ));
+      if (invalidTranscriptEvidence) throw Object.assign(new Error('SPEAKING_ASSESSMENT_NOT_READY'), {
+        status: 409, code: 'SPEAKING_ASSESSMENT_NOT_READY',
+      });
+      const normalizedItems = resolved.map(({ assessment, itemIndex }) => ({
+        index: itemIndex, transcript: sanitizeStudentText(assessment.transcript),
+      }));
+      if (normalizedItems.some(item => !item.transcript.trim())) {
+        throw Object.assign(new Error('SPEAKING_ASSESSMENT_NOT_READY'), {
+          status: 409, code: 'SPEAKING_ASSESSMENT_NOT_READY',
+        });
+      }
+      return {
+        transcript: normalizedItems.map(item => item.transcript).join('\n'),
+        accentLocale: accentLocales[0], acoustic: null,
+        transcriptEvidence: {
+          evidenceType: 'transcript_only', provider: 'xai-stt',
+          items: normalizedItems,
+        },
+      };
+    }
     const coverageIncomplete = resolved.some(({ assessment, reservation }) => (
       !assessmentCoverageComplete(assessment, expectedMode, reservation.locale)
     ));
@@ -563,7 +623,7 @@ export function createAiRoutes({
       taskType: request.taskType,
       transcript: assessment.transcript,
       assignment: evaluationAssignment(request.taskType, task),
-    }), acoustic: assessment.acoustic,
+    }), acoustic: assessment.acoustic, transcriptEvidence: assessment.transcriptEvidence || null,
     providerRepeatAcknowledgementRequired: fullSection && session.selection_reason === 'ege_mock',
     source: {
       sessionMode: fullSection ? 'full_section' : 'individual',
@@ -572,7 +632,7 @@ export function createAiRoutes({
       taskRevision: Number(task.revision),
       catalogId: entry.catalog.id,
       catalogRevision: Number(entry.catalog.revision),
-      accentLocale: assessment.acoustic.accentLocale,
+      accentLocale: assessment.acoustic?.accentLocale || assessment.accentLocale,
       assistanceUsed: fullSection
         ? session.selection_reason === 'ege_mock'
         : Boolean(session.assistance_used),
@@ -619,12 +679,110 @@ export function createAiRoutes({
     bindResponseOwner(res, req.user);
     return next();
   }
+
+  function bindWritingHistoryOwner(req, res, next) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.get('x-easyboost-expected-owner') == null) {
+      return res.status(428).json({ error: {
+        code: 'CLIENT_UPDATE_REQUIRED', message: 'Обновите приложение перед чтением письменных работ.',
+      } });
+    }
+    if (!requireExpectedOwner(req, res)) return undefined;
+    bindResponseOwner(res, req.user);
+    return next();
+  }
+
+  router.get('/api/v1/ai/writing-attempts', auth, bindWritingHistoryOwner, async (req, res, next) => {
+    const page = writingHistoryQuery(req.query);
+    if (!page) return res.status(400).json({ error: { code: 'WRITING_HISTORY_QUERY_INVALID' } });
+    try {
+      const attempts = await getWritingCompletedAttempts(req.user, { ...page, limit: page.limit + 1 });
+      const visible = attempts.slice(0, page.limit);
+      const items = visible.map((attempt) => {
+        let replay = null;
+        try { replay = writingReplayPayload(attempt); } catch (_) { /* Preserve unreadable archival rows in history. */ }
+        return writingHistoryItem(attempt, replay);
+      });
+      return res.json({
+        contractVersion: 'writing-attempt-history-v1', items,
+        nextBeforeId: attempts.length > page.limit ? items.at(-1).attemptId : null,
+      });
+    } catch (error) { return next(error); }
+  });
+
+  router.get('/api/v1/ai/writing-attempts/:id', auth, bindWritingHistoryOwner, async (req, res, next) => {
+    const id = writingAttemptId(req.params.id);
+    if (id === null) return res.status(400).json({ error: { code: 'WRITING_ATTEMPT_ID_INVALID' } });
+    try {
+      const attempt = await getWritingAttempt(req.user, id);
+      if (!attempt || attempt.status !== 'completed') {
+        return res.status(404).json({ error: { code: 'WRITING_ATTEMPT_NOT_FOUND' } });
+      }
+      let replay, metadata, assignment;
+      try {
+        replay = writingReplayPayload(attempt);
+        ({ metadata, assignment } = readableWritingHistoryAttempt(attempt, replay));
+      } catch (_) {
+        return res.status(503).json({ error: { code: 'WRITING_REPLAY_CONTRACT_UNAVAILABLE' } });
+      }
+      let writingProgress;
+      try {
+        const summary = await getWritingProgressSummary(req.user);
+        const confirmedAttempt = writingAttemptProgressConfirmation(attempt);
+        if (!confirmedAttempt) throw new Error('WRITING_PROGRESS_AUTHORITY_INVALID');
+        writingProgress = { ...summary, confirmedAttempt };
+      } catch (_) {
+        return res.status(503).json({ error: { code: 'WRITING_PROGRESS_UNAVAILABLE' } });
+      }
+      return res.json({
+        contractVersion: 'writing-attempt-detail-v1', ...metadata, assignment,
+        answer: attempt.answer, evaluatedAnswer: attempt.evaluated_answer,
+        evaluation: { ...replay, writingProgress },
+      });
+    } catch (error) { return next(error); }
+  });
   function serveCachedDictionary(req, res, next) {
     if (req.body?.operation !== 'dictionary_lookup') return next();
     const parsed = contentRequestSchema.safeParse(req.body);
     if (!parsed.success) return next();
+    const term = normalizeVocabularyWord(parsed.data.word);
+    const wikdict = lookupWikdict(parsed.data.word);
+    if(wikdict?.caseSensitive){bindResponseOwner(res,req.user);return res.json({
+      data:{ipa:'',tr:wikdict.tr,source:'wikdict',meanings:wikdict.meanings},provider:'wikdict',
+      promptVersion:'wikdict-en-ru-'+wikdict.version,cached:true})}
+    const essential = Object.hasOwn(ESSENTIAL_WORDS,term)?ESSENTIAL_WORDS[term]:null;
+    if (typeof essential==='string'&&essential) {
+      bindResponseOwner(res, req.user);
+      return res.json({ data: { ipa: '', tr: essential }, provider: 'aisy-essential-dictionary',
+        promptVersion: 'aisy-essential-v1', cached: true });
+    }
+    const core = Object.hasOwn(coreDictionary.words,term)?coreDictionary.words[term]:null;
+    if (Array.isArray(core)&&core.length) {
+      const tr = [...new Set(core.map((entry) => entry.tr))].join('; ').slice(0, 160);
+      bindResponseOwner(res, req.user);
+      return res.json({ data: { ipa: '', tr }, provider: 'aisy-core-dictionary',
+        promptVersion: coreDictionary.source, cached: true });
+    }
+    if (wikdict) {
+      bindResponseOwner(res, req.user);
+      return res.json({ data: { ipa: '', tr: wikdict.tr, source: 'wikdict',meanings:wikdict.meanings }, provider: 'wikdict',
+        promptVersion: 'wikdict-en-ru-'+wikdict.version, cached: true });
+    }
+    const form = lookupKnownWordForm(term, coreDictionary.words);
+    if (form) {
+      bindResponseOwner(res, req.user);
+      return res.json({ data: { ipa: '', tr: form.tr }, provider: 'aisy-core-forms',
+        promptVersion: 'aisy-core-forms-v1', cached: true });
+    }
+    const wikdictForm = lookupWikdictForm(term);
+    if (wikdictForm) {
+      bindResponseOwner(res, req.user);
+      return res.json({ data: { ipa: '', tr: wikdictForm.tr, source: 'wikdict',meanings:wikdictForm.meanings }, provider: 'wikdict-form',
+        promptVersion: 'wikdict-en-ru-'+wikdictForm.version, cached: true });
+    }
     const cached = dictionaryCache.get(parsed.data.word.toLocaleLowerCase('en'));
     if (!cached) return next();
+    bindResponseOwner(res, req.user);
     return res.json({ data: cached, provider: 'cache', promptVersion: CONTENT_PROMPT_VERSION, cached: true });
   }
 
@@ -654,7 +812,7 @@ export function createAiRoutes({
     };
   }
 
-  async function respondToWritingClaim(req, res, attempt, requestFingerprint) {
+  async function respondToWritingClaim(req, res, attempt, requestFingerprint, writingRecoveryMode = null) {
     if (attempt.request_fingerprint !== requestFingerprint) {
       res.status(409).json({ error: {
         code: 'WRITING_EVALUATION_IDEMPOTENCY_CONFLICT',
@@ -701,6 +859,10 @@ export function createAiRoutes({
           ? 'Эта неопределённая проверка уже заменена подтверждённым повтором.'
           : code === 'AI_BUDGET_EXHAUSTED' ? 'Дневной лимит ИИ исчерпан. Попробуйте завтра.'
           : code === 'RATE_LIMITED' ? 'Слишком много запросов. Попробуйте позже.'
+          : code === 'WRITING_DEFERRED_DISABLED' ? 'Фоновая проверка остановлена. Письмо сохранено; его можно проверить снова.'
+          : code === 'SUBSCRIPTION_REQUIRED' ? 'Доступ завершился до отправки работы в ИИ. Письмо сохранено; восстановите доступ и повторите проверку.'
+          : code === 'PRIVACY_CONSENT_REQUIRED' ? 'Отправка в ИИ остановлена. Письмо сохранено; подтвердите согласие в профиле и повторите проверку.'
+          : code === 'WRITING_RESULT_RECOVERY_EXPIRED' ? 'Срок восстановления этой проверки истёк. Исходное письмо осталось сохранено.'
           : code === 'AI_RESPONSE_INVALID'
           ? 'ИИ вернул некорректный разбор. Попробуйте ещё раз.'
           : code === 'AI_NOT_CONFIGURED' ? 'ИИ не настроен на сервере.' : 'ИИ временно недоступен.',
@@ -710,6 +872,7 @@ export function createAiRoutes({
     }
     res.status(409).json({ error: {
       code: 'WRITING_EVALUATION_IN_PROGRESS',
+      ...(writingRecoveryMode ? { writingRecoveryMode } : {}),
       message: 'Этот письменный ответ уже проверяется. Повторите запрос с тем же ключом.',
       requestId: req.requestId,
     } });
@@ -757,18 +920,59 @@ export function createAiRoutes({
     if (attempt.request_fingerprint !== requestFingerprint) {
       return await respondToWritingClaim(req, res, attempt, requestFingerprint);
     }
-    if (attempt.provider_result_ambiguous_at || writingClaimIsStale(attempt)) {
+    let writingRecoveryMode = null;
+    if (attempt.status === 'pending' && typeof getWritingDeferredPhase === 'function') {
+      // Local observation only. Provider IDs, GET retrieval and worker mutations stay private.
+      const phase = await getWritingDeferredPhase(req.user, attempt.id);
+      if (phase) {
+        writingRecoveryMode = phase.state === 'expired' ? 'expired' : 'status-only';
+        if (['queued', 'dispatching', 'accepted', 'retrieving', 'raw_saved', 'parse_invalid'].includes(phase.state)) {
+          return await respondToWritingClaim(req, res, attempt, requestFingerprint, writingRecoveryMode);
+        }
+      }
+    }
+    if (attempt.status === 'pending'
+      && (attempt.provider_result_ambiguous_at || writingClaimIsStale(attempt))) {
       /* A slow provider worker may still own this claim. Never terminalize it from a second
        * request: doing so would discard a paid valid result and make a later retry pay twice.
        * The client keeps this exact key and can observe the original worker's durable result. */
       return res.status(409).json({ error: {
         code: 'WRITING_EVALUATION_SETTLEMENT_UNKNOWN',
-        message: 'Результат ещё уточняется. Не отправляйте работу заново: повторите запрос с тем же черновиком.',
+        message: writingRecoveryMode === 'expired'
+          ? 'Срок получения результата истёк. Работа сохранена. Повторная отправка может создать вторую проверку.'
+          : 'Результат ещё уточняется. Не отправляйте работу заново: проверьте статус того же черновика.',
+        ...(writingRecoveryMode ? { writingRecoveryMode } : {}),
         requestId: req.requestId,
       } });
     }
     return await respondToWritingClaim(req, res, attempt, requestFingerprint);
   }
+
+  router.get('/api/v1/ai/writing-evaluation-status', auth, bindWritingHistoryOwner, async (req, res, next) => {
+    const idempotencyKey = String(req.get('idempotency-key') || '').trim().toLowerCase();
+    if (!UUID_V4.test(idempotencyKey)) {
+      return res.status(400).json({ error: {
+        code: 'WRITING_EVALUATION_IDEMPOTENCY_INVALID',
+        message: 'Для проверки статуса нужен корректный UUIDv4 Idempotency-Key.',
+        requestId: req.requestId,
+      } });
+    }
+    try {
+      const attempt = await getWritingEvaluationClaim(req.user, idempotencyKey);
+      if (!attempt) {
+        return res.status(404).json({ error: {
+          code: 'WRITING_EVALUATION_NOT_FOUND',
+          message: 'Сервер не нашёл эту проверку. Письмо осталось в черновике; его можно отправить на проверку.',
+          requestId: req.requestId,
+        } });
+      }
+      if (['completed', 'pending', 'failed'].includes(attempt.status)) {
+        res.setHeader('X-EasyBoost-Writing-Evaluation-State', attempt.status);
+      }
+      // This observation cannot turn a missing claim into new provider work, or require its old bank task.
+      return await respondToExistingWritingClaim(req, res, attempt, attempt.request_fingerprint);
+    } catch (error) { return next(error); }
+  });
 
   async function prepareWritingEvaluationRequest(req, res, next) {
     const parsed = writingRequestSchema.safeParse(req.body);
@@ -832,14 +1036,21 @@ export function createAiRoutes({
     const {
       input, idempotencyKey, acknowledgeRepeatKey, requestFingerprint,
     } = res.locals.writingEvaluation;
+    const deferWriting = input.taskType === 'writing_37' && writingDeferred?.enabled === true;
     let claim;
     try {
-      claim = await claimWritingEvaluation(req.user, input, WRITING_PROMPT_VERSION, requestFingerprint, idempotencyKey, {
+      claim = await claimWritingEvaluation(req.user, input, RELEASED_WRITING_PROMPT_VERSION, requestFingerprint, idempotencyKey, {
         consentPolicyVersion: privacyPolicyVersion,
         acknowledgePossibleProviderRepeatKey: acknowledgeRepeatKey,
         prepareEvaluation: () => writingPromptPreparer(input),
+        ...(deferWriting ? { deferredRequest: (prepared) => writingDeferred.prepare(prepared, input) } : {}),
       });
     } catch (error) {
+      if (error.code === 'WRITING_PENDING_LIMIT_REACHED') {
+        return res.status(409).json({ error: { code: error.code,
+          message: 'Несколько работ уже ожидают проверки. Проверьте их статус. Это письмо осталось в черновике.',
+          requestId: req.requestId } });
+      }
       if (error.message === 'WRITING_EVALUATION_IDEMPOTENCY_CONFLICT') {
         return res.status(409).json({ error: {
           code: error.message,
@@ -869,7 +1080,10 @@ export function createAiRoutes({
       }
       return next(error);
     }
-    if (!claim.created) return await respondToExistingWritingClaim(req, res, claim.attempt, requestFingerprint);
+    if (!claim.created || deferWriting) {
+      // Durable mode saves the letter and provider queue together before returning.
+      return await respondToExistingWritingClaim(req, res, claim.attempt, requestFingerprint);
+    }
     const evaluation = claim.prepared || writingPromptPreparer(input);
 
     const startedAt = Date.now();
@@ -938,7 +1152,7 @@ export function createAiRoutes({
           const claimResult = await claimAiOperationSlot(req.user, {
             claimId,
             operation: input.taskType,
-            promptVersion: WRITING_PROMPT_VERSION,
+            promptVersion: RELEASED_WRITING_PROMPT_VERSION,
             contextFingerprint: `sha256:${requestFingerprint}`,
             requestsPerHour: limitsFor(input.taskType).requestsPerHour,
             dailyLimit: config.ai.dailyRequestBudget,
@@ -987,7 +1201,7 @@ export function createAiRoutes({
       const outcome = await parseWithOneRepair({
         provider: aiProviders().find((item) => item.name === result.provider),
         text: result.text,
-        parse: (text) => parseAndValidateWritingReview(text, input),
+        parse: (text) => parseAndValidateWritingReview(text, input, { promptVersion: RELEASED_WRITING_PROMPT_VERSION }),
         system: prompt.system,
         user: prompt.user,
         operation: input.taskType,
@@ -1213,7 +1427,10 @@ export function createAiRoutes({
   });
 
   function respondToExistingSpeakingClaim(req, res, attempt, egeMock = false) {
+    if (attempt?.prompt_version === SPEAKING_ESTIMATE_VERSION && requireSpeakingEstimateClient(req, res)) return undefined;
     const replay = speakingReplayPayload(attempt, egeMock);
+    if (isSpeakingTextEstimateReview(replay?.review) && requireSpeakingEstimateClient(req, res)) return undefined;
+    if (replay?.review?.status === 'feedback_only' && requireSpeakingFeedbackClient(req, res)) return undefined;
     if (replay) return res.json(replay);
     if (attempt?.status === 'failed') {
       const errorCode = attempt.error_code || 'AI_PROVIDER_UNAVAILABLE';
@@ -1228,6 +1445,31 @@ export function createAiRoutes({
       message: 'Эта запись уже оценивается.',
       requestId: req.requestId,
     } });
+  }
+
+  function requireSpeakingFeedbackClient(req, res) {
+    if (['transcript-v1', SPEAKING_ESTIMATE_CLIENT].includes(req.get('X-EasyBoost-Speaking-Feedback'))) return false;
+    res.status(428).json({ error: {
+      code: 'SPEAKING_CLIENT_UPDATE_REQUIRED',
+      message: 'Для этого разбора нужна новая версия приложения. Запись пока остаётся на этом экране — её можно прослушать. Обнови приложение перед следующей записью.',
+      requestId: req.requestId,
+    } });
+    return true;
+  }
+
+  function requireSpeakingEstimateClient(req, res) {
+    if (req.get('X-EasyBoost-Speaking-Feedback') === SPEAKING_ESTIMATE_CLIENT) return false;
+    res.status(428).json({ error: {
+      code: 'SPEAKING_CLIENT_UPDATE_REQUIRED',
+      message: 'Для предварительного балла нужна новая версия приложения. Запись пока можно прослушать на этом экране. Обнови приложение перед следующей записью.',
+      requestId: req.requestId,
+    } });
+    return true;
+  }
+
+  function supportedSpeakingPromptVersions(req) {
+    return [SPEAKING_PROMPT_VERSION, SPEAKING_TRANSCRIPT_PROMPT_VERSION,
+      ...(req.get('X-EasyBoost-Speaking-Feedback') === SPEAKING_ESTIMATE_CLIENT ? [SPEAKING_ESTIMATE_VERSION] : [])];
   }
 
   function respondToSpeakingAuthorizationError(req, res, error) {
@@ -1249,12 +1491,14 @@ export function createAiRoutes({
     if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Некорректные данные устного ответа.' } });
     let input;
     let acousticEvidence = null;
+    let transcriptEvidence = null;
     let source = null;
     let providerRepeatAcknowledgementRequired = false;
     try {
       const resolved = await resolveSpeakingEvaluation(req.user, parsed.data);
       input = resolved?.input || null;
       acousticEvidence = resolved?.acoustic || null;
+      transcriptEvidence = resolved?.transcriptEvidence || null;
       source = resolved?.source || null;
       providerRepeatAcknowledgementRequired = resolved?.providerRepeatAcknowledgementRequired === true;
     } catch (error) {
@@ -1272,8 +1516,16 @@ export function createAiRoutes({
       message: 'Тренировка не найдена.',
       requestId: req.requestId,
     } });
+    if (transcriptEvidence && requireSpeakingFeedbackClient(req, res)) return undefined;
     const evaluationFingerprint = speakingEvaluationFingerprint(parsed.data);
     const existing = await getSpeakingEvaluationClaim(req.user, evaluationFingerprint);
+    // Keep the stable recording fingerprint and use the stored algorithm on replay/recovery.
+    // A rollout must never turn the same recording into a second paid assessment.
+    const promptVersion = existing?.prompt_version || (transcriptEvidence
+      ? (speakingTextEstimatesEnabled && input.taskType !== 1
+        ? SPEAKING_ESTIMATE_VERSION : SPEAKING_TRANSCRIPT_PROMPT_VERSION)
+      : SPEAKING_PROMPT_VERSION);
+    if (promptVersion === SPEAKING_ESTIMATE_VERSION && requireSpeakingEstimateClient(req, res)) return undefined;
     const invalidEgeProviderResponse = providerRepeatAcknowledgementRequired
       && existing?.status === 'failed' && existing?.error_code === 'AI_RESPONSE_INVALID';
     const recoveryOptions = {
@@ -1296,10 +1548,14 @@ export function createAiRoutes({
         requestId: req.requestId,
       } });
     }
-    const acousticRetry = publicSpeakingAcousticRetry(input.taskType, acousticEvidence);
+    const acousticRetry = transcriptEvidence ? null
+      : publicSpeakingAcousticRetry(input.taskType, acousticEvidence);
+    const immediateFeedback = transcriptEvidence && input.taskType === 1
+      ? publicSpeakingTranscriptFeedback(input) : null;
     res.locals.speakingEvaluation = {
       input, acousticEvidence, evaluationFingerprint, source, allowRecovery,
-      allowInvalidRecovery, acousticRetry,
+      allowInvalidRecovery, acousticRetry, transcriptEvidence, immediateFeedback,
+      promptVersion,
       egeMock: providerRepeatAcknowledgementRequired,
     };
     return next();
@@ -1308,19 +1564,20 @@ export function createAiRoutes({
   async function settlePreparedSpeakingAcousticRetry(req, res, next) {
     const {
       input, acousticEvidence, evaluationFingerprint, source, allowRecovery,
-      allowInvalidRecovery, acousticRetry, egeMock,
+      allowInvalidRecovery, acousticRetry, immediateFeedback, promptVersion, egeMock,
     } = res.locals.speakingEvaluation;
-    if (!acousticRetry) return next();
+    if (!acousticRetry && !immediateFeedback) return next();
     let claim;
     try {
       claim = await claimSpeakingEvaluation(
         req.user,
         input,
-        SPEAKING_PROMPT_VERSION,
+        promptVersion,
         evaluationFingerprint,
         {
           source, allowRecovery, allowInvalidRecovery,
           voiceConsentPolicyVersion: privacyPolicyVersion,
+          supportedPromptVersions: supportedSpeakingPromptVersions(req),
         },
       );
     } catch (error) {
@@ -1345,42 +1602,51 @@ export function createAiRoutes({
       } });
     }
     const attemptId = Number(claim.attempt.id);
-    if (acousticRetry) {
+    if (acousticRetry || immediateFeedback) {
+      const review = immediateFeedback || acousticRetry;
       await finishSpeakingAttempt(attemptId, {
-        status: 'needs_retry', review: { ...acousticRetry, acousticFacts: acousticEvidence },
+        status: immediateFeedback ? 'completed' : 'needs_retry',
+        review: immediateFeedback || { ...acousticRetry, acousticFacts: acousticEvidence },
       }, { claimGeneration: claim.attempt.evaluation_claim_generation });
       return res.json({
-        review: acousticRetry,
+        review,
         provider: null,
-        promptVersion: SPEAKING_PROMPT_VERSION,
+        promptVersion,
         attemptId,
-        assessment: speakingAssessmentContract(acousticRetry, egeMock),
+        assessment: speakingAssessmentContract(review, egeMock),
       });
     }
     return undefined;
   }
 
+  // Express 4 does not forward rejected async handlers to its error middleware.
+  function handleSpeakingRequest(handler) {
+    return (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch(next);
+  }
+
   router.post(
     '/api/v1/ai/evaluate-speaking',
     auth,
-    prepareSpeakingEvaluation,
+    handleSpeakingRequest(prepareSpeakingEvaluation),
     requireActiveSubscription,
     requirePrivacyConsent('voice_processing'),
-    settlePreparedSpeakingAcousticRetry,
+    handleSpeakingRequest(settlePreparedSpeakingAcousticRetry),
     requireAiBudget,
     speakingEvalLimiter,
-    async (req, res) => {
+    handleSpeakingRequest(async (req, res) => {
     const {
       input, acousticEvidence, evaluationFingerprint, source, allowRecovery,
-      allowInvalidRecovery, egeMock,
+      allowInvalidRecovery, egeMock, transcriptEvidence,
     } = res.locals.speakingEvaluation;
+    let { promptVersion } = res.locals.speakingEvaluation;
     let claim;
     try {
       claim = await claimSpeakingEvaluation(
-        req.user, input, SPEAKING_PROMPT_VERSION, evaluationFingerprint,
+        req.user, input, promptVersion, evaluationFingerprint,
         {
           source, allowRecovery, allowInvalidRecovery,
           voiceConsentPolicyVersion: privacyPolicyVersion,
+          supportedPromptVersions: supportedSpeakingPromptVersions(req),
         },
       );
     } catch (error) {
@@ -1388,11 +1654,22 @@ export function createAiRoutes({
       throw error;
     }
     if (!claim.created) return respondToExistingSpeakingClaim(req, res, claim.attempt, egeMock);
+    // A concurrent request may have established an older version before our claim.
+    promptVersion = claim.attempt.prompt_version || promptVersion;
     const attemptId = Number(claim.attempt.id);
     const claimGeneration = Number(claim.attempt.evaluation_claim_generation);
-    const prompt = buildSpeakingPrompt(input);
+    const textEstimate = transcriptEvidence && promptVersion === SPEAKING_ESTIMATE_VERSION;
+    const estimateInput = { ...input, itemTranscripts: transcriptEvidence?.items || [] };
+    const operation = textEstimate ? 'evaluate_speaking_estimate'
+      : transcriptEvidence ? 'evaluate_speaking_transcript' : 'evaluate_speaking';
+    const prompt = textEstimate ? buildSpeakingEstimatePrompt(estimateInput) : transcriptEvidence
+      ? buildSpeakingTranscriptPrompt(estimateInput)
+      : buildSpeakingPrompt(input);
+    const parseFeedback = textEstimate ? (text) => parseSpeakingEstimateFacts(text, estimateInput) : transcriptEvidence
+      ? (text) => parseSpeakingTranscriptFeedback(text, input.transcript)
+      : (text) => parseSpeakingSemanticReview(input.taskType, text);
     const startedAt = Date.now();
-    const providers = providersFor('evaluate_speaking', aiProviders());
+    const providers = providersFor(operation, aiProviders());
     if (!providers.length) {
       await finishSpeakingAttempt(
         attemptId,
@@ -1413,29 +1690,33 @@ export function createAiRoutes({
           provider,
           prompt.system,
           prompt.user,
-          'evaluate_speaking',
+          operation,
           { responseFormat: prompt.responseFormat },
         );
         usage = response;
         const outcome = egeMock
-          ? { value: parseSpeakingSemanticReview(input.taskType, response.text), repair: null }
+          ? { value: parseFeedback(response.text), repair: null }
           : await parseWithOneRepair({
             provider,
             text: response.text,
-            parse: (text) => parseSpeakingSemanticReview(input.taskType, text),
+            parse: parseFeedback,
             system: prompt.system,
             user: prompt.user,
-            operation: 'evaluate_speaking',
+            operation,
             responseFormat: prompt.responseFormat,
           });
         const semanticFacts = outcome.value;
-        const scored = scoreSpeakingTask({
-          taskType: input.taskType,
-          semantic: semanticFacts,
-          acoustic: acousticEvidence,
-        });
-        review = publicSpeakingReview(scored, semanticFacts);
-        storedReview = { ...review, semanticFacts, acousticFacts: acousticEvidence };
+        if (transcriptEvidence) {
+          review = textEstimate ? publicSpeakingEstimateReview(estimateInput, semanticFacts)
+            : publicSpeakingTranscriptFeedback(input, semanticFacts);
+          storedReview = review;
+        } else {
+          const scored = scoreSpeakingTask({
+            taskType: input.taskType, semantic: semanticFacts, acoustic: acousticEvidence,
+          });
+          review = publicSpeakingReview(scored, semanticFacts);
+          storedReview = { ...review, semanticFacts, acousticFacts: acousticEvidence };
+        }
         repair = outcome.repair;
         if (repair) {
           usage = outcome.repair.usage;
@@ -1444,12 +1725,12 @@ export function createAiRoutes({
         recordDependencyEvent('ai', 'error');
         fallbackReason = describeFallback(provider, lastCode, error, providerIndex, providers.length);
         lastCode = error.code === 'AI_RESPONSE_INVALID' ? error.code : 'AI_PROVIDER_UNAVAILABLE';
-        await logAiRequest({ username: req.user, operation: `evaluate_speaking_${input.taskType}`, provider: provider.name, model: provider.model, promptVersion: SPEAKING_PROMPT_VERSION, status: 'failed', durationMs: Date.now() - startedAt, errorCode: lastCode, fallbackReason: describeFallback(provider, lastCode, error, providerIndex, providers.length), ...aiUsage(provider, usage) });
+        await logAiRequest({ username: req.user, operation: `evaluate_speaking_${input.taskType}`, provider: provider.name, model: provider.model, promptVersion, status: 'failed', durationMs: Date.now() - startedAt, errorCode: lastCode, fallbackReason: describeFallback(provider, lastCode, error, providerIndex, providers.length), ...aiUsage(provider, usage) });
         continue;
       }
       try {
         await finishSpeakingAttempt(attemptId, {
-          status: review.status === 'scored' ? 'completed' : 'needs_retry',
+          status: ['scored', 'feedback_only', 'estimated'].includes(review.status) ? 'completed' : 'needs_retry',
           review: storedReview, provider: provider.name, model: provider.model,
         }, { claimGeneration });
       } catch (_) {
@@ -1457,7 +1738,7 @@ export function createAiRoutes({
         await Promise.allSettled([
           logAiRequest({
             username: req.user, operation: `evaluate_speaking_${input.taskType}`,
-            provider: provider.name, model: provider.model, promptVersion: SPEAKING_PROMPT_VERSION,
+            provider: provider.name, model: provider.model, promptVersion,
             status: 'failed', durationMs: Date.now() - startedAt,
             errorCode: 'SPEAKING_EVALUATION_SETTLEMENT_UNKNOWN',
             fallbackReason: `${provider.name} → provider result received; durable settlement unknown`,
@@ -1473,16 +1754,16 @@ export function createAiRoutes({
       await Promise.allSettled([
         ...(repair ? [logRepairedAttempt({
           username: req.user, operation: `evaluate_speaking_${input.taskType}`,
-          promptVersion: SPEAKING_PROMPT_VERSION, repair, model: provider.model,
+          promptVersion, repair, model: provider.model,
         })] : []),
-        logAiRequest({ username: req.user, operation: `evaluate_speaking_${input.taskType}`, provider: provider.name, model: provider.model, promptVersion: SPEAKING_PROMPT_VERSION, status: 'completed', durationMs: Date.now() - startedAt, fallbackReason, ...aiUsage(provider, usage) }),
+        logAiRequest({ username: req.user, operation: `evaluate_speaking_${input.taskType}`, provider: provider.name, model: provider.model, promptVersion, status: 'completed', durationMs: Date.now() - startedAt, fallbackReason, ...aiUsage(provider, usage) }),
       ]);
       recordDependencyEvent('ai', 'success');
       if (providerIndex > 0) recordDependencyEvent('ai', 'fallback');
       const payload = {
         review,
         provider: provider.name,
-        promptVersion: SPEAKING_PROMPT_VERSION,
+        promptVersion,
         attemptId,
       };
       if (review.status === 'scored') {
@@ -1502,7 +1783,7 @@ export function createAiRoutes({
       errorCode: lastCode,
     }, { claimGeneration });
     res.status(lastCode === 'AI_RESPONSE_INVALID' ? 502 : 503).json({ error: { code: lastCode, message: 'Не удалось корректно оценить устный ответ.' } });
-  });
+  }));
 
   router.post('/api/v1/ai/generate-speaking-sample', auth, requireActiveSubscription, requirePrivacyConsent('text_processing'), requireAiBudget, speakingSampleLimiter, async (req, res) => {
     const parsed = speakingSampleRequestSchema.safeParse(req.body);

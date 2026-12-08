@@ -30,7 +30,7 @@ const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '
 
 /* Two works: one ready to run, one whose condition has not been parsed yet. The set is refilled
  * over time and the next batch arrives without an assignment, so that case is the normal one. */
-const READY_ANSWER = 'Hi Mike! Thanks for your <b>letter</b>. My favourite device is a laptop​ and I use it for studying every single day. Could you tell me where the camp was, how long you stayed and what you liked most about it? Write back soon!';
+const READY_ANSWER = 'Hi Mike! Thanks for your <b>letter</b>. My favourite device is a laptop​ and I use it for studying every single day. It is useful because I can find information for my school projects and practise English with my friends. My parents bought it last year when my old computer stopped working. I usually spend an hour on it after school, but I prefer playing football outside at weekends. Could you tell me where the camp was, how long you stayed and what you liked most about it? Write back soon!';
 
 function sampleCases() {
   return [
@@ -83,13 +83,13 @@ function validReview(user) {
   const criteria = rules.criteria.map(([name, max]) => ({ name, got: 1, max }));
   return JSON.stringify({
     words,
-    in_range: words >= rules.minWords && words <= rules.maxWords,
+    in_range: words >= Math.round(rules.minWords * 0.9) && words <= Math.round(rules.maxWords * 1.1),
     overall_got: criteria.length,
     overall_max: rules.overallMax,
     verdict: 'В целом неплохо',
     sub: 'Следите за артиклями',
     criteria,
-    errors: [{ title: 'Артикль', wrong: 'a laptop', right: 'the laptop', kind: 'err', note: 'Здесь нужен определённый артикль.', example: 'The laptop on my desk is new.' }],
+    errors: [{ title: 'Артикль', wrong: answerFromPrompt(user).includes('a laptop') ? 'a laptop' : '', right: 'the laptop', kind: 'err', note: 'Синтетический пример замечания к статье; не экспертная оценка.', example: 'The laptop on my desk is new.' }],
   });
 }
 

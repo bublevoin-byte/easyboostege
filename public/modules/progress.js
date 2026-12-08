@@ -230,10 +230,10 @@
       improved: { title: 'Изменение результата', text: change.text },
       needsWork: weakest ? {
         title: 'Что требует внимания',
-        text: weakest.label + ': текущая оценка ' + weakest.mastery
-          + '% и остаётся ' + (weakest.independentEvidenceCount === 0
-            ? 'оценкой без самостоятельного подтверждения.'
-            : weakest.established ? 'подтверждённой.' : 'предварительной.'),
+        text: weakest.independentEvidenceCount === 0
+          ? weakest.label + ': пока мало данных о самостоятельном навыке. Новое задание без подсказок поможет его оценить.'
+          : weakest.label + ': текущая оценка ' + weakest.mastery
+            + '% и остаётся ' + (weakest.established ? 'подтверждённой.' : 'предварительной.'),
       } : {
         title: 'Что требует внимания',
         text: 'Сначала соберём самостоятельные результаты по учебным разделам.',

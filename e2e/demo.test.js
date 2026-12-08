@@ -11,6 +11,7 @@ import { chromium, devices, firefox, webkit } from 'playwright';
 import { WebSocketServer } from 'ws';
 import { createActiveSubscriptionPage } from './browser-server-harness.js';
 import { createLoopbackTransportGate } from './loopback-transport-gate.js';
+import { createLocalPcmWav } from './local-audio-fixture.js';
 import { GRAMMAR_CATALOG } from '../public/grammar-catalog.js';
 import { AUTOMATIC_ASSESSMENT_WARNING } from '../shared/automatic-assessment-contract.js';
 
@@ -112,6 +113,16 @@ function contextOptions(overrides = {}) {
       ? devices['iPhone 15']
       : {};
   return { ...profile, ...overrides };
+}
+
+// The catalogue identifies a choice by authored position; the learner sees a per-session order.
+async function renderedChoiceIndex(page, question, authoredIndex) {
+  const labels = await page.locator('#g_btns .grammar-choice__label').allTextContents();
+  assert.deepEqual(labels.slice().sort(), question.o.slice().sort(),
+    `the rendered choices match the authored question ${question.id}`);
+  const index = labels.indexOf(question.o[authoredIndex]);
+  assert.ok(index >= 0, `the intended choice is rendered for ${question.id}`);
+  return index;
 }
 
 async function markOnboardingComplete(context) {
@@ -657,9 +668,9 @@ async function runE2E() {
     });
     await authenticatedPage.evaluate(() => window.gToThemes());
 
-    // A fresh run exercises all four levels. The first wrong answer must create a different,
-    // previously unreserved item with the same server-owned weakness metadata; disclosing the
-    // correct answer makes this whole continued run assisted and unable to advance mastery.
+    // A fresh run exercises all four levels. The first precisely diagnosed wrong choice gets
+    // an unseen transfer with the same server-owned weakness. The unclassified typed answers
+    // remain in the same assisted session without inventing a diagnosis or transfer.
     const pastTopic = authenticatedPage.locator('#g_area button').filter({ hasText: 'Past Simple и Continuous' }).first();
     await pastTopic.click();
     await authenticatedPage.getByRole('button', { name: 'Начать практику' }).click();
@@ -730,7 +741,7 @@ async function runE2E() {
         ariaChecked: button?.getAttribute('aria-checked') ?? null };
       document.getElementById('g_primary_action')?.click();
       return { ...before, selected, doneAfterSubmit: window.S.grammarRunner.done };
-    }, wrong);
+    }, await renderedChoiceIndex(authenticatedPage, failedQuestion, wrong));
     assert.equal(pickProbe.count, failedQuestion.o.length);
     assert.equal(pickProbe.done, 0);
     assert.equal(pickProbe.text, failedQuestion.o[wrong]);
@@ -825,6 +836,11 @@ async function runE2E() {
     const failedTypes = new Set(['choice']);
     const pendingTransferTypes = new Set(['choice']);
     const renderedTransferTypes = new Set();
+    let restoredUnclassified = false;
+    const readUnclassifiedState = () => authenticatedPage.evaluate(() => {
+      const { phase, done, ok, sessionId, i, itemOutcomes, queue } = window.S.grammarRunner;
+      return { phase, done, ok, sessionId, i, outcome: itemOutcomes.at(-1), queueIds: queue.map(item => item.id) };
+    });
     for (let guard = 0; guard < 28; guard += 1) {
       if (!await authenticatedPage.evaluate(() => Boolean(window.S.grammarRunner))) break;
       const pointer = await authenticatedPage.evaluate(() => {
@@ -842,49 +858,36 @@ async function runE2E() {
         renderedTransferTypes.add(question.type);
         pendingTransferTypes.delete(question.type);
       } else if (!failedTypes.has(question.type)) {
-        const beforeIds = await authenticatedPage.evaluate(() => window.S.grammarRunner.queue.map(item => item.id));
-        const wrongAnswer = question.type === 'choice' ? question.diagnostics.findIndex(Boolean) : '__definitely_wrong__';
-        const chosenDiagnostic = question.type === 'choice' ? question.diagnostics[wrongAnswer] : null;
-        await authenticatedPage.evaluate(({ type, answer }) => {
-          if (type === 'choice') {
-            window.gPick(document.querySelectorAll('#g_btns button')[answer], answer);
-            document.getElementById('g_primary_action')?.click();
-          }
-          else {
-            const input = document.getElementById('g_inp');
-            input.value = answer;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            document.getElementById('g_primary_action')?.click();
-          }
-        }, { type: question.type, answer: wrongAnswer });
-        const wrongState = await authenticatedPage.evaluate(() => {
-          const snapshot = window.S.grammarRunner;
-          return {
-            phase: snapshot.phase,
-            outcome: snapshot.itemOutcomes.at(-1),
-            transfer: snapshot.queue[snapshot.i + 1],
-          };
-        });
+        assert.notEqual(question.type, 'choice');
+        assert.equal(question.diagnosticModel, 'text-triage-v2');
+        assert.deepEqual(question.knownErrors, []);
+        const before = await authenticatedPage.evaluate(() => window.S.grammarRunner.queue.map(item => item.id));
+        await authenticatedPage.locator('#g_inp').fill('__definitely_wrong__');
+        await authenticatedPage.locator('#g_primary_action').click();
+        const wrongState = await readUnclassifiedState();
         assert.equal(wrongState.phase, 'explain');
-        assert.equal(wrongState.outcome.type, question.type);
-        assert.equal(wrongState.outcome.correct, false);
-        assert.equal(wrongState.outcome.diagnosticId, chosenDiagnostic?.id ?? null);
-        assert.equal(wrongState.outcome.errorCode, chosenDiagnostic?.errorCode ?? question.errorSkill);
-        assert.equal(wrongState.outcome.confusionPair,
-          chosenDiagnostic ? chosenDiagnostic.confusionPair ?? null : question.confusionPair ?? null);
-        assert.equal(wrongState.transfer.transfer, true);
-        assert.equal(beforeIds.includes(wrongState.transfer.id), false,
-          `${question.type} receives an unseen authored transfer`);
-        const transfer = grammarItemsById.get(wrongState.transfer.id);
-        assert.equal(transfer.type, question.type);
-        assert.equal(transfer.transferPair, question.transferPair);
+        assert.deepEqual(wrongState.outcome, {
+          id: question.id, type: question.type, correct: false, transfer: false,
+          diagnosticId: null, errorCode: null, confusionPair: null, transferStatus: null,
+        }, 'an unclassified answer records incorrect without precise weakness evidence');
+        assert.deepEqual(wrongState.queueIds, before, 'an unclassified answer cannot fabricate a transfer');
+        if (!restoredUnclassified) {
+          await authenticatedPage.reload({ waitUntil: 'networkidle' });
+          await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
+          await authenticatedPage.evaluate(() => window.nav('scr3'));
+          await authenticatedPage.locator('#scr3.on').waitFor({ state: 'visible', timeout: 5_000 });
+          await authenticatedPage.getByText('Разбор ответа', { exact: true }).first()
+            .waitFor({ state: 'visible', timeout: 5_000 });
+          assert.deepEqual(await readUnclassifiedState(), wrongState,
+            'reload restores the exact owner-bound answer explanation without a fabricated diagnosis');
+          restoredUnclassified = true;
+        }
         failedTypes.add(question.type);
-        pendingTransferTypes.add(question.type);
         completedTypes.add(question.type);
-        const explanationButton = authenticatedPage.locator('button[onclick="gAfterExplain()"]');
+        const explanationButton = authenticatedPage.getByRole('button', { name: /^(Следующее задание|Завершить подход)$/u });
         await explanationButton.waitFor({ state: 'visible', timeout: 2_500 });
         assert.equal(await authenticatedPage.locator('#g_feedback_status[role="status"][aria-live="polite"]').count(), 1);
-        await explanationButton.click();
+        await explanationButton.press('Enter');
         continue;
       }
       await authenticatedPage.evaluate(({ type, answer }) => {
@@ -898,13 +901,15 @@ async function runE2E() {
           document.getElementById('g_primary_action')?.click();
         }
         window.gAfterExplain();
-      }, { type: question.type, answer: question.type === 'choice' ? question.a : question.ans[0] });
+      }, { type: question.type, answer: question.type === 'choice'
+        ? await renderedChoiceIndex(authenticatedPage, question, question.a) : question.ans[0] });
       completedTypes.add(question.type);
       await authenticatedPage.waitForTimeout(700);
     }
     assert.deepEqual([...completedTypes].sort(), ['choice', 'correction', 'input', 'transform']);
     assert.deepEqual([...failedTypes].sort(), ['choice', 'correction', 'input', 'transform']);
-    assert.deepEqual([...renderedTransferTypes].sort(), ['choice', 'correction', 'input', 'transform']);
+    assert.deepEqual([...renderedTransferTypes].sort(), ['choice']);
+    assert.equal(restoredUnclassified, true);
     assert.equal(pendingTransferTypes.size, 0);
     await authenticatedPage.locator('#g_result_title').waitFor({ state: 'visible', timeout: 5_000 });
     assert.equal(await authenticatedPage.locator('#g_result_title').innerText(), 'Подход завершён');
@@ -918,7 +923,7 @@ async function runE2E() {
     assert.equal(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).outcome, 'recorded');
     assert.equal(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).session.assisted, true);
     assert.equal(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).session.id, failedPointer.sessionId);
-    assert.equal(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).session.items.length, 20);
+    assert.equal(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).session.items.length, 17);
     assert.ok(Number.isSafeInteger(assistedGrammar.grammarMastery['2'].masteryHistory.at(-1).session.endedAt));
 
     // Only a distinct fresh session completed without any disclosure may advance the topic.
@@ -957,7 +962,8 @@ async function runE2E() {
           document.getElementById('g_primary_action')?.click();
         }
         window.gAfterExplain();
-      }, { type: question.type, answer: question.type === 'choice' ? question.a : question.ans[0] });
+      }, { type: question.type, answer: question.type === 'choice'
+        ? await renderedChoiceIndex(authenticatedPage, question, question.a) : question.ans[0] });
       cleanTypes.add(question.type);
       await authenticatedPage.waitForTimeout(current.last ? 1_000 : 700);
       if (current.last) break;
@@ -1027,7 +1033,8 @@ async function runE2E() {
       window.gPick(document.querySelectorAll('#g_btns button')[index], index);
       document.getElementById('g_primary_action')?.click();
     },
-      (abandonedQuestion.a + 1) % abandonedQuestion.o.length);
+      await renderedChoiceIndex(authenticatedPage, abandonedQuestion,
+        (abandonedQuestion.a + 1) % abandonedQuestion.o.length));
     const replacementSession = await authenticatedPage.evaluate(() => {
       window.gToThemes();
       window.gStart(4);
@@ -1073,7 +1080,7 @@ async function runE2E() {
         currentId: snapshot.queue[snapshot.i].id,
         queueIds: snapshot.queue.map(item => item.id),
       };
-    }, correctAbandoned.a);
+    }, await renderedChoiceIndex(authenticatedPage, correctAbandoned, correctAbandoned.a));
     assert.deepEqual(await authenticatedPage.evaluate(() => {
       const snapshot = window.S.grammarRunner;
       return {
@@ -1254,7 +1261,7 @@ async function runE2E() {
     assert.equal(settledVoiceSession.error_code, 'VOICE_TUTOR_PROVIDER_UNAVAILABLE');
     assert.equal(settledVoiceSession.provider, 'xai');
     assert.equal(settledVoiceSession.model, 'grok-voice-think-fast-1.0');
-    assert.equal(settledVoiceSession.prompt_version, 'voice-tutor-error-v4');
+    assert.equal(settledVoiceSession.prompt_version, 'voice-tutor-error-v5');
     assert.equal(Number(settledVoiceSession.proxy_input_audio_bytes), 0);
     assert.equal(
       Number(settledVoiceSession.proxy_output_audio_bytes),
@@ -1420,7 +1427,7 @@ async function runE2E() {
 
     await authenticatedPage.evaluate(() => window.tab('scr1'));
     await authenticatedPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
-    await authenticatedPage.evaluate(() => {
+    await authenticatedPage.evaluate((audio) => {
       window.__e2eMicrophoneMode = 'success';
       Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
@@ -1434,15 +1441,35 @@ async function runE2E() {
           },
         },
       });
-      Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
-      Object.defineProperty(window, 'webkitAudioContext', { configurable: true, value: undefined });
-      class E2EMediaRecorder {
-        static isTypeSupported(type) {
-          return type === 'audio/webm';
+      // Voice Tutor replaces the realtime context earlier. Decode with the browser's untouched offline context.
+      const OfflineDecoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      class E2EAudioContext {
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() { return { fftSize: 512, getByteTimeDomainData(values) { values.fill(136); } }; }
+        async decodeAudioData(bytes) {
+          if (OfflineDecoder) return new OfflineDecoder(1, 8000, 8000).decodeAudioData(bytes);
+          // Windows Playwright WebKit supplies neither capture nor WebAudio in its iPhone profile.
+          // Validate the synthetic mono PCM fixture here. Actual playback still uses HTMLAudioElement.
+          const file = new DataView(bytes);
+          const tag = (offset) => String.fromCharCode(...new Uint8Array(bytes, offset, 4));
+          if (file.byteLength <= 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt '
+            || tag(36) !== 'data' || file.getUint32(4, true) !== file.byteLength - 8
+            || file.getUint32(16, true) !== 16 || file.getUint16(20, true) !== 1
+            || file.getUint16(22, true) !== 1 || file.getUint32(24, true) !== 8000
+            || file.getUint16(32, true) !== 2 || file.getUint16(34, true) !== 16
+            || file.getUint32(40, true) !== file.byteLength - 44 || file.byteLength % 2 !== 0) {
+            throw new Error('The local audio fixture must be playable mono PCM WAV');
+          }
+          return { numberOfChannels: 1, length: (file.byteLength - 44) / 2 };
         }
+        async close() {}
+      }
+      Object.defineProperty(window, 'AudioContext', { configurable: true, value: E2EAudioContext });
+      class E2EMediaRecorder {
+        static isTypeSupported() { return false; }
 
         constructor() {
-          this.mimeType = 'audio/webm';
+          this.mimeType = 'audio/wav';
           this.state = 'inactive';
           this.ondataavailable = null;
           this.onstop = null;
@@ -1454,37 +1481,39 @@ async function runE2E() {
 
         stop() {
           this.state = 'inactive';
-          this.ondataavailable?.({ data: new Blob(['e2e-audio'], { type: this.mimeType }) });
+          this.ondataavailable?.({ data: new Blob([Uint8Array.from(audio)], { type: this.mimeType }) });
           this.onstop?.();
         }
       }
       Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: E2EMediaRecorder });
-      URL.createObjectURL = () => 'blob:e2e-recording';
-      URL.revokeObjectURL = () => {};
-    });
+    }, Array.from(createLocalPcmWav()));
 
     await authenticatedPage.evaluate(() => window.nav('scr9'));
     const speakingTask = authenticatedPage.getByRole('button', { name: /Чтение вслух/ });
     await speakingTask.waitFor({ state: 'visible', timeout: 5_000 });
     await speakingTask.press('Enter');
-    await authenticatedPage.getByRole('button', { name: 'Проверить микрофон' }).click();
+    const microphone = authenticatedPage.getByRole('button', { name: 'Проверить микрофон' });
+    await authenticatedPage.evaluate(() => { window.__e2eMicrophoneMode = 'denied'; });
+    await microphone.press('Enter');
+    const microphoneError = authenticatedPage.locator('#speaking_mic_status[data-state="permission-denied"][role="alert"]');
+    await microphoneError.waitFor({ state: 'visible', timeout: 5_000 });
+    assert.match(await microphoneError.innerText(), /Нет доступа к микрофону/);
+    await authenticatedPage.getByRole('button', { name: 'Начать подготовку' }).waitFor({ state: 'visible' });
+    console.log('e2e: microphone denial handled without losing the task');
+    await authenticatedPage.evaluate(() => { window.__e2eMicrophoneMode = 'success'; });
+    await microphone.press('Enter');
     await authenticatedPage.getByText(/Микрофон готов/).waitFor({ state: 'visible', timeout: 5_000 });
     await authenticatedPage.getByRole('button', { name: 'Начать подготовку' }).click();
     await authenticatedPage.getByRole('button', { name: 'Готово — к записи' }).click();
-    await authenticatedPage.getByRole('button', { name: 'Стоп — закончить запись' }).click();
-    await authenticatedPage.getByText('Запись готова!').waitFor({ state: 'visible', timeout: 5_000 });
+    await authenticatedPage.locator('#scr9.on [role="status"][data-state="recording"]').waitFor({ state: 'visible' });
+    await authenticatedPage.getByRole('button', { name: 'Стоп — закончить запись' }).press('Enter');
+    await authenticatedPage.getByRole('heading', { name: 'Запись готова!', exact: true })
+      .waitFor({ state: 'visible', timeout: 5_000 });
+    await authenticatedPage.getByRole('button', { name: 'Послушать свою запись' }).press('Enter');
+    await authenticatedPage.waitForFunction(() => window.SP?.played === true);
+    await authenticatedPage.getByRole('group', { name: 'Самооценка ответа' }).waitFor({ state: 'visible' });
     await authenticatedPage.getByRole('button', { name: 'Удалить запись' }).waitFor({ state: 'visible' });
     console.log('e2e: successful speaking recording completed');
-
-    await authenticatedPage.getByRole('button', { name: 'К заданиям', exact: true }).click({ force: true });
-    await authenticatedPage.evaluate(() => { window.__e2eMicrophoneMode = 'denied'; });
-    await authenticatedPage.getByRole('button', { name: /Чтение вслух/ }).press('Enter');
-    await authenticatedPage.getByRole('button', { name: 'Проверить микрофон' }).click();
-    const microphoneToast = authenticatedPage.locator('#toast');
-    await microphoneToast.waitFor({ state: 'visible', timeout: 5_000 });
-    assert.match(await microphoneToast.innerText(), /Нет доступа к микрофону/);
-    await authenticatedPage.getByRole('button', { name: 'Начать подготовку' }).waitFor({ state: 'visible' });
-    console.log('e2e: microphone denial handled without losing the task');
 
     await authenticatedPage.getByRole('button', { name: 'К заданиям', exact: true }).click();
     await authenticatedPage.getByRole('button', { name: 'Назад в раздел Сегодня', exact: true }).press('Enter');
@@ -1494,7 +1523,7 @@ async function runE2E() {
       true,
       'deep back should move focus to the Today content',
     );
-    const profileButton = authenticatedPage.locator('#aisy-shell-nav').getByRole('button', { name: 'Профиль', exact: true });
+    const profileButton = authenticatedPage.locator('#aisy-shell-header').getByRole('button', { name: 'Профиль', exact: true });
     assert.equal(await profileButton.count(), 1);
     await profileButton.press('Enter');
     console.log('e2e: profile opened by keyboard');
@@ -1574,10 +1603,17 @@ async function runE2E() {
       const viewportPage=viewportHarness.page;
       await viewportPage.goto(baseUrl, { waitUntil: 'networkidle' });
       await viewportPage.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
+      // The route is interactive immediately, while its finite page-edge entry
+      // motion still translates the clipped screen. Measure the resting layout.
+      await viewportPage.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        await Promise.all(document.querySelector('#scr1.on').getAnimations()
+          .map(animation => animation.finished.catch(() => {})));
+      });
       const layout = await viewportPage.evaluate(() => {
         const frame = document.querySelector('#frame').getBoundingClientRect();
         const activeScreen = document.querySelector('.screen.on').getBoundingClientRect();
-        const interactive = [...document.querySelectorAll('.screen.on button, .screen.on a, .screen.on input, .screen.on textarea, .screen.on [role="button"]')]
+        const interactive = [...document.querySelectorAll('.screen.on button, .screen.on a, .screen.on input, .screen.on textarea, .screen.on [role="button"], #aisy-shell-header button, #aisy-shell-nav button')]
           .filter((element) => {
             const style = getComputedStyle(element);
             const rect = element.getBoundingClientRect();
@@ -1594,32 +1630,55 @@ async function runE2E() {
         const homeScroll = document.querySelector('#scr1 .homeScroll');
         const homeNav = document.querySelector('#aisy-shell-nav');
         homeScroll.scrollTop = homeScroll.scrollHeight;
-        const lastContent = homeScroll.lastElementChild.getBoundingClientRect();
+        const lastContent = [...homeScroll.children].filter(element => element.getClientRects().length > 0).at(-1).getBoundingClientRect();
         const navigation = homeNav.getBoundingClientRect();
+        const header = document.querySelector('#aisy-shell-header').getBoundingClientRect();
         return {
           viewportWidth: window.innerWidth,
           documentWidth: document.documentElement.scrollWidth,
           frameWidth: frame.width,
           frameLeft: frame.left,
           frameRight: frame.right,
+          frameBottom: frame.bottom,
           screenLeft: activeScreen.left,
           screenRight: activeScreen.right,
+          screenTop: activeScreen.top,
+          screenBottom: activeScreen.bottom,
+          headerBottom: header.bottom,
           undersized: interactive.filter((item) => item.width < 44 || item.height < 44),
           lastContentBottom: lastContent.bottom,
           navigationTop: navigation.top,
+          navigationLeft: navigation.left,
           navigationRight: navigation.right,
+          navigationBottom: navigation.bottom,
+          navigationWidth: navigation.width,
           navigationIsRail: navigation.height > navigation.width,
+          navigationItems: homeNav.querySelectorAll('button').length,
         };
       });
       assert.ok(layout.documentWidth <= layout.viewportWidth);
       assert.ok(layout.frameLeft >= -0.5 && layout.frameRight <= layout.viewportWidth + 0.5);
-      assert.ok(layout.screenLeft >= -0.5 && layout.screenRight <= layout.viewportWidth + 0.5);
-      assert.ok(layout.frameWidth <= 720, `content line length is too wide at ${viewport.width}px`);
+      assert.ok(layout.screenLeft >= -0.5 && layout.screenRight <= layout.viewportWidth + 0.5, JSON.stringify(layout));
+      assert.ok(Math.abs(layout.frameWidth - Math.min(viewport.width, 1280)) <= 1,
+        `content canvas must use the viewport up to 1280px at ${viewport.width}px`);
       assert.deepEqual(layout.undersized, [], `undersized controls at ${viewport.width}px`);
-      if (layout.navigationIsRail) {
-        assert.ok(layout.screenLeft >= layout.navigationRight, `content overlaps navigation rail at ${viewport.width}px`);
+      const sideRail = viewport.width >= 1100;
+      assert.equal(layout.navigationIsRail, sideRail, `navigation orientation must match the viewport at ${viewport.width}px`);
+      assert.equal(layout.navigationItems, 3);
+      assert.ok(Math.abs(layout.navigationLeft - layout.frameLeft) <= 1 && layout.navigationRight <= layout.frameRight + 1
+        && Math.abs(layout.navigationBottom - layout.frameBottom) <= 1,
+      `navigation leaves the learner canvas at ${viewport.width}px`);
+      assert.ok(layout.headerBottom <= layout.screenTop + 1, `content overlaps shared header at ${viewport.width}px`);
+      if (sideRail) {
+        assert.ok(Math.abs(layout.navigationWidth - 104) <= 1 && Math.abs(layout.navigationTop - layout.headerBottom) <= 1,
+          `navigation must form a 104px side rail below the header at ${viewport.width}px`);
+        assert.ok(layout.screenLeft >= layout.navigationRight - 1 && layout.screenBottom <= layout.frameBottom + 1,
+          `scroller overlaps the side rail or leaves the canvas at ${viewport.width}px`);
+        assert.ok(layout.lastContentBottom <= layout.frameBottom + 1, `content leaves the canvas at ${viewport.width}px`);
       } else {
-        assert.ok(layout.lastContentBottom <= layout.navigationTop, `content overlaps navigation at ${viewport.width}px`);
+        assert.ok(Math.abs(layout.navigationRight - layout.frameRight) <= 1, `bottom navigation must span the canvas at ${viewport.width}px`);
+        assert.ok(layout.screenBottom <= layout.navigationTop + 1, `scroller overlaps navigation at ${viewport.width}px`);
+        assert.ok(layout.lastContentBottom <= layout.navigationTop + 1, `content overlaps navigation at ${viewport.width}px`);
       }
       await viewportContext.close();
     }

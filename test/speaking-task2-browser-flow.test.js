@@ -270,3 +270,40 @@ test('shared local recorder serializes concurrent start requests', async () => {
   recorder.dispose();
   assert.equal(recordingStream.track.stopped, true);
 });
+
+test('completed task 2 repairs only missing local audio within the same assignment', async () => {
+  const session = assignedSession();
+  session.status = 'completed';
+  session.currentQuestion = 4;
+  session.questions.forEach(question => { question.status = 'completed'; });
+  const healthy = new Blob(['preserved question'], { type: 'audio/webm' });
+  let currentTime = 1_000;
+  const flow = createSpeakingTask2BrowserFlow({
+    api: { async get() { return session; } },
+    mediaDevices: { async getUserMedia() { return fakeStream(); } },
+    MediaRecorder: FakeMediaRecorder,
+    URL: { createObjectURL: () => 'blob:recovered-task2', revokeObjectURL() {} },
+    Blob,
+    now: () => currentTime,
+    sampleMicrophone: async () => 0.2,
+    setTimeout: () => 1,
+    clearTimeout() {},
+  });
+  await flow.restoreSession(session.id);
+  flow.restoreRecordings(new Map([1, 3, 4].map(position =>
+    [position, { blob: healthy, durationSeconds: 12, micCheck: 'passed' }])));
+  await assert.rejects(flow.startQuestion(1), { code: 'SPEAKING_TASK2_COMPLETED' });
+  await flow.checkMicrophone();
+  await flow.startQuestion(2);
+  currentTime += 12_000;
+  const recovered = await flow.stopQuestion();
+  assert.equal(flow.state().sessionId, session.id);
+  assert.deepEqual(flow.assessmentRecordings().map(recording => recording.blob),
+    [healthy, recovered.blob, healthy, healthy]);
+  await assert.rejects(flow.startQuestion(2), { code: 'SPEAKING_TASK2_COMPLETED' });
+
+  const assessed = { ...session, adaptiveAssessmentAttemptId: 71 };
+  const reviewed = createSpeakingTask2BrowserFlow({ api: { async get() { return assessed; } } });
+  await reviewed.restoreSession(session.id);
+  await assert.rejects(reviewed.startQuestion(2), { code: 'SPEAKING_TASK2_COMPLETED' });
+});

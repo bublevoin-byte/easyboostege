@@ -89,107 +89,49 @@ try {
   const assistant = page.locator('#asya-assistant');
   await assistant.waitFor({ state: 'visible' });
   assert.equal(await assistant.getAttribute('role'), 'dialog');
+  await page.waitForFunction(() => document.querySelector('#asya-assistant')?.getAttribute('aria-busy') === 'false');
   assert.equal(await assistant.locator('#asya-state').getAttribute('data-state'), 'off');
   const disclosure = await assistant.innerText();
-  assert.match(disclosure, /только в открытом приложении.*не слушает устройство в фоне/su);
-  assert.match(disclosure, /аудио никуда не передаётся.*голос передаётся внешнему AI-провайдеру/su);
-  assert.match(disclosure, /полный transcript не сохраняются/u);
+  assert.match(disclosure, /голос передаётся xAI/u);
+  assert.match(disclosure, /не сохраняет исходное аудио/u);
+  assert.match(await assistant.locator('#asya-capability').innerText(), /отключён на стороне сервиса/u);
   assert.equal(await assistant.locator('#asya-microphone').isDisabled(), true);
-
   await assistant.locator('#asya-disclosure').check();
-  await assistant.locator('#asya-microphone').press('Enter');
-  await assistant.locator('#asya-state[data-state="error"]').waitFor();
-  assert.match(await assistant.locator('#asya-state').innerText(), /после проверенной ошибки/u);
+  assert.equal(await assistant.locator('#asya-microphone').isDisabled(), true, 'a local checkbox cannot grant server readiness');
+  await assistant.locator('#asya-save-consent').press('Enter');
+  await page.waitForFunction(() => document.getElementById('asya-consent').hidden);
+  assert.equal(await assistant.locator('#asya-microphone').isDisabled(), true, 'server disabled remains distinct from saved consent');
   assert.deepEqual(paidBoundaryCalls, []);
-
   const input = assistant.locator('#asya-input');
-  await input.fill('Алиса, помоги');
-  await input.press('Enter');
-  assert.match(await assistant.locator('#asya-reply').innerText(), /должно начинаться с «Ася»/u);
-  await input.fill('Ася, как открыть практику?');
-  await input.press('Enter');
-  await assistant.locator('#asya-state[data-state="listening"]').waitFor();
-  assert.match(await assistant.locator('#asya-state').innerText(), /имя повторять не нужно/iu);
+  await input.fill('Как открыть практику?'); await input.press('Enter');
   assert.match(await assistant.locator('#asya-reply').innerText(), /Сегодня, Практика, ЕГЭ, Прогресс и Профиль/u);
-  await input.fill('Как вернуться?');
-  await input.press('Enter');
-  assert.match(await assistant.locator('#asya-reply').innerText(), /кнопка возврата/u);
-
+  await input.fill('Помоги с английским'); await input.press('Enter');
+  assert.match(await assistant.locator('#asya-reply').innerText(), /подключите разговор выше/u);
+  assert.equal(await assistant.locator('#asya-state').getAttribute('data-state'), 'off', 'local help never claims a microphone is listening');
   await assistant.getByRole('button', { name: 'Завершить разговор', exact: true }).press('Enter');
   await assistant.waitFor({ state: 'hidden' });
-  await page.evaluate(() => {
-    window.__asyaBridgeStarts = 0;
-    const screen = document.getElementById('scr9');
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'voiceTutorTrigger';
-    trigger.dataset.asyaE2eTrigger = 'true';
-    trigger.textContent = 'Разобрать проверенную ошибку';
-    trigger.addEventListener('click', () => {
-      window.__asyaBridgeStarts += 1;
-      let sheet = document.getElementById('voiceTutorSheet');
-      if (!sheet) {
-        sheet = document.createElement('div');
-        sheet.id = 'voiceTutorSheet';
-        sheet.setAttribute('role', 'dialog');
-        sheet.innerHTML = '<button id="voiceTutorClose" type="button">Закрыть голосовой разбор</button>';
-        document.body.append(sheet);
-      }
-      sheet.classList.add('open');
-      sheet.style.display = 'block';
-      sheet.querySelector('#voiceTutorClose').focus();
-    });
-    screen.append(trigger);
-    window.tab('scr9');
-  });
-  await page.locator('#scr9.on').waitFor({ state: 'visible' });
-  await page.locator('#speaking_pronunciation_status').waitFor({ state: 'visible', timeout: 8_000 });
-  await launcher.waitFor({ state: 'visible', timeout: 8_000 });
-  await launcher.press('Enter');
-  await assistant.waitFor({ state: 'visible' });
-  if (!await assistant.locator('#asya-disclosure').isChecked()) await assistant.locator('#asya-disclosure').check();
-  await assistant.locator('#asya-microphone').press('Enter');
-  await assistant.waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => window.__asyaBridgeStarts), 1);
-  assert.equal(await page.locator('#voiceTutorSheet').getAttribute('class'), 'open');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'voiceTutorClose');
-  assert.deepEqual(paidBoundaryCalls, []);
-
-  await page.evaluate(() => {
-    const sheet = document.getElementById('voiceTutorSheet');
-    sheet.classList.remove('open');
-    sheet.style.removeProperty('display');
-    document.getElementById('scr16').append(document.querySelector('[data-asya-e2e-trigger]'));
-  });
-  await page.evaluate(() => window.tab('scr16'));
-  await page.locator('#scr16.on').waitFor({ state: 'visible' });
-  await launcher.press('Enter');
-  await assistant.waitFor({ state: 'visible' });
-  assert.match(await assistant.locator('#asya-context').innerText(), /Строгий режим.*Подсказок к ответам нет/su);
-  await assistant.locator('#asya-microphone').press('Enter');
-  await assistant.locator('#asya-state[data-state="error"]').waitFor();
-  assert.equal(await page.evaluate(() => window.__asyaBridgeStarts), 1);
-  await assistant.locator('#asya-input').fill('Ася, какой здесь правильный ответ?');
-  await assistant.locator('#asya-input').press('Enter');
-  assert.match(await assistant.locator('#asya-reply').innerText(), /не подсказывает ответы.*таймером, навигацией/su);
-  assert.deepEqual(paidBoundaryCalls, []);
-
-  await page.evaluate(() => window.tab('scr1'));
-  await assistant.waitFor({ state: 'hidden' });
-  await launcher.press('Enter');
-  await assistant.locator('#asya-input').fill('Продолжим без имени');
-  await assistant.locator('#asya-input').press('Enter');
-  assert.match(await assistant.locator('#asya-reply').innerText(), /начинаться с «Ася»/u);
-
+  await page.evaluate(() => { window.__asyaBridgeStarts = 0; const trigger = document.createElement('button'); trigger.className = 'voiceTutorTrigger'; trigger.addEventListener('click', () => window.__asyaBridgeStarts++); document.getElementById('scr1').append(trigger); });
+  await launcher.press('Enter'); await assistant.waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => window.__asyaBridgeStarts), 0, 'general entry never chooses a random checked error');
+  await assistant.press('Escape');
+  await page.evaluate(() => window.tab('scr16')); await page.locator('#scr16.on').waitFor({ state: 'visible' });
+  await launcher.press('Enter'); await assistant.waitFor({ state: 'visible' });
+  assert.match(await assistant.locator('#asya-context').innerText(), /не подсказывает ответы/u);
+  assert.equal(await assistant.locator('#asya-microphone').isDisabled(), true);
+  await input.fill('Какой здесь правильный ответ?'); await input.press('Enter');
+  assert.match(await assistant.locator('#asya-reply').innerText(), /не подсказывает ответы/u);
+  await page.evaluate(() => window.tab('scr1')); await assistant.waitFor({ state: 'hidden' });
+  await launcher.press('Enter'); await assistant.waitFor({ state: 'visible' });
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const contour = await page.evaluate(() => ({
       documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       frameOverflow: document.getElementById('frame').scrollWidth > document.getElementById('frame').clientWidth,
       shortControls: [...document.querySelectorAll('#asya-assistant button:not([disabled]), #asya-assistant input:not([type="checkbox"])')]
         .filter((control) => control.offsetParent !== null && control.getBoundingClientRect().height < 44)
         .map((control) => control.id || control.textContent.trim()),
-      checkboxTarget: document.querySelector('.asya-assistant__consent')?.getBoundingClientRect().height >= 44,
+      checkboxTarget: document.getElementById('asya-consent').hidden || document.querySelector('.asya-assistant__consent')?.getBoundingClientRect().height >= 44,
     }));
     assert.deepEqual(contour, {
       documentOverflow: false, frameOverflow: false, shortControls: [], checkboxTarget: true,
@@ -197,7 +139,7 @@ try {
   }
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(paidBoundaryCalls, []);
-  console.log('Aisy Asya Chromium E2E passed: bounded wake, strict help refusal, keyboard fallback and zero paid calls');
+  console.log('Aisy Asya Chromium E2E passed: service preflight, inline consent, strict help refusal, local keyboard help and zero paid calls');
 } finally {
   if (context) await context.close();
   if (browser) await browser.close();

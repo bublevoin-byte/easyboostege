@@ -6,13 +6,13 @@ function installAsyaLauncher({document,currentScreen,registerRouteHook,assistant
   if(!launcher){
     launcher=document.createElement('button');launcher.id='asya-launcher';launcher.className='asya-launcher';launcher.type='button';
     launcher.setAttribute('aria-label','Открыть Асю');launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
-    launcher.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 17c3-8 6-8 9 0s6 8 9 0 6-8 8 0"/><path d="M4 12c3-5 6-5 9 0s6 5 9 0 6-5 8 0"/></svg><span>Ася</span>';
+    launcher.innerHTML='<img src="/assets/asya/listen-portrait-320.webp" alt="" width="34" height="34" decoding="async"><span>Ася</span>';
     frame.append(launcher)
   }
   let assistant=null,pending=null;
   function available(){const id=currentScreen();const screen=document.getElementById(id);
     return Boolean(document.body?.dataset.learningAccess==='active'
-      &&id&&screen&&!screen.matches('[data-first-launch-screen]')&&id!=='scr6')}
+      &&id&&screen&&!screen.matches('[data-first-launch-screen]')&&id!=='scr6'&&id!=='aisy-workshop')}
   function onLauncherClick(){void open()}
   function ensureAssistant(){
     if(assistant)return Promise.resolve(assistant);
@@ -25,7 +25,14 @@ function installAsyaLauncher({document,currentScreen,registerRouteHook,assistant
     },function(error){pending=null;launcher.removeAttribute('aria-busy');throw error});
     return pending
   }
-  async function open(){if(!available())return null;const installed=await ensureAssistant();installed?.open();return installed}
+  async function open(){
+    if(!available())return null;
+    const EventClass=document.defaultView?.CustomEvent||globalThis.CustomEvent;
+    if(typeof document.dispatchEvent==='function'&&typeof EventClass==='function'
+      &&!document.dispatchEvent(new EventClass('asya:before-open',{cancelable:true})))return null;
+    if(document.body?.dataset.writingLearningControl==='true'&&document.body.dataset.writingLearningAssisted!=='true')return null;
+    const installed=await ensureAssistant();installed?.open();return installed;
+  }
   launcher.addEventListener('click',onLauncherClick);
   document.addEventListener('keydown',function(event){
     if(event.altKey&&!event.ctrlKey&&!event.metaKey&&event.key.toLocaleLowerCase('en-US')==='a'&&!assistant){event.preventDefault();void open()}

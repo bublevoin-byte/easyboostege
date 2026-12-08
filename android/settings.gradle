@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'AisyAndroid'
+include ':app', ':capacitor-android'
+project(':capacitor-android').projectDir = file('node_modules/@capacitor/android/capacitor')

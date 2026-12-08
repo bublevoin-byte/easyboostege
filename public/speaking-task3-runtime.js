@@ -31,6 +31,8 @@ export function createSpeakingTask3BrowserFlow(options = {}) {
     playAnswer: flow.playPosition,
     completeAnswer: flow.completePosition,
     assessmentRecordings: flow.assessmentRecordings,
+    restoreRecordings: flow.restoreRecordings,
+    interrupt: flow.interrupt,
     dispose: flow.dispose,
   });
 }

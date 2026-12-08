@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {englishTextHelpMarkup} from '../public/english-text-help.js';
 
 const rawSource = await fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8');
 const executableSource = `${rawSource
@@ -59,7 +60,7 @@ function harness({ recovered = null, restoreError = null, assignments = null, de
     SPEAKING_TASK1_CATALOG: { tasks: [] }, SPEAKING_TASK2_CATALOG: { tasks: [] },
     SPEAKING_TASK3_CATALOG: { tasks: [] }, SPEAKING_TASK4_CATALOG: { tasks: assignmentQueue.map((item) => ({ id: item.task.id, revision: 1 })) },
     SPEAKING_TASK4_PHOTO_MANIFEST: { assets: assignmentQueue.map((item) => ({ src: item.task.photoPair.src, width: 1536, height: 1024 })) },
-    registerRouteHook(callback) { routeHooks.push(callback); }, lPlayRaw() {}, lStop() {},
+    registerRouteHook(callback) { routeHooks.push(callback); }, lPlayRaw() {}, lStop() {}, closeReadingWordPopover() {},
     S: { spk: { t1: { n: 0 }, t2: { n: 0 }, t3: { n: 0 }, t4: { n: 0 } },
       ...(recovered ? { speakingTask4SessionId: recovered.id } : {}) },
     SRV: true, TOKEN: 'cookie-session', WBTN: 'width:100%;',
@@ -67,6 +68,7 @@ function harness({ recovered = null, restoreError = null, assignments = null, de
     apiPost: async () => ({}), apiPostBinary() {}, examModule: {}, generateAiContent() {}, save() {},
     setTxt(id, text) { const element = elements.get(id); if (element) element.textContent = text; },
     spSt() { return context.S.spk; }, spSync() {}, speakingModule, toast() {},
+    attachEnglishTextHelp() {},englishTextHelpMarkup,
     ui: { escapeHtml: (value) => String(value), animate() {}, AI_DISCLAIMER: '' }, wDeco: () => '',
     adaptiveRuntimeSnapshot: () => ({ active: null }), completeAdaptiveServerAttempt() {}, openAdaptivePlan() {},
     adaptiveSpeakingTask: () => ({ taskNumber: 4, assignment: { topic: 'legacy', ph: ['one', 'two'], plan: ['a', 'b', 'c', 'd'] } }),

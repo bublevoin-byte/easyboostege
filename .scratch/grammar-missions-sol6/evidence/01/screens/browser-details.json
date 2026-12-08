@@ -1,0 +1,118 @@
+{
+  "baseUrl": "http://127.0.0.1:52699",
+  "built": true,
+  "fixture": "separate temporary file; dotenv disabled; AI disabled",
+  "checks": [
+    {
+      "name": "dashboard-720x320",
+      "value": {
+        "width": 720,
+        "height": 320,
+        "frame": {
+          "x": 0,
+          "width": 720,
+          "height": 320
+        },
+        "documentWidth": 720,
+        "devicePixelRatio": 1
+      }
+    },
+    {
+      "name": "topic-row-geometry",
+      "value": [
+        {
+          "title": "Present Simple и Continuous",
+          "box": {
+            "top": 1116.078125,
+            "bottom": 1210.578125
+          },
+          "stats": {
+            "top": 1223.578125,
+            "bottom": 1243.078125
+          }
+        },
+        {
+          "title": "Past Simple и Continuous",
+          "box": {
+            "top": 1210.578125,
+            "bottom": 1305.078125
+          },
+          "stats": {
+            "top": 1318.078125,
+            "bottom": 1337.578125
+          }
+        },
+        {
+          "title": "Present Perfect и Past Simple",
+          "box": {
+            "top": 1305.078125,
+            "bottom": 1399.578125
+          },
+          "stats": {
+            "top": 1412.578125,
+            "bottom": 1432.078125
+          }
+        },
+        {
+          "title": "Past Perfect",
+          "box": {
+            "top": 1399.578125,
+            "bottom": 1494.078125
+          },
+          "stats": {
+            "top": 1507.078125,
+            "bottom": 1526.578125
+          }
+        },
+        {
+          "title": "Будущее время",
+          "box": {
+            "top": 1494.078125,
+            "bottom": 1588.578125
+          },
+          "stats": {
+            "top": 1601.578125,
+            "bottom": 1621.078125
+          }
+        }
+      ]
+    },
+    {
+      "name": "physical-double-click",
+      "before": {
+        "i": 0,
+        "done": 0
+      },
+      "after": {
+        "i": 1,
+        "done": 1,
+        "outcomes": 1,
+        "phase": "question"
+      },
+      "feedbackVisible": 0
+    },
+    {
+      "name": "asya-launcher",
+      "visible": true
+    },
+    {
+      "name": "asya-panel",
+      "text": "Разбор ответа\n\nЗавершено 1 из 17 заданий\n\n2 / 17 в подходе\n\nОтвет неверный. Показан разбор.\n\n✕ Неверно\n\ndiscovered\ndiscovers\nВаш ответ — неверно\ndiscovered\nПравильный ответ\nhas discovered\nwas discovering\nПРАВИЛО · PAST SIMPLE И CONTINUOUS\n\nДата в прошлом → Past Simple.\n\nColumbus discovered America in 1492.\n\nПроверенная база · ответ показан\n\nОдна transfer-попытка использована. Эта точная слабость сохранена на следующий подход.\n\nСледующее задание\nНазад в раздел Практика\nАся\nПоговорим с Асей\n×\n\nПрактикуем английский и обсуждаем подготовку. Разбор конкретной ошибки — рядом с её результатом.\n\nМикрофон выключен.\n\nПосле начала разговора голос передаётся xAI. Aisy не сохраняет исходное аудио или полный текст разговора. Микрофон выключается при закрытии панели или уходе из приложения.\n\nРазговор с Асей доступен при активном Premium. Проверить доступ можно в профиле. Голос Аси временно отключён на стороне сервиса. Разделы подготовки и текстовые разборы продолжают работать. Голос Аси пока не настроен на стороне сервиса. Попробуйте позже. Нужно отдельное согласие на обработку голоса по текущей политике. Его можно дать здесь.\n\nВо время разговора голос и введённые реплики передаются внешнему AI-провайдеру xAI. Aisy не сохраняет исходное аудио и полный текст разговора. Микрофон включится отдельной кнопкой и не работает в фоне. Политика приватности\n\nРазрешаю обработку моего голоса по текущей политике\nСохранить согласие\nНачать разговор\nОбновить доступность\nРеплика в разговоре или помощь с приложением\nОтправить\n\nДо подключения здесь доступны только навигация, таймер и техническая помощь. Alt+A — открыть Асю.\n\nЗавершить разговор"
+    },
+    {
+      "name": "exam-first-view",
+      "text": "Задания 19–24\n\nЗаполнено 0 из 6 ответов\n\nВ работе · 6 заданий\n\nЗАДАНИЯ 19–24\n\nПоставь слова в нужную форму\n\nВремя: 0:00\n\nLast summer Kate and her brother 19  (GO) to St Petersburg. It was their 20  (ONE) visit to the city. The Hermitage 21  (FOUND) in 1764. Kate thought the real palaces were much 22  (BEAUTIFUL) than in photos. Now she 23  (PLAN) a new trip together with 24  (SHE) best friend.\n\n19 · GO\n20 · ONE\n21 · FOUND\n22 · BEAUTIFUL\n23 · PLAN\n24 · SHE\nПроверить"
+    }
+  ],
+  "screens": [
+    "15-dark-dashboard",
+    "16-double-click-skips-feedback",
+    "17-dark-feedback",
+    "18-tablet-feedback-portrait",
+    "19-tablet-feedback-landscape",
+    "20-asya-panel",
+    "21-exam-entry",
+    "22-exam-text"
+  ],
+  "errors": []
+}

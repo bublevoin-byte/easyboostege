@@ -1,0 +1,24 @@
+.aisy-workshop .atlas-sea {
+  width: 100%; height: 100%; position: relative; overflow: hidden;
+  isolation: isolate; background-color: #174d52;
+  background-image: radial-gradient(ellipse at 56% 41%, #326365, transparent 68%), linear-gradient(140deg,#254f55 5%,#15484c 70%,#0d3a41);
+}
+.aisy-workshop .atlas-sea::before {
+  content: ""; position: absolute; inset: 0; pointer-events:none;
+  background: repeating-linear-gradient(0deg,transparent 0 43px,#c4e6df0b 43px 44px),repeating-linear-gradient(90deg,transparent 0 43px,#c4e6df0b 43px 44px);
+}
+.aisy-workshop .atlas-map-art { display:block; position:relative; width:100%; height:100%; overflow:visible; }
+.aisy-workshop .atlas-map-art .atlas-city { cursor:pointer; outline:none;  -webkit-tap-highlight-color: transparent; }
+.aisy-workshop .atlas-map-art .atlas-flag { fill:#fff2cb; stroke:#315951;stroke-width:1.3;transition:fill .18s ease; }
+.aisy-workshop .atlas-map-art .atlas-tag { fill:#294d46; font:720 24px/1.05 "Segoe UI",Arial,sans-serif; letter-spacing:-.7px; }
+.aisy-workshop .atlas-map-art .atlas-tag-sub { fill:#415a51; font:560 19px/1.1 "Segoe UI",Arial,sans-serif; letter-spacing:0; }
+.aisy-workshop .atlas-map-art .atlas-pin {fill:#f88b45;stroke:#674b30;stroke-width:1.8; }
+.aisy-workshop .atlas-map-art .atlas-flag-shadow { fill:#142f37; opacity:.28; }
+.aisy-workshop .atlas-map-art .atlas-city[aria-current="location"] .atlas-flag {fill:#fbd575}
+.aisy-workshop .atlas-map-art .atlas-city:hover .atlas-flag,.aisy-workshop .atlas-map-art .atlas-city:focus-visible .atlas-flag {fill:#ffdd8b;}
+.aisy-workshop .atlas-map-art .atlas-city:focus-visible .atlas-flag {stroke:#fff;stroke-width:4;}
+.aisy-workshop .atlas-map-art .atlas-city:focus-visible .atlas-pin,.aisy-workshop .atlas-map-art .atlas-city:hover .atlas-pin {fill:#ffbe51;stroke-width:3}
+.aisy-workshop .atlas-map-art .atlas-interactive-label,.aisy-workshop .atlas-map-art .atlas-pin {transition:transform .18s,fill .18s;}
+.aisy-workshop .atlas-sea .atlas-map-note{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.aisy-workshop .atlas-map-art *{transition:none!important}}
+

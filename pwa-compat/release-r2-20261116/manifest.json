@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "aisy-pwa-retained-release-v1",
+  "releaseVersion": "sha256-912ddff0a8c487e7d96dcd89be8e2068f3303f41f334c4a928c993bd4f2f8392",
+  "sourceManifestSha256": "bcdc777ac24b47a4324c61537d7d45bc846feb3018e39093542abefb07157196",
+  "contentSha256": "4bfd83f012df66f23b174c5f25cb21c7b68bbfa41fc0ad756dc717f047431f7a",
+  "files": [
+    {
+      "path": "/assets/adaptive-session-runtime-B0K-rBMN.js",
+      "bytes": 43102,
+      "sha256": "6d95fea0f5d1509e2aae988dba526cf8aa6af4eaa032c216774df5f535c3b114"
+    },
+    {
+      "path": "/assets/asya-assistant-CLiG5ZnY.js",
+      "bytes": 23224,
+      "sha256": "528d484b0223e3dbfcc2d8e35d10147c97209656e7277fb002b7ed60c17fc91c"
+    },
+    {
+      "path": "/assets/ege-hub-oTSzjuHx.js",
+      "bytes": 12567,
+      "sha256": "9e347e17dcac19225c7463c237205b071a34dc3b36ea79ff30e7f67b11ea31df"
+    },
+    {
+      "path": "/assets/ege-mock-BwNTCLRn.js",
+      "bytes": 156901,
+      "sha256": "d68e4922f0da52910c9859b7620dee8fa8026a16ad479cde1ab4df7e8a89120a"
+    },
+    {
+      "path": "/assets/ege-mock-form-1-v1-ck16U3mP.js",
+      "bytes": 39109,
+      "sha256": "6eb33c85aa1fe006930bfd1b1d379bca1e789a56e63703dd5ef96e52d88ce189"
+    },
+    {
+      "path": "/assets/ege-writing-text-sanitizer-CDOFcdT1.js",
+      "bytes": 408,
+      "sha256": "f2d063505f9fbd10d06d9da7b6d59a6bb603a9471765ea9cd6e943224d8a77a9"
+    },
+    {
+      "path": "/assets/english-text-help-CrZqRufj.js",
+      "bytes": 2342,
+      "sha256": "4eae805b266d5fcd55e2097fbb513d6ab19dd883559f974c4f1d9b28c73e104d"
+    },
+    {
+      "path": "/assets/grammar-CBmxUgt9.js",
+      "bytes": 84537,
+      "sha256": "ace3d58f3e598138ef9b9327ab4931f0d311502df1ed6cb5e32c6fe342708e54"
+    },
+    {
+      "path": "/assets/grammar-catalog-CET-hlRf.js",
+      "bytes": 205535,
+      "sha256": "ec4d060b69417b11ef27eaa18607cc308b9315cfe8957256e81c9aead42c5135"
+    },
+    {
+      "path": "/assets/grammar-mission-content-CXDjRFxQ.js",
+      "bytes": 41349,
+      "sha256": "f1113eca9c3fbe3d404bf83dbc48d2630d0a6568586c4cba890347e569a605d5"
+    },
+    {
+      "path": "/assets/grammar-mission-view-BdD51a9S.js",
+      "bytes": 47490,
+      "sha256": "f9935a8ef220d033b2994325cdc5bf01dfe110369f8224bf495d2eb3bf52a3ae"
+    },
+    {
+      "path": "/assets/grammar-missions-DmrjtiK-.js",
+      "bytes": 45856,
+      "sha256": "6f26b26df72c9b765d0e79da3a41bcd26a3661190aac48cfd1482787bf544371"
+    },
+    {
+      "path": "/assets/index-BOLAdn7M.css",
+      "bytes": 356555,
+      "sha256": "8d0045a8a1191e961794c9b7ff096b5ed8b876eabecd81bfbb04c036bc1db23b"
+    },
+    {
+      "path": "/assets/index-CkI8FPGw.js",
+      "bytes": 417533,
+      "sha256": "f380595af7b9ea63bf5bfa2677ddd97e30a0afcca7a6c5d921edb192bf0a0e94"
+    },
+    {
+      "path": "/assets/learning-activity-recorder-DvwG1NIC.js",
+      "bytes": 5486,
+      "sha256": "89def082353b6e2a3630a602d761cbe4e879881cec8f8b12b5b82e521fad0bc9"
+    },
+    {
+      "path": "/assets/listening-D0JnlvNC.js",
+      "bytes": 54255,
+      "sha256": "340bd612d951f83aa1000e6ff60c614ba055f5953ab00d61edc2e3155ed234bb"
+    },
+    {
+      "path": "/assets/listening-SyzztPpW.js",
+      "bytes": 5174,
+      "sha256": "8a06fdcfb1c400b2049fe39c31cf562f9209be064bebd2554d153fe6bb47668e"
+    },
+    {
+      "path": "/assets/listening-catalog-contract-CcfoU0P0.js",
+      "bytes": 9576,
+      "sha256": "641a3faefcbda364306b3bdecedea38e61f020dfb63f021421f9ae373577a1aa"
+    },
+    {
+      "path": "/assets/listening-pilot-v1-ByhhrGbq.js",
+      "bytes": 182968,
+      "sha256": "393fdad782a45bc50e813064dd794b704bd9c514e4ec1e8783f2d686ab5fe720"
+    },
+    {
+      "path": "/assets/practice-CSykDpGj.js",
+      "bytes": 18013,
+      "sha256": "f084cff6ed82eeefd32959bf4367d3c79a29dadd766d29c58eb946285be277ad"
+    },
+    {
+      "path": "/assets/preload-helper-Czpn1I53.js",
+      "bytes": 1196,
+      "sha256": "aba87f2a53e45ecdc9113fc30387d16e449d1676428cf5f82dd624c1df97d152"
+    },
+    {
+      "path": "/assets/privacy-yxkl6IM4.js",
+      "bytes": 10527,
+      "sha256": "2af97dc0e77cba98aee85e12864bcebd6582199fa24bbceac1f146e378fc0051"
+    },
+    {
+      "path": "/assets/profile-DKrIqPBO.js",
+      "bytes": 13894,
+      "sha256": "5c9d1385cbad61a4786731fcbc742dc3a5c2a904d7605e8180fd1ba590be33f2"
+    },
+    {
+      "path": "/assets/progress-CoDOeeVL.js",
+      "bytes": 94363,
+      "sha256": "381361bca7ee0d21dd8a2a7048e4c99f27fac7246c97a976eb1e50350c4bee62"
+    },
+    {
+      "path": "/assets/reading-BoPTDGr6.js",
+      "bytes": 16426,
+      "sha256": "4223646b4838fd1928c12c0b422ce8f19df60b0f87b9cf5f83f454ad05c2e0b7"
+    },
+    {
+      "path": "/assets/reading-CK99H4NA.js",
+      "bytes": 48572,
+      "sha256": "339b09880653b0f9ad547546cacacf542394e41f7427bf0272c5ea48efbffe67"
+    },
+    {
+      "path": "/assets/reading-catalog-contract-Cm_pjnNU.js",
+      "bytes": 13152,
+      "sha256": "00cae7fd7ad08cfd6172c83eb5defcf5524500bdc457bc58d4dc6bb4657853b2"
+    },
+    {
+      "path": "/assets/realtime-transport-RBYif1Mm.js",
+      "bytes": 10739,
+      "sha256": "ef758283388119775746f35e25da1b3da7c0b428d8a03ae4a30979e4af31bc54"
+    },
+    {
+      "path": "/assets/speaking-PzYod2EW.js",
+      "bytes": 308078,
+      "sha256": "b9455da8fd202da1d34705ccf574065d5a13655221e982509fd1f07a1fa7dfab"
+    },
+    {
+      "path": "/assets/speaking-pronunciation-audio-BO9REmNU.js",
+      "bytes": 16279,
+      "sha256": "23d63d96071b0fa51a9d7c4102cfa5f7c2c2882cd12255aa9bcd0472b3dfc4b3"
+    },
+    {
+      "path": "/assets/task10-v1-DeYa8CjG.js",
+      "bytes": 85610,
+      "sha256": "25737c5b92bb27df07b1164007590b6444307b29e457862d8fd7a7a3fcac3963"
+    },
+    {
+      "path": "/assets/task11-v1-Bj67Os6u.js",
+      "bytes": 60397,
+      "sha256": "09b8819b12dd42931d08afcdd1aed303b2c6ae2c0b68204fa7ac1c5620cf695f"
+    },
+    {
+      "path": "/assets/task12-18-v1-DBFc9pAB.js",
+      "bytes": 168962,
+      "sha256": "df2ef38ae837793f5bdf4aa39e8110fbd547fd4d8ac1194011b337f4934e8703"
+    },
+    {
+      "path": "/assets/voice-tutor-Bg8t5shv.js",
+      "bytes": 27832,
+      "sha256": "28dd114ccf3ada36f5ebc8d8da98b617f4542acf345c57112f3a235ceac970fe"
+    },
+    {
+      "path": "/assets/writing-BU5tjGup.js",
+      "bytes": 235577,
+      "sha256": "c3eeb753a23a5cffd575d6621bba7e3114a934dbf2259df5c6e0dbb9690c819d"
+    },
+    {
+      "path": "/assets/writing-learning-DXueEiXd.js",
+      "bytes": 28060,
+      "sha256": "7badf258a8d9a447e0658009017ef7f0c70698475a98d56846696db1c91e79c1"
+    }
+  ]
+}

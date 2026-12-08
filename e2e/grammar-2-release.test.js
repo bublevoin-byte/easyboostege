@@ -16,6 +16,9 @@ const username = 'grammar-2-release-user';
 const jwtSecret = 'grammar-2-release-e2e-secret-32-characters';
 
 async function grammarGeometry(page, label) {
+  // Chromium updates the emulated dynamic viewport asynchronously after a resize.
+  await page.waitForFunction(() =>
+    Math.round(document.getElementById('frame').getBoundingClientRect().height) === innerHeight);
   const geometry = await page.evaluate(() => {
     const rect = (selector) => {
       const element = document.querySelector(selector);
@@ -31,20 +34,27 @@ async function grammarGeometry(page, label) {
       action: rect('#g_primary_action'), question: rect('#g_card'), option: rect('#g_btns [role="radio"]'),
       documentWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth,
       viewportHeight: innerHeight, dynamicViewportHeight: document.documentElement.clientHeight,
-      actionRadius: actionStyle?.borderRadius || '', affordanceWidth: affordanceStyle?.width || '',
-      affordanceHeight: affordanceStyle?.height || '',
+      actionRadius: actionStyle?.borderRadius || '', actionMinHeight: actionStyle?.minHeight || '',
+      actionPaddingLeft: actionStyle?.paddingLeft || '', actionPaddingRight: actionStyle?.paddingRight || '',
+      affordanceDisplay: affordanceStyle?.display || '',
+      chevronDisplay: action ? getComputedStyle(action, '::before').display : '',
     };
   });
-  assert.ok(geometry.frame && geometry.frame.width <= 390.5, `${label}: learner frame stays within 390px`);
+  assert.ok(geometry.frame && Math.abs(geometry.frame.width - Math.min(geometry.viewportWidth, 1280)) <= 0.5,
+    `${label}: learner frame uses the responsive width`);
+  assert.equal(Math.round(geometry.frame.height), geometry.viewportHeight, `${label}: learner frame fills the viewport height`);
   assert.ok(geometry.screen && geometry.area && geometry.area.height > 0, `${label}: Grammar scroll row has positive height`);
   assert.ok(geometry.dock && geometry.dock.bottom <= geometry.frame.bottom + 1,
-    `${label}: action dock stays inside phone frame: ${JSON.stringify(geometry)}`);
+    `${label}: action dock stays inside learner frame: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.area.bottom <= geometry.dock.top + 1,
     `${label}: scroll row and action dock do not overlap: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.action && Math.abs(geometry.action.height - 58) <= 0.5, `${label}: primary action is exactly 58px high`);
-  assert.equal(geometry.actionRadius, '28px', `${label}: primary action keeps its 28px radius`);
-  assert.equal(geometry.affordanceWidth, '38px', `${label}: primary action affordance is 38px wide`);
-  assert.equal(geometry.affordanceHeight, '38px', `${label}: primary action affordance is 38px high`);
+  assert.equal(geometry.actionMinHeight, '58px', `${label}: primary action has a 58px minimum height`);
+  assert.ok(geometry.action && geometry.action.height >= 58, `${label}: primary action is at least 58px high`);
+  assert.equal(geometry.actionRadius, '15px', `${label}: primary action keeps its 15px radius`);
+  assert.equal(geometry.actionPaddingLeft, '20px', `${label}: primary action left padding`);
+  assert.equal(geometry.actionPaddingRight, '20px', `${label}: primary action right padding`);
+  assert.equal(geometry.affordanceDisplay, 'none', `${label}: primary action has no affordance circle`);
+  assert.equal(geometry.chevronDisplay, 'none', `${label}: primary action has no arrow`);
   assert.ok(geometry.documentWidth <= geometry.viewportWidth, `${label}: no horizontal document overflow`);
   if (geometry.question && geometry.option) {
     assert.ok(geometry.question.bottom <= geometry.option.top + 1, `${label}: question and choices do not overlap`);
@@ -52,9 +62,23 @@ async function grammarGeometry(page, label) {
   return geometry;
 }
 
+async function assertTopicRowsContained(page, label) {
+  const overflow = await page.locator('.grammar-topic').evaluateAll((buttons) => buttons.flatMap((button, index) => {
+    const row = button.getBoundingClientRect();
+    return [...button.querySelectorAll('.grammar-topic__progress,.grammar-topic__stats,.grammar-regression')]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top < row.top - 1 || box.bottom > row.bottom + 1;
+      }).map((element) => ({ index, part: element.className,
+        rowBottom: row.bottom, partBottom: element.getBoundingClientRect().bottom }));
+  }));
+  assert.deepEqual(overflow, [], `${label}: all topic labels stay inside their button above the divider`);
+}
+
 let browser;
 let child;
 let context;
+let touchContext;
 let temporaryDirectory;
 
 try {
@@ -105,7 +129,7 @@ try {
   await openPracticeSkill(page, 'grammar');
   await page.locator('#scr3.on').waitFor({ state: 'visible', timeout: 5_000 });
   await page.locator('[data-grammar-dashboard]').waitFor();
-  assert.match(await page.locator('[data-grammar-dashboard]').innerText(), /Grammar 2\.0 · 20 тем/u);
+  assert.equal(await page.locator('[data-grammar-dashboard]').getByRole('heading', { name: '20 тем грамматики', exact: true }).count(), 1);
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
   assert.equal(await page.locator('#aisy-shell-back:visible').count(), 1, 'deep Grammar has one canonical shell Back');
   assert.equal(await page.locator('#aisy-shell-nav:visible').count(), 0, 'deep Grammar hides global bottom navigation');
@@ -123,23 +147,33 @@ try {
     await page.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
     await openPracticeSkill(page, 'grammar');
     await page.locator('[data-grammar-dashboard]').waitFor();
+    await assertTopicRowsContained(page, `${theme} dashboard 375×812`);
     themeSurfaces[theme] = await page.evaluate(() => {
+      // Open sections share the route canvas in the approved UI. Follow the
+      // actual painted background instead of requiring another nested card.
+      let surface = document.querySelector('.grammar-paper');
+      let paper = 'rgba(0, 0, 0, 0)';
+      while (surface && surface.closest('#scr3')) {
+        paper = getComputedStyle(surface).backgroundColor;
+        if (paper !== 'rgba(0, 0, 0, 0)' && paper !== 'transparent') break;
+        surface = surface.parentElement;
+      }
       return {
         preference: document.documentElement.dataset.theme,
         colorScheme: getComputedStyle(document.documentElement).colorScheme,
         lightningLight: getComputedStyle(document.documentElement).getPropertyValue('--lightningcss-light'),
         lightningDark: getComputedStyle(document.documentElement).getPropertyValue('--lightningcss-dark'),
         route: getComputedStyle(document.querySelector('.grammar-route')).backgroundColor,
-        paper: getComputedStyle(document.querySelector('.grammar-paper')).backgroundColor,
+        paper,
       };
     });
     assert.equal(themeSurfaces[theme].preference, theme);
-    assert.notEqual(themeSurfaces[theme].paper, 'rgba(0, 0, 0, 0)', `${theme}: paper sheet is opaque`);
+    assert.notEqual(themeSurfaces[theme].paper, 'rgba(0, 0, 0, 0)', `${theme}: study content has an opaque painted backdrop`);
   }
   assert.notEqual(themeSurfaces.light.route, themeSurfaces.dark.route,
     `light and dark modes resolve distinct warm paper canvases: ${JSON.stringify(themeSurfaces)}`);
   assert.notEqual(themeSurfaces.light.paper, themeSurfaces.dark.paper,
-    `light and dark modes resolve distinct raised sheets: ${JSON.stringify(themeSurfaces)}`);
+    `light and dark modes resolve distinct content backgrounds: ${JSON.stringify(themeSurfaces)}`);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.evaluate(() => window.AisyTheme.set('light'));
   await page.reload({ waitUntil: 'networkidle' });
@@ -147,15 +181,28 @@ try {
   await openPracticeSkill(page, 'grammar');
   await page.locator('[data-grammar-dashboard]').waitFor();
 
-  for (const viewport of [{ width: 320, height: 720 }, { width: 720, height: 320 }, { width: 375, height: 812 }]) {
+  const firstTopic = page.locator('.grammar-topic').first();
+  assert.match(await firstTopic.ariaSnapshot(), /button "Present Simple и Continuous Не начата/u);
+  assert.equal(await firstTopic.getAttribute('aria-label'), null,
+    'the topic button derives its name from language-marked visible content');
+  assert.ok(await firstTopic.locator('[lang="en"]').count() >= 2,
+    'English tense names switch language within the Russian topic row');
+
+  for (const viewport of [{ width: 320, height: 720 }, { width: 720, height: 320 },
+    { width: 375, height: 812 }, { width: 1024, height: 768 }]) {
     await page.setViewportSize(viewport);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await grammarGeometry(page, `dashboard ${viewport.width}×${viewport.height}`);
+    if (viewport.width < 1000) await grammarGeometry(page, `dashboard ${viewport.width}×${viewport.height}`);
+    else assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+      'desktop topic layout has no horizontal overflow');
+    await assertTopicRowsContained(page, `dashboard ${viewport.width}×${viewport.height}`);
   }
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.evaluate(() => window.gStart(1));
   await page.locator('#g_btns [role="radio"]').first().waitFor();
+  assert.equal(await page.locator('#g_task_title [lang="en"]').count() > 0, true);
+  assert.ok(await page.locator('#g_btns .grammar-choice__label[lang="en"]').count() > 0);
   assert.equal(await page.locator('#g_card').evaluate((card) => getComputedStyle(card).animationName), 'grammar-paper-enter',
     'Direction A uses one right-to-left paper-layer transition');
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -188,6 +235,8 @@ try {
   await grammarGeometry(page, 'choice task 720×320');
   await page.getByRole('button', { name: 'Проверить ответ', exact: true }).press('Enter');
   await page.locator('#g_review_title').waitFor();
+  assert.equal(await page.locator('#g_review_title').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('.grammar-feedback__example').getAttribute('lang'), 'en');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'g_review_title', 'feedback receives deterministic focus');
   assert.equal(await page.locator('#g_review_title').evaluate((heading) => {
     const target = heading.getBoundingClientRect();
@@ -224,12 +273,63 @@ try {
     const area = document.querySelector('#g_area')?.getBoundingClientRect();
     return Boolean(target && area && target.top >= area.top - 1 && target.bottom <= area.bottom + 1);
   }), true, 'the next answer control is visibly focused rather than only active off-screen');
+  const doubleClickRow = await page.evaluate(() => {
+    const runner = window.S.grammarRunner;
+    return { ...runner.queue[runner.i], i: runner.i, done: runner.done,
+      outcomes: runner.itemOutcomes.length };
+  });
+  const doubleClickItem = Object.values(GRAMMAR_CATALOG.bank[1]).flat()
+    .find((item) => item.id === doubleClickRow.id);
+  assert.equal(doubleClickItem?.type, 'choice');
+  const wrongIndex = doubleClickRow.optionIdsInOrder.findIndex(
+    (optionId) => optionId !== doubleClickItem.correctOptionId);
+  await page.locator(`#g_choice_${wrongIndex}`).click();
+  const submitBox = await page.locator('#g_primary_action').boundingBox();
+  assert.ok(submitBox);
+  await page.mouse.dblclick(submitBox.x + submitBox.width / 2,
+    submitBox.y + submitBox.height / 2, { delay: 40 });
+  const afterDoubleClick = await page.evaluate(() => ({
+    i: window.S.grammarRunner.i, done: window.S.grammarRunner.done,
+    outcomes: window.S.grammarRunner.itemOutcomes.length,
+    explanationVisible: Boolean(document.querySelector('#g_review_title')),
+  }));
+  assert.deepEqual(afterDoubleClick, { i: doubleClickRow.i, done: doubleClickRow.done + 1,
+    explanationVisible: true,
+    outcomes: doubleClickRow.outcomes + 1 },
+  'a physical double-click on Check must leave the explanation visible');
+  await page.getByRole('button', { name: /Следующее задание|Завершить подход/u }).click();
+  assert.equal(await page.evaluate(() => window.S.grammarRunner.i), doubleClickRow.i + 1,
+    'a separate mouse click advances after the explanation');
+  const keyboardRow = await page.evaluate(() => {
+    const runner = window.S.grammarRunner;
+    return runner.queue[runner.i];
+  });
+  const keyboardItem = Object.values(GRAMMAR_CATALOG.bank[1]).flat()
+    .find((item) => item.id === keyboardRow.id);
+  assert.ok(keyboardItem, keyboardRow.id);
+  if (keyboardItem.type === 'choice') {
+    const answerIndex = keyboardRow.optionIdsInOrder.indexOf(keyboardItem.correctOptionId);
+    await page.locator(`#g_choice_${answerIndex}`).click();
+  } else {
+    await page.locator('#g_inp').fill(keyboardItem.ans[0]);
+  }
+  await page.locator('#g_primary_action').click();
+  await page.locator('#g_review_title').waitFor();
+  const beforeSpace = await page.evaluate(() => window.S.grammarRunner.i);
+  await page.getByRole('button', { name: /Следующее задание|Завершить подход/u }).press('Space');
+  assert.equal(await page.evaluate(() => window.S.grammarRunner.i), beforeSpace + 1,
+    'Space is a separate keyboard action for Next');
   await page.evaluate(() => window.gToThemes());
   await page.locator('[data-grammar-dashboard]').waitFor();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('button', { name: /Экзамен · задания 19–24/u }).press('Enter');
   await page.getByRole('button', { name: 'Начать', exact: true }).press('Enter');
   await page.locator('#g_ex_0').waitFor();
+  assert.equal(await page.locator('.grammar-exam-text').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('#g_ex_0').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('#g_ex_0').getAttribute('aria-label'), null,
+    'the mixed-language visible label supplies the input name');
+  assert.equal(await page.locator('label[for="g_ex_0"] [lang="en"]').count(), 1);
   const longExamAnswer = 'definitelywrong'.repeat(40);
   assert.equal(await page.locator('#g_ex_0').getAttribute('maxlength'), '200');
   await page.locator('#g_ex_0').fill(longExamAnswer);
@@ -335,9 +435,30 @@ try {
       .filter((entry) => entry.eventId === resumeIdentity.sessionId).length, 1,
     `reconnect writes the offline exam evidence once for topic ${topicId}`);
   }
+  const touchHarness = await createActiveSubscriptionPage(browser, {
+    baseUrl, username, jwtSecret,
+    contextOptions: { viewport: { width: 375, height: 812 }, hasTouch: true,
+      reducedMotion: 'reduce', serviceWorkers: 'block' },
+  });
+  touchContext = touchHarness.context;
+  const touchPage = touchHarness.page;
+  await touchPage.goto(baseUrl, { waitUntil: 'networkidle' });
+  await openPracticeSkill(touchPage, 'grammar');
+  await touchPage.locator('[data-grammar-dashboard]').waitFor();
+  await touchPage.evaluate(() => window.gStart(1));
+  await touchPage.locator('#g_choice_0').tap();
+  await touchPage.locator('#g_primary_action').tap();
+  await touchPage.locator('#g_review_title').waitFor();
+  const beforeTouchNext = await touchPage.evaluate(() => window.S.grammarRunner.i);
+  await touchPage.getByRole('button', { name: /Следующее задание|Завершить подход/u }).tap();
+  assert.equal(await touchPage.evaluate(() => window.S.grammarRunner.i), beforeTouchNext + 1,
+    'a separate touch tap advances after the explanation');
+  await touchContext.close();
+  touchContext = null;
   assert.deepEqual(pageErrors, []);
   console.log('Grammar 2.0 release E2E passed at 320×720, 720×320, 375px and desktop with Paper A, keyboard, reduced motion, offline resume and queued reconnect');
 } finally {
+  if (touchContext) await touchContext.close();
   if (context) await context.close();
   if (browser) await browser.close();
   if (child) await stopProcess(child);

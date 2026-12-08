@@ -25,10 +25,9 @@
 .ege-hub-section__icon { display: grid; inline-size: var(--aisy-touch-target); block-size: var(--aisy-touch-target); place-items: center; border-radius: var(--aisy-radius-control); background: var(--aisy-color-surface-muted); color: var(--aisy-color-selection); }
 .ege-hub-section h3, .ege-hub-result h2, .ege-hub-result h3 { margin: 0; color: var(--aisy-color-text-strong); font: 850 18px/1.35 var(--aisy-font-friendly); }
 .ege-hub-section p, .ege-hub-result p { margin: var(--aisy-space-1) 0 0; color: var(--aisy-color-text-muted); font-size: var(--aisy-font-size-body); line-height: 1.45; }
-.ege-hub-section .ege-hub__action { inline-size: var(--aisy-touch-target); min-inline-size: var(--aisy-touch-target); padding: 0; font-size: 0; }
-.ege-hub-section .ege-hub__action::before { content: "→"; font: 900 18px/1 var(--aisy-font-friendly); }
+.ege-hub-section .ege-hub__action { inline-size: auto; min-inline-size: var(--aisy-touch-target); padding-inline: var(--aisy-space-3); font-size: var(--aisy-font-size-body); }
 .ege-hub-result { display: grid; gap: var(--aisy-space-3); border: 1px solid var(--aisy-color-border); border-radius: var(--aisy-radius-card); background: var(--aisy-color-surface); padding: var(--aisy-space-4); box-shadow: var(--aisy-shadow-1); }
 .ege-hub-result__meta { color: var(--aisy-color-text) !important; font-weight: 750; }
-@media (max-width: 359px) { .ege-hub { padding-inline: 0; } .ege-hub-section { grid-template-columns: var(--aisy-touch-target) minmax(0, 1fr); } .ege-hub-section .ege-hub__action { grid-column: 1 / -1; inline-size: 100%; font-size: var(--aisy-font-size-body); } .ege-hub-section .ege-hub__action::before { content: none; } }
+@media (max-width: 359px) { .ege-hub { padding-inline: 0; } .ege-hub-section { grid-template-columns: var(--aisy-touch-target) minmax(0, 1fr); } .ege-hub-section .ege-hub__action { grid-column: 1 / -1; inline-size: 100%; } }
 @media (orientation: landscape) and (max-height: 420px) { .ege-hub { padding-block-start: var(--aisy-space-5); } }
 @media (prefers-reduced-motion: reduce) { .ege-hub *, .ege-hub *::before { transition-duration: var(--aisy-motion-reduced-opacity) !important; transform: none !important; } }

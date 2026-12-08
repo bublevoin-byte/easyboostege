@@ -1,5 +1,6 @@
 import {
-  apiGet, apiMessage, apiResponseOwner, currentEgeMockOwnerBinding,
+  apiCanUseOfflineFallback, apiGet, apiIsAuthorityFailure, apiMessage, apiResponseOwner,
+  currentEgeMockOwnerBinding, invalidateLearningAuthority, registerAuthorityReset,
 } from '../app.js';
 import {
   EGE_MOCK_PUBLIC_FORM_FINGERPRINT,
@@ -9,6 +10,7 @@ import {
 import { egeMockLocalContinuation } from '../ege-mock-written-continuation.js';
 import { projectEgeHub } from '../modules/ege-hub.js';
 import { cur, nav, registerRouteHook } from '../router.js';
+import { setIllustration } from '../aisy-illustrations.js';
 
 const ICON_PATHS = Object.freeze({
   headphones: ['M4 14v-2a8 8 0 0 1 16 0v2', 'M4 14h3v6H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 1-2ZM20 14h-3v6h2a2 2 0 0 0 2-2v-2a2 2 0 0 0-1-2Z'],
@@ -19,6 +21,7 @@ const ICON_PATHS = Object.freeze({
 });
 
 let loadRevision = 0;
+let pendingMockNavigation = null;
 
 function ownerKey(owner) { return owner ? `${owner.username}\u0000${owner.generation}` : ''; }
 
@@ -49,15 +52,10 @@ function localContinuation(owner) {
   });
 }
 
-function ownerStillCurrent(owner) {
-  const current = currentEgeMockOwnerBinding();
-  return cur() === 'aisy-ege' && current?.username === owner?.username
-    && current?.generation === owner?.generation;
-}
-
-function strictMockIntentStillCurrent(revision, expectedOwnerKey) {
-  return cur() === 'aisy-ege' && loadRevision === revision
-    && ownerKey(currentEgeMockOwnerBinding()) === expectedOwnerKey;
+function strictMockIntentStillCurrent({ revision, owner }) {
+  return Boolean(owner) && cur() === 'aisy-ege' && loadRevision === revision
+    && document.body.dataset.learningAccess === 'active'
+    && ownerKey(currentEgeMockOwnerBinding()) === ownerKey(owner);
 }
 
 function responseOwned(payload, owner) {
@@ -74,14 +72,13 @@ function button(label, className, action, disabled = false) {
   return control;
 }
 
-async function openStrictMock(kind = 'start', attemptId = '') {
-  const originRevision = loadRevision;
-  const originOwnerKey = ownerKey(currentEgeMockOwnerBinding());
+async function openStrictMock(scope, kind, attemptId = '') {
+  if (!strictMockIntentStillCurrent(scope)) return;
   let mockScreen;
   try {
     mockScreen = await import('./ege-mock.js');
   } catch {
-    if (!strictMockIntentStillCurrent(originRevision, originOwnerKey)) return;
+    if (!strictMockIntentStillCurrent(scope)) return;
     const status = document.getElementById('ege-hub-state');
     if (!status) return;
     status.hidden = false;
@@ -96,10 +93,19 @@ async function openStrictMock(kind = 'start', attemptId = '') {
     status.append(message, retry);
     return;
   }
-  if (!strictMockIntentStillCurrent(originRevision, originOwnerKey)) return;
+  if (!strictMockIntentStillCurrent(scope)) return;
+  const navigation = {};
+  pendingMockNavigation = navigation;
   mockScreen.setEgeMockOpenIntent(kind === 'result' ? { kind, attemptId }
     : kind === 'start' ? { kind: 'start' } : null);
-  nav('scr16');
+  nav('scr16', null, {
+    beforeCommit: () => pendingMockNavigation === navigation && strictMockIntentStillCurrent(scope),
+    onCancel() {
+      if (pendingMockNavigation !== navigation) return;
+      pendingMockNavigation = null;
+      mockScreen.setEgeMockOpenIntent(null);
+    },
+  });
 }
 
 function openSection(section) {
@@ -109,27 +115,30 @@ function openSection(section) {
   });
 }
 
-function renderCurrent(view) {
+function renderCurrent(current, scope) {
   const root = document.getElementById('ege-hub-current');
   if (!root) return;
   root.replaceChildren();
-  root.hidden = !view.current;
-  if (!view.current) return;
+  root.hidden = !current;
+  if (!current) return;
   const copy = document.createElement('div');
   const title = document.createElement('h2');
-  title.textContent = view.current.title;
+  title.textContent = current.title;
   const description = document.createElement('p');
-  description.textContent = view.current.description;
+  description.textContent = current.description;
   copy.append(title, description);
   const action = button(
-    view.current.action.label,
+    current.action.label,
     'aisy-button ege-hub__action',
-    () => { void openStrictMock('continue', view.current.action.attemptId); },
+    () => { void openStrictMock(scope, 'continue'); },
   );
-  root.append(copy, action);
+  const art = document.createElement('div');
+  art.className = 'secondary-art-host ege-hub__return-art';
+  setIllustration(art, 'return-book', { size: 'small' });
+  root.append(copy, art, action);
 }
 
-function renderFullMock(view) {
+function renderFullMock(view, scope) {
   const root = document.getElementById('ege-hub-full-mock');
   if (!root) return;
   const description = root.querySelector('[data-ege-hub-full-description]');
@@ -137,6 +146,15 @@ function renderFullMock(view) {
   const assessment = root.querySelector('[data-ege-hub-assessment]');
   const reason = root.querySelector('[data-ege-hub-start-reason]');
   const action = root.querySelector('[data-ege-hub-start]');
+  let art = root.querySelector('[data-ege-hub-art]');
+  if (!art) {
+    art = document.createElement('div');
+    art.className = 'secondary-art-host ege-hub__entry-art';
+    art.dataset.egeHubArt = 'true';
+    root.insertBefore(art, action);
+  }
+  art.hidden = Boolean(view.current) || !view.network.online;
+  if (!art.hidden) setIllustration(art, 'exam-ready', { size: 'section' });
   if (description) description.textContent = view.fullMock.description;
   if (rationale) rationale.textContent = view.fullMock.rationale;
   if (assessment) assessment.textContent = view.fullMock.assessment;
@@ -147,7 +165,7 @@ function renderFullMock(view) {
   if (action) {
     action.textContent = view.fullMock.action.label;
     action.disabled = view.fullMock.action.disabled;
-    action.onclick = () => { void openStrictMock('start'); };
+    action.onclick = () => { void openStrictMock(scope, 'start'); };
     action.className = view.current
       ? 'aisy-button aisy-button--secondary ege-hub__action' : 'aisy-button ege-hub__action';
   }
@@ -161,7 +179,7 @@ function formatDate(value) {
     : '';
 }
 
-function resultCard(result, { latest = false } = {}) {
+function resultCard(result, scope, { latest = false } = {}) {
   const item = document.createElement('li');
   item.className = 'ege-hub-result';
   const copy = document.createElement('div');
@@ -176,26 +194,52 @@ function resultCard(result, { latest = false } = {}) {
   const action = button(
     latest ? result.action.label : 'Открыть',
     'aisy-button aisy-button--secondary ege-hub__action',
-    () => { void openStrictMock('result', result.attemptId); },
+    () => { void openStrictMock(scope, 'result', result.attemptId); },
     latest ? result.action.disabled : navigator.onLine === false,
   );
   action.setAttribute('aria-label', `Открыть результат: ${result.label}`);
   item.append(copy, action);
+  if (latest) {
+    const art = document.createElement('div');
+    art.className = 'secondary-art-host ege-hub__history-art';
+    setIllustration(art, 'progress-folder', { size: 'small' });
+    copy.appendChild(art);
+  }
   return item;
 }
 
-function renderResults(view) {
+function renderResults(view, scope) {
+  const latest = view?.latestResult;
   const latestRoot = document.getElementById('ege-hub-latest');
   if (latestRoot) {
-    latestRoot.replaceChildren();
-    latestRoot.hidden = !view.latestResult;
-    if (view.latestResult) latestRoot.appendChild(resultCard(view.latestResult, { latest: true }));
+    latestRoot.hidden = !latest;
+    latestRoot.replaceChildren(...(latest ? [resultCard(latest, scope, { latest: true })] : []));
   }
+  const history = view?.history || [];
   const historyRoot = document.getElementById('ege-hub-history');
   const historyList = document.getElementById('ege-hub-history-list');
-  if (!historyRoot || !historyList) return;
-  historyList.replaceChildren(...view.history.map((entry) => resultCard(entry)));
-  historyRoot.hidden = view.history.length === 0;
+  const historyEmpty = document.getElementById('ege-hub-history-empty');
+  if (!historyRoot || !historyList || !historyEmpty) return;
+  historyList.replaceChildren(...history.map((entry) => resultCard(entry, scope)));
+  historyRoot.hidden = !view?.network.online;
+  historyEmpty.hidden = history.length > 0;
+}
+
+function clearPrivateCards() {
+  renderCurrent(null);
+  renderResults(null);
+  const start = document.querySelector('[data-ege-hub-start]');
+  if (start) {
+    start.disabled = true;
+    start.onclick = null;
+  }
+  const reason = document.querySelector('[data-ege-hub-start-reason]');
+  if (reason) reason.hidden = true;
+}
+
+function clearHubAuthority() {
+  loadRevision += 1;
+  clearPrivateCards();
 }
 
 function renderSections(view) {
@@ -222,16 +266,16 @@ function renderSections(view) {
   }));
 }
 
-function renderEgeHub(view) {
+function renderEgeHub(view, scope) {
   const status = document.getElementById('ege-hub-state');
   if (status) {
     delete status.dataset.state;
     status.hidden = !view.network.label;
     status.textContent = view.network.label;
   }
-  renderCurrent(view);
-  renderFullMock(view);
-  renderResults(view);
+  renderCurrent(view.current, scope);
+  renderFullMock(view, scope);
+  renderResults(view, scope);
   renderSections(view);
 }
 
@@ -247,8 +291,8 @@ function renderLoadError(error) {
   status.append(message, retry);
 }
 
-function renderUnavailableHub(error, saved) {
-  renderEgeHub(projectEgeHub({ localContinuation: saved, online: false }));
+function renderUnavailableHub(error, scope, saved = null) {
+  renderEgeHub(projectEgeHub({ localContinuation: saved, online: false }), scope);
   const reason = document.querySelector('[data-ege-hub-start-reason]');
   if (reason) {
     reason.hidden = false;
@@ -258,29 +302,32 @@ function renderUnavailableHub(error, saved) {
 }
 
 async function loadEgeHub() {
-  const revision = ++loadRevision;
   const owner = currentEgeMockOwnerBinding();
-  const saved = localContinuation(owner);
+  const scope = { revision: ++loadRevision, owner };
+  clearPrivateCards();
   const loading = document.getElementById('ege-hub-state');
   if (loading) {
     loading.hidden = false;
+    loading.dataset.state = 'loading';
     loading.textContent = navigator.onLine === false ? 'Проверяем сохранённую попытку…' : 'Проверяем попытки и результаты…';
   }
-  if (navigator.onLine === false) {
-    if (revision === loadRevision && cur() === 'aisy-ege') renderEgeHub(projectEgeHub({ localContinuation: saved, online: false }));
-    return;
-  }
   if (!owner) {
-    renderUnavailableHub(new Error('Сессия ученика не подтверждена. Войдите снова.'), saved);
+    renderUnavailableHub({ message: 'Сессия ученика не подтверждена. Войдите снова.', status: 401 }, scope);
     return;
   }
-  const headers = { 'X-EasyBoost-Expected-Owner': owner.username };
+  const saved = localContinuation(owner);
+  if (navigator.onLine === false) {
+    renderEgeHub(projectEgeHub({ localContinuation: saved, online: false }), scope);
+    return;
+  }
+  const headers = { 'X-EasyBoost-Expected-Owner': owner.username,
+    'X-EasyBoost-Speaking-Feedback': 'text-estimate-v1' };
   try {
     const [current, history] = await Promise.all([
       apiGet('/api/v1/ege-mocks/attempts/current', { headers }),
       apiGet('/api/v1/ege-mocks/attempts/history', { headers }),
     ]);
-    if (revision !== loadRevision || !ownerStillCurrent(owner)) return;
+    if (!strictMockIntentStillCurrent(scope)) return;
     if (!responseOwned(current, owner) || !responseOwned(history, owner)) {
       throw Object.assign(new Error('OWNER_CHANGED'), { code: 'OWNER_CHANGED', status: 409 });
     }
@@ -289,16 +336,22 @@ async function loadEgeHub() {
       history,
       localContinuation: saved,
       online: true,
-    }));
+    }), scope);
   } catch (error) {
-    if (revision === loadRevision && ownerStillCurrent(owner)) renderUnavailableHub(error, saved);
+    if (!strictMockIntentStillCurrent(scope)) return;
+    if (apiIsAuthorityFailure(error)) {
+      await invalidateLearningAuthority({ owner: owner.username, ownerGeneration: owner.generation });
+      return;
+    }
+    renderUnavailableHub(error, scope, apiCanUseOfflineFallback(error) ? saved : null);
   }
 }
 
-registerRouteHook((id) => {
+registerRouteHook((id, previous) => {
   if (id === 'aisy-ege') void loadEgeHub();
-  else loadRevision += 1;
+  else if (previous === 'aisy-ege') clearHubAuthority();
 });
+registerAuthorityReset(clearHubAuthority);
 window.addEventListener('online', () => { if (cur() === 'aisy-ege') void loadEgeHub(); });
 window.addEventListener('offline', () => { if (cur() === 'aisy-ege') void loadEgeHub(); });
 

@@ -94,6 +94,36 @@ test('STT returns a normalized transcript only after the provider contract passe
   });
 });
 
+test('STT accepts documented xAI metadata but returns only the bounded transcript and duration', async () => {
+  const words = [
+    { text: 'A', start: 0.24, end: 0.48 },
+    { text: 'clear', start: 0.48, end: 0.96 },
+    { text: 'answer.', start: 0.96, end: 1.4 },
+  ];
+  const payloads = [
+    { text: '  A clear answer.  ', language: 'en', duration: 1.5 },
+    { text: '  A clear answer.  ', language: 'en', duration: 1.5, words },
+    {
+      text: '  A clear answer.  ', language: 'en', duration: 1.5,
+      words: words.map((word) => ({ ...word, speaker: 0 })),
+      channels: [{ index: 0, text: 'A clear answer.', words }],
+    },
+  ];
+  let index = 0;
+  await withMediaServer({
+    fetch: async () => new Response(JSON.stringify(payloads[index++]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  }, async (port) => {
+    for (const _payload of payloads) {
+      const response = await requestStt(port);
+      assert.equal(response.status, 200);
+      assert.deepEqual(JSON.parse(response.body), { text: 'A clear answer.', duration: 1.5 });
+    }
+  });
+});
+
 test('STT rejects malformed provider JSON without returning partial success', async () => {
   await withMediaServer({
     fetch: async () => new Response('{"text":', {
@@ -124,8 +154,9 @@ test('STT rejects unexpected provider response fields', async () => {
   });
 });
 
-test('STT rejects empty, non-string and overlong provider transcripts', async () => {
+test('STT rejects missing, empty, non-string and overlong provider transcripts', async () => {
   const payloads = [
+    { language: 'en', duration: 1, words: [] },
     { text: '   \n ', duration: 1 },
     { text: 42, duration: 1 },
     { text: 'x'.repeat(10_001), duration: 1 },
@@ -147,6 +178,7 @@ test('STT rejects empty, non-string and overlong provider transcripts', async ()
 
 test('STT rejects duration with the wrong type, non-finite value or value outside 0–300 seconds', async () => {
   const bodies = [
+    '{"text":"answer","language":"en","words":[]}',
     '{"text":"answer","duration":"1"}',
     '{"text":"answer","duration":1e400}',
     '{"text":"answer","duration":-0.1}',

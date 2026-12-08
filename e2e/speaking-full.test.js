@@ -14,6 +14,14 @@ const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
 const serverPath = fileURLToPath(new URL('../server.js', import.meta.url));
 const jwtSecret = 'speaking-full-e2e-secret-32-characters';
 const username = 'speaking-full-e2e-user';
+const transcriptOnly = process.env.SPEAKING_UI_TEST_MODE === 'xai_transcript';
+const transcriptFeedback = (taskType) => ({
+  status: 'feedback_only', assessmentMode: 'transcript_only', pronunciationAssessed: false, got: null, max: null, criteria: [],
+  verdict: `Синтетический разбор задания ${taskType}: содержание понятно.`, good: ['Есть аргумент.'],
+  fix: [{ wrong: 'he study', right: 'he studies', note: 'В третьем лице добавь -s.' }],
+  transcript: `This is a synthetic answer for task ${taskType}.`,
+  limitations: ['pronunciation_not_assessed', 'ege_score_not_available'],
+});
 const viewports = [{ width: 375, height: 667 }, { width: 1440, height: 900 }];
 
 async function openSpeaking(page) {
@@ -66,7 +74,7 @@ try {
       },
     },
     progress: { [username]: {} },
-    speaking_accent_profiles: {
+    speaking_accent_profiles: transcriptOnly ? {} : {
       [username]: {
         username, locale: 'en-GB', revision: 1, source: 'manual',
         effective_at: '2026-08-06T00:00:00.000Z', calibration_used: false,
@@ -82,6 +90,7 @@ try {
       DATABASE_PROVIDER: 'file', DATA_FILE: dataFile, JWT_SECRET: jwtSecret,
       TELEGRAM_BOT_TOKEN: '', ADMIN_TELEGRAM_ID: '', XAI_ENABLED: 'false',
       VOICE_TUTOR_ENABLED: 'false', ADAPTIVE_LEARNING_ENABLED: 'false',
+      SPEAKING_ASSESSMENT_MODE: transcriptOnly ? 'xai_transcript' : 'azure_pronunciation',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -181,11 +190,14 @@ try {
     await page.route('**/api/v1/speaking/pronunciation-assessments/status', (route) => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ provider: { available: true }, quota: { remainingSeconds: 3_600 } }),
+      body: JSON.stringify({ provider: { provider: transcriptOnly ? 'xai-stt' : 'azure-speech', available: true,
+        ...(transcriptOnly ? { evidenceType: 'transcript_only', mode: 'xai_transcript' } : {}) },
+        quota: { tier: 'premium', limitSeconds: 3_600, remainingSeconds: 3_600 } }),
     }));
     await page.route('**/api/v1/speaking/full-sessions/*/pronunciation-assessment', async (route) => {
       const request = route.request();
       const headers = request.headers();
+      assert.equal(headers['x-easyboost-speaking-feedback'], 'text-estimate-v1');
       assessmentUploads.push({
         taskType: Number(headers['x-speaking-task']),
         itemNumber: headers['x-speaking-item'] ? Number(headers['x-speaking-item']) : null,
@@ -203,6 +215,7 @@ try {
     });
     await page.route('**/api/v1/ai/evaluate-speaking', async (route) => {
       const request = route.request();
+      assert.equal(request.headers()['x-easyboost-speaking-feedback'], 'text-estimate-v1');
       const body = request.postDataJSON();
       evaluationRequests.push(body);
       await route.fulfill({
@@ -212,6 +225,7 @@ try {
       });
     });
     await page.route('**/api/v1/speaking/full-sessions/*/evaluation', async (route) => {
+      assert.equal(route.request().headers()['x-easyboost-speaking-feedback'], 'text-estimate-v1');
       const body = route.request().postDataJSON();
       assert.deepEqual(body.attemptIds, [701, 702, 704]);
       await route.fulfill({
@@ -219,20 +233,21 @@ try {
         contentType: 'application/json',
         body: JSON.stringify({
           status: 'submitted',
-          earnedScore: 12,
+          earnedScore: transcriptOnly ? null : 12,
           maximumScore: 20,
           taskResults: [
             { taskType: 1, earnedScore: 1, maximumScore: 1, recordingStatus: 'completed', recordingQuality: 'good', usedSeconds: 1 },
             { taskType: 2, earnedScore: 3, maximumScore: 4, recordingStatus: 'completed', recordingQuality: 'good', usedSeconds: 4 },
             { taskType: 3, earnedScore: 0, maximumScore: 5, recordingStatus: 'skipped', recordingQuality: 'unavailable', usedSeconds: 4 },
             { taskType: 4, earnedScore: 8, maximumScore: 10, recordingStatus: 'completed', recordingQuality: 'acceptable', usedSeconds: 1 },
-          ],
+          ].map((item) => transcriptOnly ? { ...item, earnedScore: null, assessmentStatus: 'feedback_only',
+            review: item.recordingStatus === 'completed' ? transcriptFeedback(item.taskType) : null } : item),
           assessment: {
             available: true,
-            status: 'scored',
-            scoreKind: 'approximate',
+            status: transcriptOnly ? 'feedback_only' : 'scored',
+            scoreKind: transcriptOnly ? 'none' : 'approximate',
             methodicallyValidated: false,
-            warning: 'Автоматическая тренировочная оценка: результат примерный.',
+            warning: transcriptOnly ? 'Разбор по расшифровке: балл ЕГЭ не выставляется.' : 'Автоматическая тренировочная оценка: результат примерный.',
           },
           improvementPlan: { available: true, items: ['Повтори связки и проверь грамматику.'] },
         }),
@@ -313,12 +328,12 @@ try {
     }
     await page.getByRole('button', { name: 'Сдать устную часть' }).press('Enter');
     await page.getByText('Устная часть сдана').waitFor({ state: 'visible' });
-    await page.getByText('Примерная автоматическая оценка запускается отдельно').waitFor({ state: 'visible' });
-    assert.equal(await page.getByText(/— \/ \d+ ·/u).count(), 4);
+    await page.getByText(transcriptOnly ? 'Разбор ответов запускается отдельно' : 'Примерная автоматическая оценка запускается отдельно').waitFor({ state: 'visible' });
+    assert.equal(await page.getByText(/— \/ \d+ ·/u).count(), transcriptOnly ? 0 : 4);
     await page.getByText(/До отправки:/u).waitFor({ state: 'visible' });
-    await page.getByText(/Azure Speech/u).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: 'Получить примерную автоматическую оценку' }).press('Enter');
-    await page.getByText('Примерный результат: 12 из 20').waitFor({ state: 'visible' });
+    await page.getByText(transcriptOnly ? /Записи обработает xAI/u : /Azure Speech/u).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: transcriptOnly ? 'Получить разбор ответов' : 'Получить примерную автоматическую оценку' }).press('Enter');
+    await page.getByText(transcriptOnly ? 'Разбор ответов готов' : 'Примерный результат: 12 из 20').waitFor({ state: 'visible' });
     await page.getByText('Повтори связки и проверь грамматику.').waitFor({ state: 'visible' });
     assert.deepEqual(assessmentUploads.map((item) => item.taskType), [1, 2, 2, 2, 2, 4]);
     assert.equal(assessmentUploads.every((item) => item.contentType === 'audio/wav' && item.bodyBytes > 44), true);
@@ -328,8 +343,17 @@ try {
     const audioPlaysBefore = await page.evaluate(() => window.__fullSpeakingAudioPlays || 0);
     await page.getByRole('button', { name: /Ответ 1/u }).first().press('Enter');
     await page.waitForFunction((before) => (window.__fullSpeakingAudioPlays || 0) > before, audioPlaysBefore);
-    assert.equal(await page.locator('#s9_area').getByText(/\b12\s*(?:из|\/)\s*20\b/u).count(), 1);
-    assert.equal(await page.locator('#s9_area').getByText(/образец ответа|расшифровк|критерии оценки/iu).count(), 0);
+    assert.equal(await page.locator('#s9_area').getByText(/\b12\s*(?:из|\/)\s*20\b/u).count(), transcriptOnly ? 0 : 1);
+    if (transcriptOnly) {
+      for (const taskType of [1, 2, 4]) await page.getByText(`Синтетический разбор задания ${taskType}: содержание понятно.`, { exact: true }).waitFor({ state: 'visible' });
+      await page.getByText('Расшифровка ответа', { exact: true }).first().press('Enter');
+      await page.getByText('This is a synthetic answer for task 1.', { exact: true }).waitFor({ state: 'visible' });
+      const directory = path.join(projectDirectory, '.scratch/aisy-speaking-xai-20260920/verification');
+      await fs.mkdir(directory, { recursive: true });
+      await page.screenshot({ path: path.join(directory, `full-feedback-detail-${viewport.width}.png`) });
+      await page.locator('#spe_full_result_title').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(directory, `full-feedback-${viewport.width}.png`), fullPage: true });
+    } else assert.equal(await page.locator('#s9_area').getByText(/образец ответа|расшифровк|критерии оценки/iu).count(), 0);
 
     const layout = await page.evaluate(() => {
       const luminance = (channels) => {

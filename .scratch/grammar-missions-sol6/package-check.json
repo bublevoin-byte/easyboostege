@@ -1,0 +1,18 @@
+{
+  "tickets": 42,
+  "human": [
+    "38",
+    "39",
+    "41"
+  ],
+  "inProgress": [],
+  "availableNow": [
+    "02",
+    "04",
+    "05",
+    "07",
+    "11"
+  ],
+  "linksChecked": 58,
+  "problems": []
+}

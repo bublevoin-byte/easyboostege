@@ -1,5 +1,6 @@
 import { GRAMMAR_CATALOG, getGrammarCatalogRuntime } from '../../public/grammar-catalog.js';
 import { egeMockDashboardSummaryMatchesPolicy } from '../../shared/ege-mock-forecast-metadata.js';
+import { isSpeakingTextEstimateReview } from '../../public/speaking-estimate-contract.js';
 import {
   EGE_MOCK_FORECAST_POLICY,
   EGE_MOCK_RESULT_HISTORY_LIMIT,
@@ -12,6 +13,7 @@ import {
   egeMockCompositeResultMatchesCanonical,
   egeMockForecastScore,
   egeMockResultSkillForPosition,
+  speakingPreliminaryMatchesReviews,
 } from '../../shared/ege-mock-result-contract.js';
 
 function exactGrammarTransfers(items, catalog) {
@@ -57,6 +59,53 @@ const EGE_WRITING_RUBRICS = Object.freeze({
   }),
 });
 
+function exactSpeakingEstimate(kind, value) {
+  if (kind === 'review-v1') return isSpeakingTextEstimateReview(value);
+  if (kind === 'item-v1') {
+    const review = value?.review;
+    const numeric = review?.status === 'estimated';
+    return isSpeakingTextEstimateReview(review) && value.position === review.taskType + 38
+      && value.status === review.status && value.score === null
+      && value.maximum === ({ 2: 4, 3: 5, 4: 10 })[review.taskType]
+      && (Object.hasOwn(value, 'mode') ? value.scoreKind === (numeric ? 'approximate' : 'none')
+        : value.section === 'speaking' && value.scoreKind === 'approximate'
+          && value.learnerAnswer === null && value.correctAnswer === null)
+      && Array.isArray(value.criteria) && value.criteria.length === review.criteria.length
+      && value.criteria.every((criterion, index) => {
+        const expected = review.criteria[index];
+        return criterion.name === expected.name && criterion.got === expected.score
+          && criterion.max === expected.maxScore && criterion.explanation === expected.explanation;
+      });
+  }
+  if (kind === 'aggregate-v1') {
+    const items = Object.values(value?.items || {});
+    const retryable = items.some((item) => item.status === 'retryable');
+    const estimated = items.some((item) => item.status === 'estimated');
+    return items.some((item) => isSpeakingTextEstimateReview(item.review))
+      && speakingPreliminaryMatchesReviews(value.preliminary, items)
+      && items.every((item) => ['completed', 'estimated', 'feedback_only', 'retryable', 'not_assessed'].includes(item.status))
+      && value.status === (retryable ? 'retryable' : estimated ? 'preliminary' : 'feedback_only')
+      && value.scoreKind === (estimated ? 'approximate' : 'none')
+      && (retryable ? value.retryCount >= 1 : value.retryCount === 0);
+  }
+  if (kind === 'full-v1') {
+    const items = value?.taskResults || [];
+    if (items.some((item) => (item.assessmentStatus === 'estimated'
+      || item.review?.scoringVersion === 'speaking-text-estimate-v1')
+      && !isSpeakingTextEstimateReview(item.review))) return false;
+    const hasEstimate = items.some((item) => isSpeakingTextEstimateReview(item.review));
+    if (!hasEstimate) return !Object.hasOwn(value, 'preliminary');
+    return value.earnedScore === null
+      && speakingPreliminaryMatchesReviews(value.preliminary, items)
+      && speakingPreliminaryMatchesReviews(value.assessment?.preliminary, items)
+      && items.filter((item) => isSpeakingTextEstimateReview(item.review)).every((item) => (
+        item.assessmentStatus === item.review.status && item.taskType === item.review.taskType
+          && item.earnedScore === null
+      ));
+  }
+  return false;
+}
+
 function exactEgeCanonicalResult(value) {
   if (!Array.isArray(value?.sections) || value.sections.length !== 5
     || !Array.isArray(value?.items) || value.items.length !== 42
@@ -80,7 +129,7 @@ function exactEgeCanonicalResult(value) {
       ? !['not_started', 'pending', 'retryable', 'ambiguous'].includes(item.status)
       : item.status !== 'completed');
     const speakingStatusInvalid = position >= 39 && (item?.score == null
-      ? !['not_started', 'pending', 'retryable'].includes(item.status)
+      ? !['not_started', 'pending', 'retryable', 'feedback_only', 'estimated', 'not_assessed'].includes(item.status)
       : item.status !== 'completed');
     if (item?.position !== position || item.section !== section || item.scoreKind !== scoreKind
       || item.maximum !== EGE_MOCK_RESULT_ITEM_MAXIMUMS[index]
@@ -111,7 +160,8 @@ function exactEgeCanonicalResult(value) {
     const section = value.sections[index];
     const scores = itemScores.get(id);
     const known = scores.filter((score) => score != null);
-    const score = known.length ? known.reduce((sum, itemScore) => sum + itemScore, 0) : null;
+    const score = id === 'speaking' && section?.preliminary ? null
+      : known.length ? known.reduce((sum, itemScore) => sum + itemScore, 0) : null;
     if (section?.id !== id || section.maximum !== maximum || section.scoreKind !== scoreKind
       || section.score !== score || (scoreKind === 'exact' && score == null)) return false;
     if (scoreKind === 'exact') {
@@ -366,6 +416,11 @@ export function compileOpenApiSchema(openapi, name) {
     }
     if (schema.not && matches(schema.not, value, path, [])) {
       errors.push(`${path} matches a forbidden branch`); return false;
+    }
+    if (schema['x-easyboost-speaking-estimate']
+      && !exactSpeakingEstimate(schema['x-easyboost-speaking-estimate'], value)) {
+      errors.push(`${path} must preserve preliminary review evidence, subtotal and result status`);
+      return false;
     }
     if (schema['x-easyboost-ege-result'] === 'canonical-v1'
       && !exactEgeCanonicalResult(value)) {

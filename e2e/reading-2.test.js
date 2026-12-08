@@ -43,6 +43,7 @@ async function fillCurrentKindCorrectly(page, kind) {
     ? set.task.questions.map((question) => question.answer)
     : set.task.answers;
   const fields = page.locator(`[data-reading-kind="${kind}"] [data-reading-answer]`);
+  await fields.first().waitFor({ state: 'visible', timeout: 8_000 });
   assert.equal(await fields.count(), kind === 'task12_18' ? answers.length * 4 : answers.length);
   for (let index = 0; index < answers.length; index += 1) {
     if (kind === 'task12_18') {
@@ -52,6 +53,12 @@ async function fillCurrentKindCorrectly(page, kind) {
     } else {
       await fields.nth(index).selectOption(String(answers[index]));
     }
+    await page.waitForFunction(({ fieldKind, position, answer }) => {
+      const state = window.S;
+      const full = document.querySelector('#r_area .reading-full');
+      const saved = full ? state.readingPilotDraft?.answers?.[fieldKind] : state.readingTrainingDraft?.answers;
+      return saved?.[position] === answer;
+    }, { fieldKind: kind, position: index, answer: answers[index] });
   }
 }
 
@@ -138,10 +145,14 @@ try {
   });
   const errors = [];
   const moduleAttemptResponses = [];
+  const fullSubmissionResponses = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
     if (response.request().method() === 'POST' && response.url().endsWith('/api/v1/module-attempts')) {
       moduleAttemptResponses.push({ status: response.status(), body: response.request().postDataJSON() });
+    }
+    if (response.request().method() === 'POST' && response.url().endsWith('/api/v1/reading/full-submissions')) {
+      fullSubmissionResponses.push({ status: response.status(), body: response.request().postDataJSON() });
     }
   });
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -208,11 +219,13 @@ try {
 
   await page.getByRole('button', { name: 'К каталогу' }).click();
   await page.getByRole('button', { name: /Task 11/u }).click();
+  await page.locator('[data-reading-action=replace-saved-training]').click();
   await page.getByRole('heading', { name: 'Задание 11' }).waitFor();
   assert.equal(await page.locator('[data-reading-answer]').count(), 6);
   assert.equal(await page.locator('[data-reading-fragment]').count(), 7);
   await page.getByRole('button', { name: 'К каталогу' }).click();
   await page.getByRole('button', { name: /Task 12–18/u }).click();
+  await page.locator('[data-reading-action=replace-saved-training]').click();
   await page.getByRole('heading', { name: 'Задания 12–18' }).waitFor();
   assert.equal(await page.locator('[data-reading-question]').count(), 7);
   assert.equal(await page.locator('[data-reading-answer]').count(), 28);
@@ -234,6 +247,8 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('#scr1.on').waitFor({ state: 'visible', timeout: 8_000 });
   await page.evaluate(() => window.tab('scr7'));
+  await page.getByRole('button', { name: 'Продолжить тренировку', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Продолжить полный раздел', exact: true }).click();
   await page.getByText('Незавершённая попытка восстановлена', { exact: true }).waitFor({ timeout: 8_000 });
   assert.equal(await page.locator('.reading-overview [data-reading-overview-field]').count(), 20);
   await page.getByRole('button', { name: 'Дальше: Task 11' }).click();
@@ -261,11 +276,15 @@ try {
   try {
     persistedReading = await waitForReadingAttempts(dataFile, username, 6);
   } catch (error) {
-    error.message += `; responses=${JSON.stringify(moduleAttemptResponses)}`;
+    error.message += `; responses=${JSON.stringify({ moduleAttemptResponses, fullSubmissionResponses })}`;
+    error.message += `\nServer output:\n${output.slice(-20).join('')}`;
     throw error;
   }
-  assert.equal(moduleAttemptResponses.length, 6);
+  assert.equal(moduleAttemptResponses.length, 4);
   assert.equal(moduleAttemptResponses.every((response) => response.status >= 200 && response.status < 300), true);
+  assert.equal(fullSubmissionResponses.length, 1);
+  assert.equal(fullSubmissionResponses[0].status, 201);
+  assert.deepEqual(fullSubmissionResponses[0].body.attempts.map(({ metadata }) => metadata.readingSlice).sort(), ['detail', 'gist']);
   assert.deepEqual(moduleAttemptResponses.slice(0, 3).map((response) => ({
     setId: response.body.metadata.readingSetId,
     kind: response.body.metadata.readingKind,
@@ -366,6 +385,7 @@ try {
   assert.equal(await premiumSession.page.locator('.reading-expanded-report').count(), 0);
   assert.equal(await premiumSession.page.evaluate(() => window.__sub?.entitlements?.voice_tutor), false);
   await premiumSession.page.getByRole('button', { name: /Task 10/u }).click();
+  await premiumSession.page.locator('[data-reading-action=replace-saved-training]').click();
   await premiumSession.page.getByRole('heading', { name: 'Задание 10' }).waitFor();
   const revokedSet = await selectedSet(premiumSession.page, 'task10');
   const revokedFields = premiumSession.page.locator('[data-reading-kind="task10"] [data-reading-answer]');

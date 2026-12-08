@@ -7,6 +7,7 @@ import {
   buildVoiceTutorProxySessionUpdate,
   createVoiceTutorRealtimeProxy,
   decodedPcm16Bytes,
+  providerHeartbeatReply,
 } from '../voice-tutor/realtime-proxy.js';
 
 const CAPSULE = Object.freeze({
@@ -47,6 +48,157 @@ test('proxy counts only canonical padded base64 PCM16 and rejects malformed or o
   for (const value of ['', 'AAAA=', 'AA=A', 'A'.repeat(6_401)]) {
     assert.equal(decodedPcm16Bytes(value, { maxBytes: 4_800 }), null);
   }
+});
+
+test('xAI JSON heartbeat replies contain only the validated correlation id', () => {
+  const ping = { type: 'ping', event_id: '11111111-1111-4111-8111-111111111111', timestamp: 1_789_436_285_226, previous_item_id: null };
+  assert.deepEqual(providerHeartbeatReply(ping), { type: 'pong', event_id: ping.event_id });
+  assert.deepEqual(providerHeartbeatReply({ ...ping, previous_item_id: 'prior-item.1' }), { type: 'pong', event_id: ping.event_id });
+  for (const malformed of [
+    null, {}, { ...ping, type: 'pong' }, { ...ping, event_id: '' }, { ...ping, event_id: 'bad id' },
+    { ...ping, event_id: 'x'.repeat(129) }, { ...ping, timestamp: -1 }, { ...ping, timestamp: NaN },
+    { ...ping, timestamp: Infinity }, { ...ping, timestamp: '123' }, { ...ping, timestamp: 1.5 },
+    { ...ping, previous_item_id: {} }, { ...ping, previous_item_id: 'bad item' },
+    { ...ping, extra: 'must-not-be-echoed' }, { type: 'ping', event_id: ping.event_id },
+  ]) assert.equal(providerHeartbeatReply(malformed), null);
+});
+
+test('actual xAI handshake sequence tolerates bounded heartbeat before and after readiness without browser leakage', async t => {
+  for (const sessionKind of ['conversation', 'error_tutor']) await t.test(sessionKind, async subtest => {
+    const providerServer = http.createServer(), providerWss = new WebSocketServer({ server: providerServer });
+    const firstPing = { type: 'ping', event_id: '11111111-1111-4111-8111-111111111111', timestamp: 1_789_436_285_226, previous_item_id: null };
+    const secondPing = { ...firstPing, event_id: '22222222-2222-4222-8222-222222222222', previous_item_id: 'private-prior-item' };
+    let provider, resolveFirstPong, activations = 0;
+    const firstPong = new Promise(resolve => { resolveFirstPong = resolve; });
+    const upstream = [], finalized = [], browserEvents = [];
+    providerWss.on('connection', socket => {
+      provider = socket;
+      for (const event of [{ type: 'session.created' }, { type: 'conversation.created' }, firstPing]) socket.send(JSON.stringify(event));
+      socket.on('message', data => {
+        const event = JSON.parse(data.toString()); upstream.push(event);
+        if (event.type === 'pong' && event.event_id === firstPing.event_id) resolveFirstPong(event);
+      });
+    });
+    await new Promise(resolve => providerServer.listen(0, '127.0.0.1', resolve));
+    const proxy = createVoiceTutorRealtimeProxy({
+      authentication: { async authenticateRequest() { return { username: 'heartbeat-owner' }; } },
+      db: {
+        async consumeVoiceTutorProxyTicket() { return { capsule: sessionKind === 'conversation' ? null : CAPSULE,
+          session: { id: `heartbeat-${sessionKind}`, session_kind: sessionKind, reserved_seconds: 60, expires_at: new Date(Date.now() + 60000).toISOString() } }; },
+        async activateVoiceTutorProxySession() { activations++; },
+        async finalizeVoiceTutorProxySession(_owner, _id, usage) { finalized.push(usage); },
+      },
+      providerEndpoint: `ws://127.0.0.1:${providerServer.address().port}/v1/realtime`, apiKey: 'fake-key',
+      model: 'grok-voice-think-fast-2.0', voice: 'ara', allowInsecureProvider: true,
+      policy: () => ({ enabled: true }), authorize: async () => true, authorizeConversation: async () => true,
+    });
+    const server = http.createServer(); proxy.attach(server);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    subtest.after(async () => {
+      await proxy.close(); await new Promise(resolve => server.close(resolve));
+      await new Promise(resolve => providerWss.close(resolve)); await new Promise(resolve => providerServer.close(resolve));
+    });
+    const browser = new WebSocket(`ws://127.0.0.1:${server.address().port}/api/v1/voice-tutor/realtime`, [`easyboost-voice-ticket.${'h'.repeat(43)}`]);
+    browser.on('message', data => browserEvents.push(JSON.parse(data.toString())));
+    let timeout;
+    const acknowledgedPing = await Promise.race([firstPong, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('pre-ready heartbeat was not answered')), 2000); })]);
+    clearTimeout(timeout);
+    assert.deepEqual(acknowledgedPing, { type: 'pong', event_id: firstPing.event_id });
+    assert.equal(activations, 0, 'heartbeat does not activate or acknowledge the session');
+    assert.equal(browserEvents.some(event => event.type === 'easyboost.ready'), false);
+    const ready = onceMessage(browser, event => event.type === 'easyboost.ready');
+    provider.send(JSON.stringify({ type: 'session.updated' })); await ready;
+    assert.equal(activations, 1);
+    const secondPong = onceMessage(provider, event => event.type === 'pong' && event.event_id === secondPing.event_id);
+    provider.send(JSON.stringify(secondPing));
+    assert.deepEqual(await secondPong, { type: 'pong', event_id: secondPing.event_id });
+    const closed = new Promise(resolve => browser.once('close', resolve));
+    browser.send(JSON.stringify({ type: 'easyboost.close' })); await closed;
+    assert.deepEqual(upstream.map(event => event.type), ['session.update', 'pong', 'pong']);
+    assert.equal(browserEvents.some(event => ['ping', 'pong'].includes(event.type)), false);
+    assert.equal(JSON.stringify(browserEvents).includes(firstPing.event_id), false);
+    assert.equal(JSON.stringify(browserEvents).includes(secondPing.previous_item_id), false);
+    assert.equal(finalized[0].confirmed, true); assert.equal(finalized[0].inputAudioBytes, 0); assert.equal(finalized[0].outputAudioBytes, 0);
+  });
+});
+
+async function providerTraceFixture(t) {
+  const providerServer = http.createServer(), providerWss = new WebSocketServer({ server: providerServer });
+  let provider; const finalized = [], browserEvents = [];
+  providerWss.on('connection', socket => {
+    provider = socket;
+    socket.on('message', data => { if (JSON.parse(data.toString()).type === 'session.update') socket.send(JSON.stringify({ type: 'session.updated' })); });
+  });
+  await new Promise(resolve => providerServer.listen(0, '127.0.0.1', resolve));
+  const proxy = createVoiceTutorRealtimeProxy({
+    authentication: { async authenticateRequest() { return { username: 'trace-owner' }; } },
+    db: {
+      async consumeVoiceTutorProxyTicket() { return { capsule: null, session: { id: 'provider-trace', session_kind: 'conversation', reserved_seconds: 60, expires_at: new Date(Date.now() + 60000).toISOString() } }; },
+      async activateVoiceTutorProxySession() {},
+      async finalizeVoiceTutorProxySession(_owner, _id, usage) { finalized.push(usage); },
+    },
+    providerEndpoint: `ws://127.0.0.1:${providerServer.address().port}/v1/realtime`, apiKey: 'fake-key',
+    model: 'grok-voice-think-fast-2.0', voice: 'ara', allowInsecureProvider: true,
+    policy: () => ({ enabled: true }), authorize: async () => true, authorizeConversation: async () => true,
+  });
+  const server = http.createServer(); proxy.attach(server);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await proxy.close(); await new Promise(resolve => server.close(resolve));
+    await new Promise(resolve => providerWss.close(resolve)); await new Promise(resolve => providerServer.close(resolve));
+  });
+  const browser = new WebSocket(`ws://127.0.0.1:${server.address().port}/api/v1/voice-tutor/realtime`, [`easyboost-voice-ticket.${'r'.repeat(43)}`]);
+  browser.on('message', data => browserEvents.push(JSON.parse(data.toString())));
+  await onceMessage(browser, event => event.type === 'easyboost.ready');
+  return { browser, provider, finalized, browserEvents, send: event => provider.send(JSON.stringify(event)) };
+}
+
+test('xAI 2.0 output chunk and top-level usage contract reaches the browser and counts every PCM byte', async t => {
+  const f = await providerTraceFixture(t), id = 'synthetic-response', itemId = 'synthetic-item';
+  const complete = onceMessage(f.browser, event => event.type === 'response.done');
+  f.send({ type: 'response.created', response: { id, status: 'in_progress', usage: {} } });
+  f.send({ type: 'response.output_item.added', response_id: id, item: { id: itemId, type: 'message', role: 'assistant' } });
+  f.send({ type: 'response.content_part.added', response_id: id, item_id: itemId, part: { type: 'audio', transcript: '' } });
+  // Synthetic PCM matches the captured six-chunk total. Per-chunk sizes are fixture
+  // values, not a claim that raw live audio was retained; provider chunks can exceed
+  // the independent 24000-byte microphone input bound.
+  const chunks = [11744, 24576, 24576, 24576, 24576, 648];
+  for (const bytes of chunks) f.send({ type: 'response.output_audio.delta', response_id: id, item_id: itemId,
+    delta: Buffer.alloc(bytes).toString('base64'), rid: 'private-provider-id', latency: '0.01', audio_duration_ms: bytes / 48, ts: 123 });
+  f.send({ type: 'response.output_audio_transcript.delta', response_id: id, item_id: itemId, delta: 'Synthetic fixture.' });
+  f.send({ type: 'response.output_audio_transcript.done', response_id: id, item_id: itemId, transcript: 'Synthetic fixture.' });
+  f.send({ type: 'response.content_part.done', response_id: id, item_id: itemId });
+  f.send({ type: 'response.output_audio.done', response_id: id, item_id: itemId });
+  f.send({ type: 'response.output_item.done', response_id: id, item: { id: itemId, type: 'message', role: 'assistant' } });
+  f.send({ type: 'response.done', response_id: id, response: { id, status: 'completed', usage: {} },
+    usage: { input_tokens: 13, output_tokens: 7, total_tokens: 20, input_token_details: { text_tokens: 13, audio_tokens: 0 },
+      output_token_details: { text_tokens: 2, audio_tokens: 5 }, output_audio_seconds: 2.306, billable_audio_seconds: 2.306 } });
+  await complete;
+  const audio = f.browserEvents.filter(event => event.type === 'response.output_audio.delta');
+  assert.equal(audio.length, 6);
+  assert.equal(audio.reduce((sum, event) => sum + Buffer.from(event.delta, 'base64').length, 0), 110696);
+  assert.equal(JSON.stringify(f.browserEvents).includes('private-provider-id'), false);
+  const closed = new Promise(resolve => f.browser.once('close', resolve)); f.browser.send(JSON.stringify({ type: 'easyboost.close' })); await closed;
+  assert.equal(f.finalized[0].outputAudioBytes, 110696, 'large valid output chunks must not turn into null/zero accounting');
+  assert.equal(f.finalized[0].inputAudioBytes, 0); assert.equal(f.finalized[0].confirmed, true);
+});
+
+test('separate provider audio cap retains microphone limits and rejects oversized output or malformed usage', async t => {
+  const valid = { input_tokens: 2, output_tokens: 1, total_tokens: 3 };
+  const cases = [
+    { name: 'oversized microphone frame', direction: 'browser', event: { type: 'input_audio_buffer.append', audio: Buffer.alloc(24576).toString('base64') }, reason: 'client_contract_invalid' },
+    { name: 'oversized provider frame', event: { type: 'response.output_audio.delta', response_id: 'response', delta: Buffer.alloc(98306).toString('base64') } },
+    { name: 'invalid top-level usage', event: { type: 'response.done', response: { id: 'response', usage: {} }, usage: { ...valid, input_tokens: -1 } } },
+    { name: 'conflicting usage locations', event: { type: 'response.done', response: { id: 'response', usage: valid }, usage: { ...valid, total_tokens: 4 } } },
+    { name: 'empty nested usage without top-level counters', event: { type: 'response.done', response: { id: 'response', usage: {} } } },
+  ];
+  for (const entry of cases) await t.test(entry.name, async subtest => {
+    const f = await providerTraceFixture(subtest), closed = new Promise(resolve => f.browser.once('close', resolve));
+    if (entry.direction === 'browser') f.browser.send(JSON.stringify(entry.event)); else f.send(entry.event);
+    assert.equal(await closed, 1011);
+    assert.equal(f.finalized[0].reason, entry.reason || 'provider_contract_invalid');
+    assert.equal(f.finalized[0].outputAudioBytes, 0);
+  });
 });
 
 test('proxy permits one pedagogy call per response and requires a fresh learner turn before another', async (t) => {

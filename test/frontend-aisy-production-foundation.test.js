@@ -128,34 +128,45 @@ test('shared production components expose full-width, loading, disabled and non-
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.aisy-paper-transition\s*\{[^}]*transition-property:\s*opacity\s*!important;[^}]*transition-duration:\s*var\(--aisy-motion-reduced-opacity\)\s*!important;[^}]*transform:\s*none\s*!important;/u);
 });
 
-test('production shell keeps one 390px phone and bottom navigation at every viewport width', async () => {
-  const [css, html, practice, ege, progress, assistant] = await Promise.all([
+test('production shell uses the viewport up to 960px and keeps three bottom destinations', async () => {
+  const [css, html, practice, ege, progress, assistant, shellSource] = await Promise.all([
     readPublic('aisy-shell.css'),
     readPublic('index.html'),
     readPublic('practice.css'),
     readPublic('ege-hub.css'),
     readPublic('progress-profile.css'),
     readPublic('asya-assistant.css'),
+    readPublic('aisy-shell.js'),
   ]);
 
-  assert.match(css, /#frame\s*\{[^}]*inline-size:\s*min\(100vw,\s*var\(--aisy-phone-inline-size\)\)/su);
+  assert.match(css, /#frame\s*\{[^}]*inline-size:\s*min\(100vw,\s*960px\)/su);
+  assert.match(css, /#frame\s*\{[^}]*border-radius:\s*0;[^}]*box-shadow:\s*none;/su);
   assert.match(css, /#frame\s*>\s*\.screen\s*\{[^}]*inline-size:\s*100%[^}]*block-size:\s*100%/su);
   assert.match(css, /\.aisy-shell-nav\s*\{[^}]*inset:\s*auto 0 0/su);
-  assert.match(css, /\.aisy-shell-nav__list\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/su);
+  assert.match(css, /\.aisy-shell-nav__list\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/su);
   assert.doesNotMatch(css, /@media\s*\(min-width:\s*900px\)/u);
   assert.doesNotMatch(css, /grid-template-columns:\s*1fr\s*;\s*grid-template-rows:\s*repeat\(5/iu);
   const composed = [html, practice, ege, progress, assistant].join('\n');
   assert.doesNotMatch(composed, /#frame\.(?:reading|ege-mock)-expanded[^}]*\b(?:1100|1180)px/u,
-    'deep routes must not widen the production phone canvas');
-  assert.doesNotMatch(composed, /@media\s*\(min-width/u,
-    'wide viewports must not mutate the inner portrait-phone composition');
+    'deep routes must stay inside the shared 960px viewport canvas');
+  assert.match(shellSource, /VISIBLE_DESTINATIONS=Object\.freeze\(LEARNER_DESTINATIONS\.filter\(destination=>\s*\['today','practice','progress'\]\.includes\(destination\.id\)\)\);/u);
+  assert.match(css, /#frame\s*\{[^}]*--aisy-shell-inset-top:\s*env\(safe-area-inset-top,\s*0px\);[^}]*--aisy-shell-inset-bottom:\s*env\(safe-area-inset-bottom,\s*0px\);/su,
+    'web shell content and chrome share the browser safe-area insets');
+  assert.match(css, /#frame:has\(>\s*#aisy-ege\.on\)\s*\{[^}]*--aisy-shell-inset-top:\s*max\(env\(safe-area-inset-top,\s*0px\),\s*var\(--safe-area-inset-top,\s*0px\)\);[^}]*--aisy-shell-inset-bottom:\s*max\(env\(safe-area-inset-bottom,\s*0px\),\s*var\(--safe-area-inset-bottom,\s*0px\)\);/su,
+    'the active EGE hub uses the larger of the browser and Android safe-area insets');
+  assert.match(css, /\.aisy-shell-header\s*\{[^}]*height:\s*calc\(72px \+ var\(--aisy-shell-inset-top\)\);/su);
+  assert.match(css, /\.aisy-shell-nav\s*\{[^}]*height:\s*calc\(76px \+ var\(--aisy-shell-inset-bottom\)\);/su);
+  assert.match(css, /body\.aisy-shell-top-level #frame\s*>\s*\.screen\.on\s*\{[^}]*top:\s*calc\(72px \+ var\(--aisy-shell-inset-top\)\);[^}]*bottom:\s*calc\(76px \+ var\(--aisy-shell-inset-bottom\)\);/su,
+    'root scrolling reserves the same fixed header and navigation sizes and safe insets as their actual chrome');
+  assert.match(css, /body\.aisy-shell-deep #frame\s*>\s*\.screen\.on\s*\{[^}]*top:\s*calc\(52px \+ env\(safe-area-inset-top\)\)/su,
+    'deep work keeps the separate existing back bar');
 });
 
 test('mobile shell declares vh fallbacks before dynamic viewport overrides', async () => {
   const [css, html] = await Promise.all([readPublic('aisy-shell.css'), readPublic('index.html')]);
-  assert.match(css, /height:\s*min\(844px,\s*100vh\);\s*height:\s*min\(844px,\s*100dvh\);\s*block-size:\s*min\(844px,\s*100vh\);\s*block-size:\s*min\(844px,\s*100dvh\);/u);
-  assert.match(css, /@media \(max-width: 430px\)[\s\S]*?#frame\s*\{\s*height:\s*100vh;\s*height:\s*100dvh;\s*block-size:\s*100vh;\s*block-size:\s*100dvh;/u);
-  assert.match(css, /@media \(max-height: 600px\)[\s\S]*?#frame\s*\{\s*height:\s*100vh;\s*height:\s*100dvh;\s*block-size:\s*100vh;\s*block-size:\s*100dvh;/u);
+  assert.match(css, /#frame\s*\{[^}]*height:\s*100vh;\s*height:\s*100dvh;\s*block-size:\s*100vh;\s*block-size:\s*100dvh;/u,
+    'both portrait and landscape bind to the live viewport with a legacy vh fallback');
+  assert.doesNotMatch(css, /min\(844px,\s*100(?:d)?vh\)/u);
   assert.match(html, /body\{[^}]*min-height:100vh;min-height:100dvh;/u);
   assert.ok(html.includes('@media(max-width:430px){body{background:#F5F6F8}#frame{width:100vw;height:100vh;height:100dvh;'));
   assert.ok(html.includes('.screen{width:100vw;height:100vh;height:100dvh;'));
@@ -169,9 +180,10 @@ test('production UI custom properties resolve and update notice keeps Paper dept
     readPublic('aisy-shell.css'),
     readPublic('reading-listening.css'),
   ]);
-  const definitions = new Set([...theme.matchAll(/(--aisy-[\w-]+)\s*:/gu)]
+  const styleSources = [theme, shell, reading].join('\n');
+  const definitions = new Set([...styleSources.matchAll(/(--aisy-[\w-]+)\s*:/gu)]
     .map((match) => match[1]));
-  const references = new Set([...`${theme}\n${shell}\n${reading}`.matchAll(/var\((--aisy-[\w-]+)/gu)]
+  const references = new Set([...styleSources.matchAll(/var\((--aisy-[\w-]+)/gu)]
     .map((match) => match[1]));
   assert.deepEqual([...references].filter((name) => !definitions.has(name)), [],
     'every Aisy custom-property reference in the production theme, shell and Reading UI must resolve');

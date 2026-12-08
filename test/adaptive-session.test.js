@@ -313,6 +313,32 @@ test('file repository matches the adaptive session replay, race, export and dele
   }
 });
 
+test('file transcript-only speaking completes adaptive practice without a score or mastery evidence', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-session-transcript-'));
+  const repository = createFileRepository(path.join(directory, 'data.json'));
+  const username = await repository.createTelegramUser(9498, 'Transcript Practice Contract');
+  try {
+    await assertAdaptiveSessionRepositoryContract(assert, repository, username, { transcriptOnlySpeaking: true });
+  } finally {
+    await repository.close();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+for (const estimateSpeakingStatus of ['estimated', 'feedback_only']) {
+  test(`file ${estimateSpeakingStatus} text speaking completes and replays as practice, never mastery`, async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-session-estimate-'));
+    const repository = createFileRepository(path.join(directory, 'data.json'));
+    const username = await repository.createTelegramUser(9497, 'Text Estimate Practice Contract');
+    try {
+      await assertAdaptiveSessionRepositoryContract(assert, repository, username, { estimateSpeakingStatus });
+    } finally {
+      await repository.close();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test('progress screen exposes accessible duration, preview, replacement and real handoff controls', async () => {
   const [html, source, apiSource] = await Promise.all([
     fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8'),

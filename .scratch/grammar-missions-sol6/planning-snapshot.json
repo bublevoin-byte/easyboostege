@@ -1,0 +1,31 @@
+{
+  "purpose": "planning snapshot, not release acceptance",
+  "head": "fcd450a0191e3ae0d14930db671e07aa3e5ece0a",
+  "date": "2026-09-28",
+  "files": [
+    {
+      "sha256": "FBB0D708FAC547F6E316FBA952AFCA2C95AB84551A39BE9ECDCA014A5EDAF7D9",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\public\\screens\\grammar.js"
+    },
+    {
+      "sha256": "D197387CC8E27D8488370FFF3863632F6B09841CF920D6BD9EC213706AB6EFF6",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\public\\modules\\grammar.js"
+    },
+    {
+      "sha256": "F316E1A30C92F4BCEEB929042DE8199C1AD2B3744749D503E54A446DB91C6E0C",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\public\\grammar-catalog.js"
+    },
+    {
+      "sha256": "D7804D8EC7849E97F83FB8999D5DE2484AC6E8D9B739AC7D96A681BD5EDF395C",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\services\\grammar-recommendation.js"
+    },
+    {
+      "sha256": "DABEF662CFA7754EA86E17EA2FDF0A733568C67D873AA2663BAB1B0095DD17AA",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\public\\sync.js"
+    },
+    {
+      "sha256": "9F9091F424E5B6A9282B1451CA7C79B59F9E1F1E28B09539C3A09CD1F6BABB16",
+      "path": "C:\\Users\\Ригер\\Desktop\\Repetotor\\Приложение репетитор\\server\\services\\vocabulary-rewards.js"
+    }
+  ]
+}

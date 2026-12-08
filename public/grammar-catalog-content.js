@@ -4,6 +4,8 @@ import {
   ACTIVE_TENSES_LEGACY_META,
   ACTIVE_TENSES_LEGACY_OVERRIDES,
   ACTIVE_TENSES_TRANSFER_PAIR_PLANS,
+  ACTIVE_TENSES_V4_SENTENCE_OVERRIDES,
+  ACTIVE_TENSES_V5_ACCEPTED_OVERRIDES,
 } from './grammar-tenses-content.js';
 import {
   ACTIVE_VERB_CONSTRUCTIONS_BANK,
@@ -11,6 +13,7 @@ import {
   ACTIVE_VERB_CONSTRUCTIONS_LEGACY_META,
   ACTIVE_VERB_CONSTRUCTIONS_LEGACY_OVERRIDES,
   ACTIVE_VERB_CONSTRUCTIONS_TRANSFER_PAIR_PLANS,
+  ACTIVE_VERB_CONSTRUCTIONS_V5_ACCEPTED_OVERRIDES,
 } from './grammar-verb-constructions-content.js';
 import {
   ACTIVE_PARTS_OF_SPEECH_BANK,
@@ -2903,3 +2906,54 @@ applyActiveTopicBank({
   legacyOverrides: ACTIVE_FUNCTION_WORDS_LEGACY_OVERRIDES,
   pairPlans: ACTIVE_FUNCTION_WORDS_TRANSFER_PAIR_PLANS,
 });
+
+// The v3 catalog is already stored in active learner runners. Freeze its exact
+// authored content before changing the three ambiguous two-gap questions.
+export const GRAMMAR_CATALOG_V3_CONTENT = structuredClone(GRAMMAR_CATALOG_CONTENT);
+const previousRevision = GRAMMAR_CATALOG_CONTENT.revision;
+for (const topic of Object.values(GRAMMAR_CATALOG_CONTENT.topics)) topic.revision ??= previousRevision;
+for (const levels of Object.values(GRAMMAR_CATALOG_CONTENT.bank)) {
+  for (const questions of Object.values(levels)) {
+    for (const question of questions) question.revision ??= previousRevision;
+  }
+}
+for (const exam of GRAMMAR_CATALOG_CONTENT.exams) {
+  exam.revision ??= previousRevision;
+  for (const gap of exam.gaps) gap.revision ??= previousRevision;
+}
+GRAMMAR_CATALOG_CONTENT.version = 'grammar-core-v4';
+GRAMMAR_CATALOG_CONTENT.revision = 4;
+for (const [topicId, replacement] of Object.entries(ACTIVE_TENSES_V4_SENTENCE_OVERRIDES)) {
+  const questions = GRAMMAR_CATALOG_CONTENT.bank[topicId].f;
+  questions[7] = { ...questions[7], ...replacement };
+}
+
+// A diagnostic judgement is part of the meaning of a text item. Preserve v4
+// before introducing the new triage model, so resumed v4 attempts keep their
+// previous revision and assessment contract.
+export const GRAMMAR_CATALOG_V4_CONTENT = structuredClone(GRAMMAR_CATALOG_CONTENT);
+GRAMMAR_CATALOG_CONTENT.version = 'grammar-core-v5';
+GRAMMAR_CATALOG_CONTENT.revision = 5;
+const acceptedV5 = {
+  ...ACTIVE_TENSES_V5_ACCEPTED_OVERRIDES,
+  ...ACTIVE_VERB_CONSTRUCTIONS_V5_ACCEPTED_OVERRIDES,
+};
+for (const [topicId, levels] of Object.entries(GRAMMAR_CATALOG_CONTENT.bank)) {
+  for (const kind of ['f', 'correction', 'transform']) {
+    if (!Array.isArray(levels[kind])) continue;
+    levels[kind] = levels[kind].map((question, index) => {
+      const id = `core.g.${topicId}.${kind}.${index + 1}`;
+      const accepted = acceptedV5[id];
+      return {
+        ...question,
+        revision: accepted || id === 'core.g.1.f.1' ? 5 : question.revision,
+        diagnosticModel: 'text-triage-v2',
+        ...(accepted ? { ans: [...question.ans, accepted] } : {}),
+        ...(id === 'core.g.1.f.1' ? { knownErrors: [
+          { answer: 'watch', errorCode: 'agreement', confusionPair: null },
+          { answer: 'is watching', errorCode: 'confusion_pair', confusionPair: 'present_simple__present_continuous' },
+        ] } : {}),
+      };
+    });
+  }
+}

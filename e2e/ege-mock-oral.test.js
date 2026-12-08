@@ -113,7 +113,10 @@ try {
     Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: FakeMediaRecorder });
   });
   await page.route('**/api/v1/speaking/full-sessions/*/pronunciation-assessment', async (route) => {
-    assessmentUploads.push(route.request().headers()['idempotency-key']);
+    assessmentUploads.push({
+      id: route.request().headers()['idempotency-key'],
+      owner: route.request().headers()['x-easyboost-expected-owner'],
+    });
     await route.fulfill({
       status: 503, contentType: 'application/json',
       body: JSON.stringify({ error: { code: 'SPEAKING_PRONUNCIATION_UNAVAILABLE' } }),
@@ -243,7 +246,8 @@ try {
     const peerState = await peer.evaluate(() => ({
       active: document.querySelector('.screen.on')?.id,
       body: document.body.innerText.slice(0, 1_000),
-      egeDestination: document.querySelector('[data-destination="ege"]')?.outerHTML,
+      practiceDestination: document.querySelector('#aisy-shell-nav [data-destination="practice"]')?.outerHTML,
+      egeEntry: document.getElementById('practice-open-exam')?.outerHTML,
     }));
     throw new Error(`${error.message}\npeer=${JSON.stringify(peerState)}`);
   }
@@ -421,7 +425,10 @@ try {
   assert.equal(aiEvaluations, 0, 'safe restore and reconnect never call a semantic provider');
 
   await page.route('**/api/v1/speaking/full-sessions/*/pronunciation-assessment', async (route) => {
-    assessmentUploads.push(route.request().headers()['idempotency-key']);
+    assessmentUploads.push({
+      id: route.request().headers()['idempotency-key'],
+      owner: route.request().headers()['x-easyboost-expected-owner'],
+    });
     await fulfill(route, {
       assessment: { status: 'success' },
       billing: { assessmentId: crypto.randomUUID(), billableSeconds: 1 },
@@ -448,9 +455,12 @@ try {
     };
     await fulfill(route, { completed: true });
   });
-  await page.getByRole('button', { name: 'Получить примерную автоматическую оценку' }).press('Enter');
+  await page.getByRole('button', { name: 'Получить разбор записей' }).press('Enter');
   await page.getByText('Ориентировочная оценка готова.').waitFor({ timeout: 15_000 });
   assert.equal(assessmentUploads.length, 11, 'all 11 exact local recordings are explicitly uploaded once');
+  assert.equal(new Set(assessmentUploads.map(({ id }) => id)).size, 11);
+  assert.deepEqual([...new Set(assessmentUploads.map(({ owner }) => owner))], [username],
+    'every upload carries the owner captured from the active exam');
   assert.equal(aiEvaluations, 4, 'only the explicit action evaluates tasks 39–42');
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });

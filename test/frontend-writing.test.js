@@ -137,6 +137,17 @@ test('writing module rejects malformed AI-generated topics', () => {
   assert.equal(writing.normalizeGenerated(38, null, '6'), null);
 });
 
+test('Writing38 bank normalization preserves an explicit optional survey question without guessing one', () => {
+  const writing = createWritingModule();
+  const content = { topic: 'Exam preparation', rows: [['a', 40], ['b', 30], ['c', 20], ['d', 10]] };
+  const question = 'What helped you the most in preparing for final exams?';
+  assert.equal(writing.normalizeGenerated(38, { ...content, surveyQuestion: question }, '7').surveyQuestion, question);
+  assert.equal(Object.hasOwn(writing.normalizeGenerated(38, content, '7'), 'surveyQuestion'), false);
+  for (const surveyQuestion of ['', ' ', 'x'.repeat(501), 42, null]) {
+    assert.equal(writing.normalizeGenerated(38, { ...content, surveyQuestion }, '7'), null);
+  }
+});
+
 test('writing module restores the exact selected task type and keeps draft newlines', () => {
   const writing = createWritingModule();
 
@@ -146,6 +157,17 @@ test('writing module restores the exact selected task type and keeps draft newli
   assert.equal(writing.draftText('Dear Ben,\n\nThank you.\nBest wishes,\nAnn'),
     'Dear Ben,\n\nThank you.\nBest wishes,\nAnn');
   assert.equal(writing.draftText(null), '');
+});
+
+test('Writing38 preserves the complete authored plan and refuses a silently shortened plan', () => {
+  const writing = createWritingModule();
+  const content = { topic: 'Exam preparation', rows: [['a', 40], ['b', 30], ['c', 20], ['d', 10]] };
+  const plan = ['Opening', 'Facts', 'Comparison', 'Problem with exam preparation', 'Explain how to prepare for final exams.'];
+  assert.deepEqual(plain(writing.normalizeGenerated(38, { ...content, plan }, '7').plan), plan);
+  assert.equal(Object.hasOwn(writing.normalizeGenerated(38, content, '7'), 'plan'), false);
+  for (const invalid of [null, [], plan.slice(0, 4), [...plan, 'Extra'], ['', ...plan.slice(1)], ['x'.repeat(501), ...plan.slice(1)]]) {
+    assert.equal(writing.normalizeGenerated(38, { ...content, plan: invalid }, '7'), null);
+  }
 });
 
 test('writing module rejects late owner and view generations', () => {
@@ -162,6 +184,8 @@ test('writing module classifies failures without inventing scored evidence', () 
   const writing = createWritingModule();
   const cases = [
     [{ code: 'NETWORK_ERROR', status: 0 }, 'offline', true],
+    [{ code: 'WRITING_RESULT_RECOVERY_EXPIRED', status: 502 }, 'recovery-expired', false],
+    [{ code: 'WRITING_EVALUATION_SETTLEMENT_UNKNOWN', status: 409, writingRecoveryMode: 'expired' }, 'recovery-expired', false],
     [{ code: 'REQUEST_TIMEOUT', status: 0 }, 'ambiguous', true],
     [{ code: 'WRITING_EVALUATION_RESPONSE_INVALID', status: 502 }, 'ambiguous', true],
     [{ code: 'AI_UNAVAILABLE', status: 503 }, 'recoverable', true],
@@ -205,6 +229,8 @@ test('writing module preserves one exact evaluation identity and deduplicates se
     'WRITING_REPLAY_CONTRACT_UNAVAILABLE',
   ]) assert.equal(writing.evaluationMayBeInFlight({ code }), true, code);
   assert.equal(writing.evaluationMayBeInFlight({ code: 'AI_UNAVAILABLE', status: 502 }), false);
+  assert.equal(writing.evaluationMayBeInFlight({ code: 'WRITING_RESULT_RECOVERY_EXPIRED', status: 502 }), false);
+  assert.equal(writing.evaluationMayBeInFlight({ code: 'WRITING_EVALUATION_SETTLEMENT_UNKNOWN', writingRecoveryMode: 'expired' }), false);
 
   const first = writing.appendServerWork([], { attemptId: 17, t: 37, g: 4, m: 6 });
   assert.equal(first.added, true);

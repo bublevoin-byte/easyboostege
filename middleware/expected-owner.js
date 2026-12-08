@@ -1,11 +1,11 @@
 const OWNER_HEADER = 'x-easyboost-expected-owner';
 
-export function requireExpectedOwner(req, res) {
+export function requireExpectedOwner(req, res, { allowBearerWithoutExpected = true } = {}) {
   const authorization = String(req.get('authorization') || '');
   const bearerAuthenticated = /^Bearer\s+\S+$/u.test(authorization);
   const raw = req.get(OWNER_HEADER);
   if (raw == null) {
-    if (bearerAuthenticated) return true;
+    if (allowBearerWithoutExpected && bearerAuthenticated) return true;
     res.status(400).json({ error: { code: 'EXPECTED_OWNER_REQUIRED', message: 'Expected account is required.' } });
     return false;
   }

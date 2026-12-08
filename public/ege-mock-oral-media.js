@@ -81,10 +81,27 @@ export function createEgeMockOralMedia(options = {}) {
   let recordingLeaseHeld = false;
   let recordingLeaseRelease = null;
   let recordingLeaseRequest = null;
+  const releasedRawRecordings = new WeakSet();
+  function releaseRawRecording(recording) {
+    if (!recording?.url || releasedRawRecordings.has(recording)) return;
+    releasedRawRecordings.add(recording);
+    urlApi.revokeObjectURL(recording.url);
+  }
+  function clearRawRecording() {
+    acceptRecordingReady = false;
+    releaseRawRecording(latestRawRecording);
+    latestRawRecording = null;
+    resolveRawRecording?.(null);
+    rawRecordingReady = null;
+    resolveRawRecording = null;
+  }
   const recorder = createRecorder({
     ...options,
     onRecordingReady(recording) {
-      if (!acceptRecordingReady) return;
+      if (!acceptRecordingReady) {
+        releaseRawRecording(recording);
+        return;
+      }
       latestRawRecording = recording;
       resolveRawRecording?.(recording);
       options.onRecordingReady?.(recording);
@@ -205,14 +222,12 @@ export function createEgeMockOralMedia(options = {}) {
   }
 
   async function startRecording(maximumSeconds) {
-    latestRawRecording = null;
+    clearRawRecording();
     acceptRecordingReady = true;
     rawRecordingReady = new Promise((resolve) => { resolveRawRecording = resolve; });
     try { await recorder.start(maximumSeconds); }
     catch (error) {
-      acceptRecordingReady = false;
-      rawRecordingReady = null;
-      resolveRawRecording = null;
+      clearRawRecording();
       throw error;
     }
   }
@@ -229,22 +244,21 @@ export function createEgeMockOralMedia(options = {}) {
     acceptRecordingReady = false;
     rawRecordingReady = null;
     resolveRawRecording = null;
-    const wav = await convertRecording(raw.blob);
-    return {
-      blob: wav.blob, durationSeconds: wav.durationSeconds,
-      sha256: await sha256(wav.blob, crypto), recordingId: crypto.randomUUID(),
-    };
+    if (!raw) throw new Error('EGE_MOCK_ORAL_RECORDING_UNAVAILABLE');
+    try {
+      const wav = await convertRecording(raw.blob);
+      return {
+        blob: wav.blob, durationSeconds: wav.durationSeconds,
+        sha256: await sha256(wav.blob, crypto), recordingId: crypto.randomUUID(),
+      };
+    } finally { releaseRawRecording(raw); }
   }
   async function cancelRecording() {
     acceptRecordingReady = false;
-    try { await recorder.stop(); }
+    try { releaseRawRecording(await recorder.stop()); }
     catch (error) {
       if (error?.code !== 'RECORDING_NOT_ACTIVE') throw error;
-    } finally {
-      latestRawRecording = null;
-      rawRecordingReady = null;
-      resolveRawRecording = null;
-    }
+    } finally { clearRawRecording(); }
     return true;
   }
   async function acquireRecordingLease(name) {
@@ -292,7 +306,7 @@ export function createEgeMockOralMedia(options = {}) {
     finally { audio.addEventListener('ended', () => urlApi.revokeObjectURL(url), { once: true }); }
   }
   function dispose() {
-    acceptRecordingReady = false;
+    clearRawRecording();
     releaseRecordingLease();
     verifiedAssets.forEach((url) => urlApi.revokeObjectURL(url));
     verifiedAssets = new Map();

@@ -5,7 +5,7 @@ const UPDATE_QUORUM_RETRY_MS = 55_000;
 const UPDATE_NOTICE_COPY = 'Текущее задание не прервётся. Завершите шаг и обновите приложение.';
 
 (function registerPwa() {
-  if (!('serviceWorker' in navigator)) return;
+  if (window.EasyBoostAndroidRuntime || !('serviceWorker' in navigator)) return;
 
   window.addEventListener('load', function () {
     const notice = document.getElementById('pwa_update');

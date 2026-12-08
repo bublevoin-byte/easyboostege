@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { consumePosixSessionRecoveryProof } from './posix-session-supervisor.js';
 import {
   PRODUCTION_IMPORT_LOCAL_CHILD_RETENTION_REASON,
   decodeProductionImportLocalChildRecovery,
@@ -1840,6 +1841,145 @@ export async function openRetainedHostOperationLock({
 
 export async function releaseHostOperationLock(release, timeoutMs) {
   await boundedLockAction(release, timeoutMs, 'Host operation lock release');
+}
+
+function orphanPreflightCanonical(value) {
+  if (Array.isArray(value)) return value.map(orphanPreflightCanonical);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, orphanPreflightCanonical(value[key])]));
+}
+
+function orphanPreflightDigest(value) {
+  return createHash('sha256').update(JSON.stringify(orphanPreflightCanonical(value))).digest('hex');
+}
+
+function validOrphanPreflightSnapshot(snapshot) {
+  const digest = (value) => /^[a-f0-9]{64}$/u.test(value || '');
+  const container = (value) => value && CANONICAL_CONTAINER_ID.test(value.id || '')
+    && CANONICAL_IMAGE_ID.test(value.image || '') && value.running === true && value.health === 'healthy'
+    && Number.isFinite(Date.parse(value.startedAt)) && digest(value.mountsSha256)
+    && digest(value.unrelatedEnvironmentSha256);
+  return snapshot && /^[a-f0-9-]{36}$/u.test(snapshot.bootId || '')
+    && /^[a-zA-Z0-9_.@-]+\.service$/u.test(snapshot.unitId || '')
+    && /^[a-f0-9]{32}$/u.test(snapshot.invocationId || '') && digest(snapshot.execStartSha256)
+    && snapshot.mainPid === 0 && snapshot.controlPid === 0
+    && ((snapshot.activeState === 'failed' && snapshot.subState === 'failed')
+      || (snapshot.activeState === 'inactive' && snapshot.subState === 'dead'))
+    && snapshot.unitResult === 'exit-code' && snapshot.execMainCode === 'exited'
+    && snapshot.execMainStatus === 1 && Number.isSafeInteger(snapshot.execMainPid) && snapshot.execMainPid > 1
+    && typeof snapshot.controlGroup === 'string'
+    && snapshot.controlGroup.startsWith('/') && snapshot.cgroupEmpty === true
+    && container(snapshot.app) && container(snapshot.postgres)
+    && digest(snapshot.composeSha256) && digest(snapshot.schemaSha256)
+    && digest(snapshot.environmentSha256);
+}
+
+// This bridge is deliberately limited to a failed, read-only application preflight.
+// It is not stale-PID lock deletion: the exact child retirement proof, original
+// failed systemd invocation and unchanged live allocations must all agree.
+export function orphanProductionPreflightRecoveryScope({
+  lockDirectory, expectedOwnerPid, expectedDirectoryIdentity, expectedOwnerIdentity,
+  expectedOwnerMarker, controlKey, controlRoot,
+}) {
+  return `production-preflight:${orphanPreflightDigest({ lockDirectory, expectedOwnerPid,
+    expectedDirectoryIdentity, expectedOwnerIdentity, expectedOwnerMarker, controlKey, controlRoot })}`;
+}
+
+export async function recoverOrphanedProductionPreflightGuard({
+  lockDirectory, expectedOwnerPid, expectedDirectoryIdentity, expectedOwnerIdentity,
+  expectedOwnerMarker, expectedPreflight, originalEnvironmentSha256, patchedEnvironmentSha256,
+  expectedChildRecoveryScope, expectedChildControlSha256, expectedChildRetirementSha256,
+  workingDirectory, childRecovery, inspectPreflight, restoreConfiguration,
+  fileSystem = fsp, platform = process.platform,
+} = {}) {
+  const identityMatches = (actual, expected) => expected
+    && String(actual.dev) === String(expected.dev) && String(actual.ino) === String(expected.ino);
+  if (platform !== 'linux' || process.platform !== 'linux'
+    || !Number.isSafeInteger(expectedOwnerPid) || expectedOwnerPid <= 1
+    || !path.isAbsolute(lockDirectory || '') || path.resolve(lockDirectory) !== lockDirectory
+    || !path.isAbsolute(workingDirectory || '') || path.resolve(workingDirectory) !== workingDirectory
+    || expectedOwnerMarker !== activeMarker('production-app-lifecycle', expectedOwnerPid)
+    || !validOrphanPreflightSnapshot(expectedPreflight)
+    || expectedPreflight.execMainPid !== expectedOwnerPid
+    || !/^[a-f0-9]{64}$/u.test(originalEnvironmentSha256 || '')
+    || !/^[a-f0-9]{64}$/u.test(patchedEnvironmentSha256 || '')
+    || typeof inspectPreflight !== 'function' || typeof restoreConfiguration !== 'function'
+    || childRecovery?.controlKey !== `database:${workingDirectory}:docker`
+    || !path.isAbsolute(childRecovery?.controlRoot || '')) {
+    throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_AUTHORITY_INVALID');
+  }
+  const proofScope = expectedChildRecoveryScope === null ? null : orphanProductionPreflightRecoveryScope({ lockDirectory, expectedOwnerPid,
+    expectedDirectoryIdentity, expectedOwnerIdentity, expectedOwnerMarker,
+    controlKey: childRecovery.controlKey, controlRoot: childRecovery.controlRoot });
+  if (childRecovery.recoveryScope !== proofScope) throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_SCOPE_INVALID');
+  const proveOriginalChild = async () => {
+    if (proofScope !== null) return;
+    if (!/^[a-f0-9]{64}$/u.test(expectedChildControlSha256 || '')
+      || !/^[a-f0-9]{64}$/u.test(expectedChildRetirementSha256 || '')) {
+      throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_CHILD_GENERATION_INVALID');
+    }
+    const directory = path.join(childRecovery.controlRoot,
+      createHash('sha256').update(childRecovery.controlKey).digest('hex'));
+    for (const [name, digest] of [['control.json', expectedChildControlSha256], ['retirement.claim', expectedChildRetirementSha256]]) {
+      const file = path.join(directory, name);
+      const before = await fileSystem.lstat(file, { bigint: true });
+      if (!before.isFile() || before.size > 16_384n) throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_CHILD_GENERATION_INVALID');
+      const bytes = await fileSystem.readFile(file);
+      const after = await fileSystem.lstat(file, { bigint: true });
+      if (!sameFileIdentity(before, after) || createHash('sha256').update(bytes).digest('hex') !== digest) {
+        throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_CHILD_GENERATION_INVALID');
+      }
+    }
+  };
+  const proveGuard = async () => {
+    try { process.kill(expectedOwnerPid, 0); } catch (error) {
+      if (error.code !== 'ESRCH') throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_OWNER_UNPROVEN');
+      const directory = await fileSystem.lstat(lockDirectory, { bigint: true });
+      const owner = await readExactMarker(path.join(lockDirectory, OWNER_FILE), fileSystem);
+      if (!directory.isDirectory() || !identityMatches(directory, expectedDirectoryIdentity)
+        || !identityMatches(owner.identity, expectedOwnerIdentity) || owner.marker !== expectedOwnerMarker) {
+        throw new Error('HOST_OPERATION_LOCK_OWNERSHIP_CHANGED');
+      }
+      await validateOwnedSnapshot({ currentDirectory: lockDirectory, directoryIdentity: directory,
+        expectedEntries: [OWNER_FILE], fileSystem, ownerIdentity: owner.identity, ownerMarker: owner.marker });
+      return { directory, owner };
+    }
+    throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_OWNER_ALIVE');
+  };
+  const proveState = async (allowedEnvironmentHashes) => {
+    const observed = await inspectPreflight();
+    if (!validOrphanPreflightSnapshot(observed)
+      || !allowedEnvironmentHashes.includes(observed.environmentSha256)
+      || orphanPreflightDigest({ ...observed, environmentSha256: null })
+        !== orphanPreflightDigest({ ...expectedPreflight, environmentSha256: null })) {
+      throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_STATE_CHANGED');
+    }
+    return observed;
+  };
+  const before = await proveGuard();
+  const state = await proveState([originalEnvironmentSha256, patchedEnvironmentSha256]);
+  await proveGuard();
+  await proveOriginalChild();
+  if (!consumePosixSessionRecoveryProof(childRecovery.recoveryProof, {
+    controlKey: childRecovery.controlKey, controlRoot: childRecovery.controlRoot, recoveryScope: proofScope,
+  })) throw new Error('PRODUCTION_PREFLIGHT_RECOVERY_CHILD_UNPROVEN');
+  try {
+    if (state.environmentSha256 !== originalEnvironmentSha256) await restoreConfiguration();
+    await proveState([originalEnvironmentSha256]);
+    await proveGuard();
+    await proveOriginalChild();
+    await finalizeOwnedDirectory({ currentDirectory: lockDirectory, directoryIdentity: before.directory,
+      fileSystem, operation: 'production-app-lifecycle', ownerIdentity: before.owner.identity,
+      ownerMarker: expectedOwnerMarker, ownerPid: expectedOwnerPid, platform, resolvedDirectory: lockDirectory });
+    return Object.freeze({ status: 'preflight_recovered', configurationRestored: true, applicationUnchanged: true });
+  } catch (error) {
+    // The caller persists this private, durable baton before starting recovery.
+    // Adoption re-proves the same scope and permits a retry after an env-only restore.
+    if (childRecovery.recoveryHandoff) Object.defineProperty(error, 'recoveryHandoff', {
+      value: childRecovery.recoveryHandoff, enumerable: false,
+    });
+    throw error;
+  }
 }
 
 export async function retainHostOperationLock(release, timeoutMs, evidence) {

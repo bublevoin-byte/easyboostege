@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  GRAMMAR_CATALOG, GRAMMAR_CATALOG_V1, GRAMMAR_CATALOG_V2, validateGeneratedGrammarSupplement,
+  GRAMMAR_CATALOG, GRAMMAR_CATALOG_V1, GRAMMAR_CATALOG_V2, GRAMMAR_CATALOG_V3,
+  validateGeneratedGrammarSupplement,
 } from '../../public/grammar-catalog.js';
 import { EasyBoostGrammar } from '../../public/modules/grammar.js';
 import { grammarMasteryEventSchema } from '../../validation/grammar-mastery.js';
@@ -258,12 +259,15 @@ export async function assertGrammarMasteryProgressContract(repository, owner, st
   assert.deepEqual({
     currentVersion: GRAMMAR_CATALOG.version,
     currentRevision: GRAMMAR_CATALOG.revision,
+    archivedVersion: GRAMMAR_CATALOG_V3.version,
+    archivedRevision: GRAMMAR_CATALOG_V3.revision,
     historicalVersion: GRAMMAR_CATALOG_V2.version,
     historicalRevision: GRAMMAR_CATALOG_V2.revision,
   }, {
-    currentVersion: 'grammar-core-v3', currentRevision: 3,
+    currentVersion: 'grammar-core-v5', currentRevision: 5,
+    archivedVersion: 'grammar-core-v3', archivedRevision: 3,
     historicalVersion: 'grammar-core-v2', historicalRevision: 2,
-  }, 'persistence fixtures bind current v3 separately from immutable pre-Ticket06 v2');
+  }, 'persistence fixtures bind current v5 separately from immutable v3 and pre-Ticket06 v2');
   await repository.saveProgress(owner, {
     gram: { 1: { st: 2, ok: 14, err: 3, sr: 4, rs: 2, due: 1 } },
     grammarRunner: { schema: 'grammar-runner-v1', sessionId: 'device-only-save' },

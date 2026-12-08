@@ -1141,7 +1141,7 @@ test('plan API recomputes against the winning concurrent base instead of losing 
   }, { decorateDb });
 });
 
-test('plan card exposes forecast confidence, reasons, allocation and realistic choices accessibly', async () => {
+test('plan card preserves weekly focus and withholds uncalibrated exam-score promises accessibly', async () => {
   const [markup, screen, openapi] = await Promise.all([
     fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
     fs.readFile(new URL('../public/screens/progress.js', import.meta.url), 'utf8'),
@@ -1151,15 +1151,23 @@ test('plan card exposes forecast confidence, reasons, allocation and realistic c
   assert.match(markup, /id="adaptive_forecast_confidence"/u);
   assert.match(markup, /id="adaptive_weekly_allocation"[^>]*aria-label=/u);
   assert.match(markup, /id="adaptive_plan_choices"/u);
-  assert.match(screen, /plan\.forecast\.lowScore/u);
-  assert.match(screen, /plan\.forecast\.highScore/u);
-  assert.match(screen, /requiredWeeklyMinutes/u);
+  const { presentLearningGoalForecast } = await import('../public/learning-goal-settings.js');
+  const display = presentLearningGoalForecast({
+    forecast: { lowScore: 72, highScore: 96, confidence: 99, requiredWeeklyMinutes: 875,
+      assumptionCodes: ['rule_based_not_calibrated'],
+      choices: [{ type: 'adjust_target_score', targetScore: 72 }, { type: 'increase_weekly_time', weeklyMinutes: 875 }] },
+    goal: { targetScore: 90, weeklyMinutes: 300 }, profile: { independentEvidenceCount: 100 },
+  });
+  assert.equal(display.showScoreNumbers, false);
+  assert.deepEqual(display.choices, []);
+  assert.match(display.lead, /Цель: 90\+ баллов.*Прогноз ЕГЭ пока не подтверждён/u);
+  assert.doesNotMatch(JSON.stringify(display), /72|96|99%|875/u);
+  assert.match(screen, /presentLearningGoalForecast\(\{forecast:plan\.forecast,profile,goal\}\)/u);
+  assert.doesNotMatch(screen, /plan\.forecast\.(?:lowScore|highScore)|forecast\.requiredWeeklyMinutes/u);
   assert.match(screen, /reasonCodes/u);
-  assert.match(screen, /increase_weekly_time/u);
-  assert.match(screen, /adjust_target_score/u);
-  assert.match(screen, /maximum_supported_weekly_time/u);
+  assert.match(screen, /choices\.replaceChildren\(\);choices\.hidden=true/u);
   assert.match(screen, /critical_retention_expiry:'[^']+'/u);
-  assert.match(screen, /exam_date_expired/u);
+  assert.match(screen, /presentation\.showAllocation/u);
   assert.doesNotMatch(screen, /guaranteedScore/u);
   assert.match(openapi, /\/adaptive-learning\/plan:/u);
   assert.match(openapi, /rule_based_not_calibrated/u);

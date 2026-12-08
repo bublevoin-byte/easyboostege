@@ -1,8 +1,30 @@
 import crypto from 'node:crypto';
+import {rewardWordChecks,rewardCheckKey,hasCompletedOralRecording} from '../services/learning-reward-checks.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { aiRequestExportDto } from './ai-request-export.js';
+import { grade } from '../public/grammar-mission-grading.js';
+import { grammarMissionDetailExpired, grammarMissionRecordedSupportKinds } from '../services/grammar-mission-retention.js';
+import {
+  grammarMissionCompletionPlan,
+  grammarMissionSupportIsSubstantive, reduceGrammarMissionEvidence,
+} from '../public/grammar-mission-domain.js';
+import {
+  grammarMissionCompletionEnvelopeSchema, grammarMissionManifestSchema,
+  grammarOfflineTrainingManifestSchema, grammarMissionCanonicalReceiptSchema,
+} from '../validation/grammar-mission.js';
+import {
+  assertGrammarMissionIssue, assertGrammarMissionItem,
+  grammarMissionPayloadDigest, grammarMissionRepositoryError, grammarMissionRewardEligible,
+  grammarMissionPlanSummary,
+} from './grammar-mission-contract.js';
 import { withoutClientWritingProgress, writingProgressSummary } from './writing-progress.js';
+import {
+  applyFullReadingProgress, fullReadingAttemptId, fullReadingSubmissionReceipt,
+  isAtomicReadingSlice, toReadingSubmissionRow,
+} from '../reading/full-submissions.js';
+import { writingHistoryWindow } from './writing-history.js';
+import { writingLearningSessionExport, writingLearningEventExport } from './writing-learning-export.js';
 import { hashAuthCode, normalizeOAuthTransaction, normalizeProviderIdentity, normalizeUsername, normalizeVoiceTutorDeliveryMetadata, normalizeVoiceTutorProxyHash, subscriptionView, VoiceTutorError, voiceTutorAccessView, voiceTutorBillableSeconds, voiceTutorProxyUsage, voiceTutorQuotaPeriods, voiceTutorReservationSeconds } from './shared.js';
 import { transitionPedagogicalState } from '../voice-tutor/state-machine.js';
 import { transitionRuleCardReview } from '../voice-tutor/rule-card.js';
@@ -11,7 +33,7 @@ import {
   revalidateSpeakingPronunciationCapsule,
 } from '../voice-tutor/capsule.js';
 import { createRecoveryLedger, planRecoveryFromTransfer, planRepeatAttempt, publicRepeatAttempt, recoveryMap, recoveryMetrics } from '../voice-tutor/recovery.js';
-import { adaptiveAssistedMetadata, adaptiveReadingMetadata, requireModuleAttemptEvidenceQuality } from '../adaptive-learning/evidence-quality.js';
+import { adaptiveAssistedMetadata, adaptiveReadingMetadata, adaptiveVocabularyMetadata, isIncompleteReadingAttempt, requireModuleAttemptEvidenceQuality } from '../adaptive-learning/evidence-quality.js';
 import {
   adaptiveEvidenceFingerprintConflict,
   compareAdaptiveEvidenceWatermarks,
@@ -30,6 +52,7 @@ import {
   adaptiveDiagnosticResponseExportDto,
   adaptiveDiagnosticStartClaimRepositoryDto,
 } from '../adaptive-learning/diagnostic-dto.js';
+import { diagnosticHistoryLimit, diagnosticHistorySnapshot, diagnosticHistorySummary } from '../adaptive-learning/diagnostic-history.js';
 import {
   ADAPTIVE_DIAGNOSTIC_START_CLAIM_LIMIT,
   adaptiveDiagnosticClaimExpiresAt,
@@ -37,6 +60,9 @@ import {
 import { adaptiveLearningPlanRepositoryDto } from '../adaptive-learning/plan-dto.js';
 import { buildAdaptiveLearningMetrics } from '../adaptive-learning/metrics.js';
 import { adaptiveSpeakingActivityMatchesTask, adaptiveSpeakingTask } from '../public/adaptive-speaking-tasks.js';
+import {
+  checkedAdaptiveSpeakingAssignmentId, speakingAssignmentMatchesExecution, staleAdaptiveSpeakingAssignment,
+} from '../speaking/adaptive-assignment.js';
 import {
   newSpeakingTask1Session,
   speakingTask1CompletionMetadata,
@@ -73,6 +99,7 @@ import {
   speakingAdaptiveEvidenceAttempts,
   speakingAdaptiveEvidenceMatchesTarget,
 } from '../speaking/learning-loop.js';
+import { isSpeakingTranscriptPractice, speakingTranscriptPracticeMatchesTarget } from '../speaking/adaptive-practice.js';
 import { isMonotonicAdaptiveRetentionRefresh } from '../adaptive-learning/retention.js';
 import {
   applyEgeMockAssessmentRetryable,
@@ -365,9 +392,20 @@ export function createFileRepository(filePath, {
   speakingLearningNow = () => new Date(),
   voiceTutorMutationNow = () => new Date(),
   fileSystem = fs,
+  grammarMissionDigestKey = null,
+  grammarMissionNow = () => Date.now(),
 } = {}) {
   let loaded = false;
-  let state = { users: {}, learner_identities: [], oauth_auth_transactions: {}, progress: {}, progress_summary: {}, auth_codes: {}, writing_attempts: [], writing_evaluation_aliases: [], speaking_attempts: [], speaking_task1_sessions: [], speaking_task2_sessions: [], speaking_task3_sessions: [], speaking_task4_sessions: [], speaking_full_sessions: [], speaking_assessments: [], speaking_accent_profiles: {}, speaking_accent_history: [], speaking_accent_calibrations: [], speaking_calibration_consents: {}, speaking_calibration_samples: [], generated_tasks: [], task_bank: [], task_deliveries: [], module_attempts: [], word_progress: {}, error_bank: [], ai_requests: [], audit_log: [], sessions: {}, subscriptions: {}, subscription_entitlements: {}, voice_tutor_sessions: [], voice_tutor_recoveries: [], voice_tutor_repeats: [], voice_tutor_repeat_attempts: [], voice_tutor_reports: [], rule_cards: [], payment_requests: {}, subscription_events: [], adaptive_learning_goals: [], adaptive_learning_profiles: {}, adaptive_learning_skill_estimates: {}, adaptive_learning_plan_revisions: [], adaptive_learning_sessions: [], adaptive_learning_execution_claims: [], adaptive_learning_session_events: [], adaptive_learning_session_mutations: [], adaptive_diagnostic_sessions: [], adaptive_diagnostic_start_claims: [], adaptive_diagnostic_responses: [], ege_mock_attempts: [], ege_mock_mutations: [] };
+  let loading = null;
+  let state = { users: {}, learner_identities: [], aisy_password_credentials: [], oauth_auth_transactions: {}, progress: {}, progress_summary: {}, auth_codes: {}, writing_attempts: [], writing_evaluation_aliases: [], speaking_attempts: [], speaking_task1_sessions: [], speaking_task2_sessions: [], speaking_task3_sessions: [], speaking_task4_sessions: [], speaking_full_sessions: [], speaking_assessments: [], speaking_accent_profiles: {}, speaking_accent_history: [], speaking_accent_calibrations: [], speaking_calibration_consents: {}, speaking_calibration_samples: [], generated_tasks: [], task_bank: [], task_deliveries: [], module_attempts: [], word_progress: {}, learning_reward_checks: [], error_bank: [], ai_requests: [], audit_log: [], sessions: {}, subscriptions: {}, subscription_entitlements: {}, voice_tutor_sessions: [], voice_tutor_recoveries: [], voice_tutor_repeats: [], voice_tutor_repeat_attempts: [], voice_tutor_reports: [], rule_cards: [], payment_requests: {}, subscription_events: [], adaptive_learning_goals: [], adaptive_learning_profiles: {}, adaptive_learning_skill_estimates: {}, adaptive_learning_plan_revisions: [], adaptive_learning_sessions: [], adaptive_learning_execution_claims: [], adaptive_learning_session_events: [], adaptive_learning_session_mutations: [], adaptive_diagnostic_sessions: [], adaptive_diagnostic_start_claims: [], adaptive_diagnostic_responses: [], ege_mock_attempts: [], ege_mock_mutations: [] };
+  state.grammar_missions = [];
+  state.grammar_objectives = {};
+  state.grammar_participation = [];
+  state.grammar_unlocks = [];
+  Object.assign(state, {
+    writing_learning_sessions: [], writing_learning_evidence: [],
+    writing_learning_creations: [], writing_learning_events: [],
+  });
   let durableStateSnapshot = JSON.stringify(state);
   let writeEpoch = 0;
   let writeQueue = Promise.resolve();
@@ -376,7 +414,16 @@ export function createFileRepository(filePath, {
 
   async function load() {
     if (loaded) return;
-    loaded = true;
+    loading ||= loadState();
+    try {
+      await loading;
+      loaded = true;
+    } finally {
+      loading = null;
+    }
+  }
+
+  async function loadState() {
     try {
       const parsed = JSON.parse(await fileSystem.readFile(filePath, 'utf8'));
       if (parsed && typeof parsed === 'object') {
@@ -385,8 +432,11 @@ export function createFileRepository(filePath, {
         state = {
           users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
           learner_identities: Array.isArray(parsed.learner_identities) ? parsed.learner_identities : [],
+          aisy_password_credentials: Array.isArray(parsed.aisy_password_credentials) ? parsed.aisy_password_credentials : [],
           oauth_auth_transactions: parsed.oauth_auth_transactions && typeof parsed.oauth_auth_transactions === 'object'
             ? parsed.oauth_auth_transactions : {},
+          android_vk_login_flows: parsed.android_vk_login_flows && typeof parsed.android_vk_login_flows === 'object'
+            && !Array.isArray(parsed.android_vk_login_flows) ? parsed.android_vk_login_flows : {},
           progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
           progress_summary: parsed.progress_summary && typeof parsed.progress_summary === 'object' ? parsed.progress_summary : {},
           auth_codes: parsed.auth_codes && typeof parsed.auth_codes === 'object' ? parsed.auth_codes : {},
@@ -422,6 +472,7 @@ export function createFileRepository(filePath, {
           task_deliveries: Array.isArray(parsed.task_deliveries) ? parsed.task_deliveries : [],
           module_attempts: Array.isArray(parsed.module_attempts) ? parsed.module_attempts : [],
           word_progress: parsed.word_progress && typeof parsed.word_progress === 'object' ? parsed.word_progress : {},
+          learning_reward_checks: Array.isArray(parsed.learning_reward_checks)?parsed.learning_reward_checks:[],
           error_bank: Array.isArray(parsed.error_bank) ? parsed.error_bank : [],
           ai_requests: Array.isArray(parsed.ai_requests) ? parsed.ai_requests : [],
           audit_log: Array.isArray(parsed.audit_log) ? parsed.audit_log : [],
@@ -461,9 +512,18 @@ export function createFileRepository(filePath, {
           adaptive_diagnostic_sessions: Array.isArray(parsed.adaptive_diagnostic_sessions) ? parsed.adaptive_diagnostic_sessions : [],
           adaptive_diagnostic_start_claims: Array.isArray(parsed.adaptive_diagnostic_start_claims) ? parsed.adaptive_diagnostic_start_claims : [],
           adaptive_diagnostic_responses: Array.isArray(parsed.adaptive_diagnostic_responses) ? parsed.adaptive_diagnostic_responses : [],
+          grammar_missions: Array.isArray(parsed.grammar_missions) ? parsed.grammar_missions : [],
+          grammar_objectives: parsed.grammar_objectives && typeof parsed.grammar_objectives === 'object'
+            ? parsed.grammar_objectives : {},
+          grammar_participation: Array.isArray(parsed.grammar_participation) ? parsed.grammar_participation : [],
+          grammar_unlocks: Array.isArray(parsed.grammar_unlocks) ? parsed.grammar_unlocks : [],
           ege_mock_attempts: Array.isArray(parsed.ege_mock_attempts) ? parsed.ege_mock_attempts : [],
           ege_mock_mutations: Array.isArray(parsed.ege_mock_mutations) ? parsed.ege_mock_mutations : [],
         };
+        for (const name of ['writing_learning_sessions', 'writing_learning_evidence',
+          'writing_learning_creations', 'writing_learning_events']) {
+          state[name] = Array.isArray(parsed[name]) ? parsed[name] : [];
+        }
         const seenWritingAliases = new Set();
         const aliasesBeforeSanitize = state.writing_evaluation_aliases.length;
         state.writing_evaluation_aliases = state.writing_evaluation_aliases.filter((alias) => {
@@ -583,6 +643,81 @@ export function createFileRepository(filePath, {
     });
   }
 
+
+  async function getAisyPasswordCredential(login) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const entry = state.aisy_password_credentials.find((row) => row.login === login);
+      return entry && state.users[entry.username] && (state.users[entry.username].role || 'student') === 'student'
+        ? { username: entry.username, passwordHash: entry.password_hash }
+        : null;
+    });
+  }
+
+  async function hasAisyPasswordCredential(username) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      return state.aisy_password_credentials.some((entry) => entry.username === username);
+    });
+  }
+
+  async function registerAisyPasswordUser({ login, passwordHash }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      if (state.aisy_password_credentials.some((entry) => entry.login === login)) return { status: 'login_unavailable' };
+      let username = '';
+      for (let attempt = 0; attempt < 32 && !username; attempt += 1) {
+        const candidate = `learner_${crypto.randomBytes(12).toString('base64url')}`;
+        if (!Object.hasOwn(state.users, candidate)) username = candidate;
+      }
+      if (!username) throw new Error('AISY_USERNAME_EXHAUSTED');
+      state.users[username] = {
+        role: 'student', identity_managed: true, display_name: 'Ученик Aisy', created: Date.now(),
+      };
+      state.progress[username] = {};
+      state.aisy_password_credentials.push({ login, username, password_hash: passwordHash });
+      await persist();
+      return { status: 'created', username };
+    });
+  }
+
+  async function linkAisyPasswordCredential({ username, sessionId, login, passwordHash, recentAfter }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const user = state.users[username];
+      const session = state.sessions[sessionId];
+      const now = Date.now();
+      if (!user || (user.role || 'student') !== 'student' || session?.username !== username
+        || !session.login_verified || session.revoked_at || session.expires_at <= now
+        || session.created_at < recentAfter) return 'recent_login_required';
+      if (state.aisy_password_credentials.some((entry) => entry.username === username)) return 'already_linked';
+      if (state.aisy_password_credentials.some((entry) => entry.login === login)) return 'login_unavailable';
+      state.aisy_password_credentials.push({ login, username, password_hash: passwordHash });
+      await persist();
+      return 'linked';
+    });
+  }
+
+  async function createAndroidAisySession({ username, sessionId, credentialHash, audience, expiresAt }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const user = state.users[username];
+      if (!user || (user.role || 'student') !== 'student') return false;
+      if (Object.hasOwn(state.sessions, sessionId)
+        || Object.values(state.sessions).some((row) => row.android_credential_hash === credentialHash)) {
+        throw new Error('ANDROID_CREDENTIAL_COLLISION');
+      }
+      const now = Date.now();
+      removeExpiredSessions(now);
+      state.sessions[sessionId] = {
+        username, expires_at: expiresAt, created_at: now, last_seen_at: now, revoked_at: null,
+        android_credential_hash: credentialHash, android_audience: audience, login_verified: true,
+      };
+      await persist();
+      return true;
+    });
+  }
+
   async function createOAuthTransaction(input) {
     return serializeCoordinatedMutation(async () => {
       await load();
@@ -650,6 +785,130 @@ export function createFileRepository(filePath, {
     });
   }
 
+  async function createAndroidAuthFlow({ flowId, launchHash, challenge, returnUrl, expiresAt, now }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const flows = state.android_vk_login_flows ||= {};
+      if (Object.hasOwn(flows, flowId) || Object.values(flows).some(row => row.launchHash === launchHash)) {
+        throw new Error('ANDROID_FLOW_COLLISION');
+      }
+      for (const [id, row] of Object.entries(flows)) {
+        if (row.expiresAt <= now) delete flows[id];
+      }
+      flows[flowId] = { flowId, launchHash, challenge, returnUrl, expiresAt };
+      await persist();
+    });
+  }
+
+  async function claimAndroidBrowserLaunch({ launchHash, stateHash, returnUrl, now }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const flows = Object.values(state.android_vk_login_flows || {});
+      const row = flows.find(item => item.launchHash === launchHash && item.returnUrl === returnUrl);
+      if (!row || row.cancelledAt || row.expiresAt <= now) return null;
+      if (flows.some(item => item.stateHash === stateHash)) throw new Error('OAUTH_STATE_COLLISION');
+      row.launchHash = null;
+      row.stateHash = stateHash;
+      await persist();
+      return { flowId: row.flowId, expiresAt: row.expiresAt };
+    });
+  }
+
+  async function getAndroidAuthFlowByState(stateHash) {
+    // Do not report an uncommitted mutation from the file repository.
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = Object.values(state.android_vk_login_flows || {}).find(item => item.stateHash === stateHash);
+      return row ? { flowId: row.flowId, returnUrl: row.returnUrl, expiresAt: row.expiresAt, cancelledAt: row.cancelledAt } : null;
+    });
+  }
+
+  async function completeAndroidAuthFlow({ flowId, returnUrl, username, ticketHash, ticketExpiresAt, now }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.android_vk_login_flows?.[flowId];
+      if (!row || row.returnUrl !== returnUrl || !row.stateHash || row.cancelledAt || row.username
+          || row.expiresAt <= now || !state.users[username]) return false;
+      Object.assign(row, { username, ticketHash, ticketExpiresAt });
+      await persist();
+      return true;
+    });
+  }
+
+  async function redeemAndroidAuthFlow({ flowId, challenge, returnUrl, ticketHash, now, sessionId, credentialHash, expiresAt }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.android_vk_login_flows?.[flowId];
+      if (!row || row.challenge !== challenge || row.returnUrl !== returnUrl || row.cancelledAt || row.consumedAt
+          || row.ticketHash !== ticketHash || !row.username || !state.users[row.username]) return 'invalid';
+      if (row.ticketExpiresAt <= now || row.expiresAt <= now) return 'expired';
+      if (Object.hasOwn(state.sessions, sessionId)
+          || Object.values(state.sessions).some(item => item.android_credential_hash === credentialHash)) {
+        throw new Error('ANDROID_CREDENTIAL_COLLISION');
+      }
+      removeExpiredSessions(now);
+      row.ticketHash = null;
+      row.consumedAt = now;
+      state.sessions[sessionId] = {
+        username: row.username, expires_at: expiresAt, created_at: now, last_seen_at: now, revoked_at: null,
+        android_credential_hash: credentialHash, android_audience: returnUrl, login_verified: true,
+      };
+      await persist();
+      return 'created';
+    });
+  }
+
+  async function cancelAndroidAuthFlow({ flowId, challenge, returnUrl, now }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.android_vk_login_flows?.[flowId];
+      if (!row || row.challenge !== challenge || row.returnUrl !== returnUrl || row.consumedAt || row.expiresAt <= now) {
+        return false;
+      }
+      if (!row.cancelledAt) {
+        row.cancelledAt = now;
+        row.launchHash = null;
+        row.ticketHash = null;
+        await persist();
+      }
+      return true;
+    });
+  }
+
+  async function purgeAndroidAuthFlows({ now = new Date() } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const flows = state.android_vk_login_flows || {};
+      let count = 0;
+      for (const [id, row] of Object.entries(flows)) {
+        if (row.expiresAt <= Number(now)) {
+          delete flows[id];
+          count += 1;
+        }
+      }
+      for (const [id, row] of Object.entries(state.sessions)) {
+        if (row.android_credential_hash && Number(row.expires_at) <= Number(now)) {
+          delete state.sessions[id];
+          count += 1;
+        }
+      }
+      if (count) await persist();
+      return count;
+    });
+  }
+
+  async function getAndroidSession(credentialHash, audience) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const now = Date.now();
+      const entry = Object.entries(state.sessions).find(([, row]) => (
+        row.android_credential_hash === credentialHash && row.android_audience === audience
+        && !row.revoked_at && row.expires_at > now
+      ));
+      return entry ? { sessionId: entry[0], username: entry[1].username } : null;
+    });
+  }
+
   async function getProgress(username) {
     return serializeCoordinatedMutation(async () => {
       await migrateGrammarMasteryLocked(username);
@@ -670,26 +929,37 @@ export function createFileRepository(filePath, {
   }
 
   async function saveProgress(username, data) {
-    await load();
-    const canonicalMastery = state.progress[username]?.grammarMastery;
-    const accepted = withoutClientWritingProgress(data);
-    delete accepted.grammarMastery;
-    delete accepted.grammarRunner;
-    state.progress[username] = accepted;
-    if (canonicalMastery) state.progress[username].grammarMastery = canonicalMastery;
-    await persist();
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const { grammarMastery, readingFullProgress } = state.progress[username] || {};
+      const accepted = withoutClientWritingProgress(data);
+      delete accepted.grammarMastery;
+      delete accepted.grammarRunner;
+      delete accepted.readingFullProgress;
+      state.progress[username] = accepted;
+      if (grammarMastery) accepted.grammarMastery = grammarMastery;
+      if (readingFullProgress) accepted.readingFullProgress = readingFullProgress;
+      await persist();
+    });
   }
 
   async function mergeProgress(username, modules) {
-    await load();
-    const accepted = withoutClientWritingProgress(modules);
-    delete accepted.grammarMastery;
-    delete accepted.grammarRunner;
-    const current = { ...(state.progress[username] || {}) };
-    delete current.grammarRunner;
-    state.progress[username] = { ...current, ...accepted };
-    await persist();
-    return structuredClone(state.progress[username]);
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const accepted = withoutClientWritingProgress(modules);
+      delete accepted.grammarMastery;
+      delete accepted.grammarRunner;
+      delete accepted.readingFullProgress;
+      const current = { ...(state.progress[username] || {}) };
+      delete current.grammarRunner;
+      if (accepted.prog && typeof accepted.prog === 'object' && !Array.isArray(accepted.prog)
+        && current.prog && typeof current.prog === 'object' && !Array.isArray(current.prog)) {
+        accepted.prog = { ...current.prog, ...accepted.prog };
+      }
+      state.progress[username] = { ...current, ...accepted };
+      await persist();
+      return structuredClone(state.progress[username]);
+    });
   }
 
   async function migrateGrammarMasteryLocked(username) {
@@ -1079,6 +1349,473 @@ export function createFileRepository(filePath, {
   }
 
   function serializeVoiceTutorMutation(run) { return serializeCoordinatedMutation(run); }
+
+  function grammarMissionOwner(username) {
+    if (!state.users[username]) throw grammarMissionRepositoryError('OWNER_MISMATCH', 403);
+  }
+
+  function grammarMissionRecord(username, missionId) {
+    return state.grammar_missions.find((row) => row.username === username && row.missionId === missionId);
+  }
+
+  function grammarObjective(username, objectiveId) {
+    return state.grammar_objectives[username]?.[objectiveId] || null;
+  }
+
+  async function bindGrammarMissionPlan(username, missionId, binding) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const mission = grammarMissionRecord(username, missionId);
+      if (!mission || mission.offlineTraining) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      const claim = state.adaptive_learning_execution_claims.find((item) =>
+        item.token_hash === adaptiveExecutionTokenHash(binding.executionClaim));
+      const exact = mission.planBinding && claim?.id === mission.planBinding.claimId
+        && mission.planBinding.sessionId === binding.sessionId
+        && mission.planBinding.blockId === binding.blockId
+        && mission.planBinding.expectedRevision === binding.expectedRevision;
+      if (mission.planBinding) {
+        if (!exact) throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+        return structuredClone(mission.planBinding);
+      }
+      if (mission.receipt) throw grammarMissionRepositoryError('ALREADY_COMPLETED');
+      let context;
+      try {
+        context = adaptiveClaimMutationContext(username, binding.sessionId,
+          binding.executionClaim, adaptiveMutationEffectiveNow());
+      } catch (error) {
+        throw grammarMissionRepositoryError(error.message === 'ADAPTIVE_EXECUTION_CLAIM_EXPIRED'
+          ? 'ADAPTIVE_EXECUTION_CLAIM_EXPIRED' : 'PLAN_BIND_CONFLICT');
+      }
+      const { row, block } = context;
+      if (block.id !== binding.blockId || Number(row.execution_revision || 0) !== binding.expectedRevision
+        || block.module !== 'grammar' || block.activityId !== 'grammar_forms_topic_3'
+        || block.launch?.kind !== 'grammar_mission' || Number(mission.manifest.issuedAt) < Number(context.claim.issued_at)
+        || context.claim.consumed_at || state.grammar_missions.some((item) => item.username === username
+          && item.planBinding?.sessionId === binding.sessionId
+          && item.planBinding?.blockId === binding.blockId
+          && (!item.receipt || ['pending', 'applied'].includes(item.planSync)))) {
+        throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+      }
+      requireAdaptivePremiumDepthEntitlement(username, block, adaptiveMutationEffectiveNow());
+      mission.planBinding = { sessionId: binding.sessionId, blockId: binding.blockId,
+        expectedRevision: binding.expectedRevision, claimId: context.claim.id,
+        launchFingerprint: context.claim.launch_fingerprint };
+      await persist();
+      return structuredClone(mission.planBinding);
+    });
+  }
+
+  function grammarMissionPlanAcceptance(username, row, receipt, terminalReason, now) {
+    const summary = grammarMissionPlanSummary(receipt);
+    const binding = row?.planBinding;
+    if (!binding) return { status: 'not_applicable', intent: null, summary };
+    if (terminalReason === 'partial' || receipt.resultKind === 'partial') {
+      return { status: 'conflict', intent: null, summary };
+    }
+    const claim = state.adaptive_learning_execution_claims.find((item) =>
+      item.id === binding.claimId && item.username === username);
+    const authorityNow = adaptiveMutationEffectiveNow().getTime();
+    const session = adaptiveSessionRow(username, binding.sessionId);
+    const block = session?.blocks.find((item) => item.id === binding.blockId);
+    const valid = claim && session && block && !claim.revoked_at && !claim.consumed_at
+      && Number(claim.expires_at) > authorityNow && session.status === 'in_progress'
+      && session.current_block_id === binding.blockId
+      && Number(session.execution_revision || 0) === binding.expectedRevision
+      && claim.launch_fingerprint === binding.launchFingerprint
+      && adaptiveLaunchFingerprint(block) === binding.launchFingerprint;
+    if (!valid) return { status: 'conflict', intent: null, summary };
+    try { requireAdaptivePremiumDepthEntitlement(username, block, new Date(authorityNow)); }
+    catch { return { status: 'conflict', intent: null, summary }; }
+    claim.consumed_at = authorityNow;
+    claim.attempt_type = 'grammar_mission';
+    claim.attempt_ref = receipt.receiptId;
+    return { status: 'pending', intent: { ...binding, receiptId: receipt.receiptId,
+      summary, acceptedAt: now, authorizedAt: new Date(authorityNow).toISOString() }, summary };
+  }
+
+  async function issueGrammarMission(username, { requestId, requestIntent, createManifest, resolveItem }) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      if (typeof requestId !== 'string' || !requestId || !requestIntent
+        || typeof createManifest !== 'function' || typeof resolveItem !== 'function') {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      const requestDigest = grammarMissionPayloadDigest(requestIntent, grammarMissionDigestKey);
+      const replay = state.grammar_missions.find((row) => row.username === username
+        && row.requestId === requestId);
+      if (replay) {
+        if (replay.requestDigest !== requestDigest) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+        return structuredClone(replay.manifest);
+      }
+      if (state.grammar_missions.some((row) => row.username === username && !row.receipt && !row.offlineTraining)) {
+        throw grammarMissionRepositoryError('ACTIVE_MISSION_EXISTS');
+      }
+      const objectiveId = requestIntent.objectiveId;
+      const current = grammarObjective(username, objectiveId);
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now)) throw grammarMissionRepositoryError('SERVER_TIME', 500);
+      const exposure = state.grammar_missions.filter((row) => row.username === username)
+        .flatMap((row) => row.manifest.roleAssignments.map((assignment) => ({
+          familyId: assignment.familyId, role: assignment.role, itemRef: assignment.itemRef,
+        })));
+      // Manifest creation is synchronous and runs inside the same owner mutation as reservation.
+      // This gives the factory the authoritative clock, evidence and exposure snapshot.
+      const manifest = createManifest({ now, objective: structuredClone(current),
+        exposure: structuredClone(exposure) });
+      if (grammarMissionRecord(username, manifest.missionId)) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+      assertGrammarMissionIssue(manifest, requestIntent, current, now, exposure, resolveItem);
+      state.grammar_missions.push({ username, missionId: manifest.missionId, requestId,
+        requestDigest, manifest: structuredClone(manifest), receipt: null, detail: null,
+        offlineTraining: false, missionRevision: 0 });
+      if (manifest.checkpointKind === 'initial') {
+        state.grammar_objectives[username] ||= {};
+        state.grammar_objectives[username][objectiveId] = {
+          objectiveId, revision: current?.revision || 0,
+          evidenceStage: current?.evidenceStage || 'unseen', scheduleDueAt: current?.scheduleDueAt ?? null,
+          lastRecordedTeachingAt: current?.lastRecordedTeachingAt ?? null,
+          retryNotBefore: current?.retryNotBefore ?? null,
+          lastSuccessfulCheckAt: current?.lastSuccessfulCheckAt ?? null,
+          unlockedCriteria: current?.unlockedCriteria || [], lastInitialIssuedAt: now,
+        };
+      }
+      await persist();
+      return structuredClone(manifest);
+    });
+  }
+
+  async function completeGrammarMission(username, envelope, { resolveItem } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const parsed = grammarMissionCompletionEnvelopeSchema.safeParse(envelope);
+      if (!parsed.success || typeof resolveItem !== 'function') {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      const accepted = parsed.data;
+      const digest = grammarMissionPayloadDigest(accepted, grammarMissionDigestKey);
+      let row = grammarMissionRecord(username, accepted.missionId);
+      const sameCompletion = state.grammar_missions.find((candidate) => candidate.username === username
+        && candidate.receipt?.completionId === accepted.completionId);
+      if (sameCompletion && sameCompletion.missionId !== accepted.missionId) {
+        throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+      }
+      if (row?.receipt) {
+        if (row.receipt.completionId !== accepted.completionId) {
+          throw grammarMissionRepositoryError('ALREADY_COMPLETED');
+        }
+        if (row.receipt.payloadDigest !== digest) throw grammarMissionRepositoryError('PAYLOAD_CONFLICT');
+        return structuredClone(row.receipt);
+      }
+      const offline = accepted.offlineTraining === true;
+      if (!row && !offline) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      const manifest = row?.manifest || accepted.localManifest;
+      const manifestSchema = offline ? grammarOfflineTrainingManifestSchema : grammarMissionManifestSchema;
+      if (!manifestSchema.safeParse(manifest).success || Boolean(row?.offlineTraining) !== offline && row) {
+        throw grammarMissionRepositoryError('MANIFEST_SCHEMA', 400);
+      }
+      const plan = grammarMissionCompletionPlan(accepted, manifest, resolveItem);
+      if (!plan.ok) throw grammarMissionRepositoryError(plan.code, 400);
+      for (const assignment of manifest.roleAssignments) assertGrammarMissionItem(manifest, assignment, resolveItem);
+      if (offline && manifest.roleAssignments.some((assignment) =>
+        !['worked', 'guided', 'repair'].includes(assignment.role))) {
+        throw grammarMissionRepositoryError('OFFLINE_MANIFEST', 400);
+      }
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now) || now < 0 || (!offline && now < manifest.issuedAt)) {
+        throw grammarMissionRepositoryError('SERVER_TIME', 400);
+      }
+      const outcomes = accepted.answers.map((answer) => {
+        const item = assertGrammarMissionItem(manifest,
+          manifest.roleAssignments.find((assignment) => assignment.order === answer.ordinal), resolveItem);
+        const graded = answer.action === 'dont_know' ? null : grade(answer.itemRef,
+          item.responseKind === 'choice' ? { selectedOptionId: answer.selectedOptionId } : answer.rawAnswer,
+          { catalog: { version: manifest.catalogVersion, resolveItem } });
+        if (graded && graded.status !== 'graded') throw grammarMissionRepositoryError('ANSWER_FORMAT', 400);
+        const help = accepted.supportEvents.some((event) => event.questionInstanceId === answer.questionInstanceId
+          && grammarMissionSupportIsSubstantive(event.kind));
+        return { answerId: answer.answerId, questionInstanceId: answer.questionInstanceId,
+          itemRef: answer.itemRef, role: answer.role, correct: Boolean(graded?.correct), assisted: help,
+          diagnosis: graded?.diagnosis?.status || null };
+      });
+      const objectiveId = manifest.objectiveRef.objectiveId;
+      const current = grammarObjective(username, objectiveId);
+      const receiptId = crypto.randomUUID();
+      const participationFactId = crypto.randomUUID();
+      const base = { receiptId, missionId: accepted.missionId, completionId: accepted.completionId,
+        payloadDigest: digest, acceptedAt: now, objectiveRef: manifest.objectiveRef,
+        catalogVersion: manifest.catalogVersion, policyVersion: manifest.policyVersion,
+        canonicalOutcomes: outcomes };
+      const decision = reduceGrammarMissionEvidence(current, { manifest, receipt: base,
+        terminalReason: accepted.terminalReason, supportEvents: accepted.supportEvents, resolveItem }, now);
+      if (!decision.ok) throw grammarMissionRepositoryError(decision.code, 400);
+      const receipt = { ...base, resultKind: decision.resultKind, participationFactId,
+        objectiveRevision: decision.state.revision, evidenceStage: decision.evidenceStage,
+        reviewStatus: decision.reviewStatus, eligibleAt: decision.eligibleAt,
+        rewardFacts: [], unlockedCriteria: decision.unlockedCriteria, planSync: 'pending' };
+      if (!grammarMissionCanonicalReceiptSchema.safeParse(receipt).success) {
+        throw grammarMissionRepositoryError('RECEIPT_SCHEMA', 500);
+      }
+      if (!row) {
+        row = { username, missionId: accepted.missionId, requestId: null, requestDigest: null,
+          manifest: structuredClone(manifest), receipt: null, detail: null, offlineTraining: true,
+          missionRevision: 0 };
+        state.grammar_missions.push(row);
+      }
+      const planSyncDecision = grammarMissionPlanAcceptance(username, row, receipt, accepted.terminalReason, now);
+      row.receipt = receipt;
+      row.planSync = planSyncDecision.status;
+      row.planIntent = planSyncDecision.intent;
+      row.missionRevision = 1;
+      row.resultCode = decision.reason;
+      row.detail = { answers: structuredClone(accepted.answers), supportEvents: structuredClone(accepted.supportEvents),
+        terminalReason: accepted.terminalReason };
+      row.recordedSupportKinds = accepted.supportEvents.map((event) => event.kind);
+      state.grammar_objectives[username] ||= {};
+      state.grammar_objectives[username][objectiveId] = decision.state;
+      state.grammar_participation.push({ id: participationFactId, username, missionId: accepted.missionId,
+        receiptId, objectiveId, topicId: manifest.topicId, kind: 'grammar-mission-summary-v1',
+        rewardEligible: grammarMissionRewardEligible(manifest, accepted, decision.resultKind),
+        completedAt: now, resultKind: decision.resultKind, summary: planSyncDecision.summary });
+      for (const criterionId of decision.unlockedCriteria) {
+        if (!state.grammar_unlocks.some((fact) => fact.username === username
+          && fact.objectiveId === objectiveId && fact.criterionId === criterionId)) {
+          state.grammar_unlocks.push({ id: crypto.randomUUID(), username, objectiveId,
+            criterionId, receiptId, policyVersion: manifest.policyVersion, unlockedAt: now });
+        }
+      }
+      await persist();
+      return structuredClone(receipt);
+    });
+  }
+
+  async function abandonGrammarMission(username, missionId, { expectedMissionRevision } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = grammarMissionRecord(username, missionId);
+      if (!row) throw grammarMissionRepositoryError('MISSION_NOT_FOUND', 404);
+      if (row.receipt) return structuredClone(row.receipt);
+      if (row.offlineTraining || expectedMissionRevision !== (row.missionRevision || 0)) {
+        throw grammarMissionRepositoryError('STALE_MISSION_REVISION');
+      }
+      const now = grammarMissionNow();
+      if (!Number.isSafeInteger(now) || now < row.manifest.issuedAt) {
+        throw grammarMissionRepositoryError('SERVER_TIME', 400);
+      }
+      const manifest = row.manifest;
+      const objectiveId = manifest.objectiveRef.objectiveId;
+      const current = grammarObjective(username, objectiveId);
+      const receiptId = crypto.randomUUID();
+      const base = { receiptId, missionId, completionId: crypto.randomUUID(),
+        payloadDigest: grammarMissionPayloadDigest({ kind: 'unknown_local_history', missionId,
+          expectedMissionRevision }, grammarMissionDigestKey),
+        acceptedAt: now, objectiveRef: manifest.objectiveRef, catalogVersion: manifest.catalogVersion,
+        policyVersion: manifest.policyVersion, canonicalOutcomes: [] };
+      const decision = reduceGrammarMissionEvidence(current, { manifest, receipt: base,
+        terminalReason: 'partial', supportEvents: [] }, now);
+      if (!decision.ok) throw grammarMissionRepositoryError(decision.code, 400);
+      const receipt = { ...base, resultKind: 'partial', participationFactId: null,
+        objectiveRevision: decision.state.revision, evidenceStage: decision.state.evidenceStage,
+        reviewStatus: decision.reviewStatus, eligibleAt: decision.eligibleAt,
+        rewardFacts: [], unlockedCriteria: [], planSync: 'pending' };
+      if (!grammarMissionCanonicalReceiptSchema.safeParse(receipt).success) {
+        throw grammarMissionRepositoryError('RECEIPT_SCHEMA', 500);
+      }
+      row.receipt = receipt;
+      row.planSync = row.planBinding ? 'conflict' : 'not_applicable';
+      row.planIntent = null;
+      row.missionRevision = 1;
+      row.resultCode = 'UNKNOWN_LOCAL_HISTORY';
+      row.detail = { answers: [], supportEvents: [], terminalReason: 'partial',
+        unknownLocalHistory: true };
+      row.recordedSupportKinds = null;
+      state.grammar_objectives[username] ||= {};
+      state.grammar_objectives[username][objectiveId] = decision.state;
+      await persist();
+      return structuredClone(receipt);
+    });
+  }
+
+  async function getGrammarMission(username, missionId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = grammarMissionRecord(username, missionId);
+      if (!row) return null;
+      const { serverToken, ...readOnlyManifest } = row.manifest;
+      return structuredClone({ missionId, manifest: row.receipt ? null : readOnlyManifest,
+        receipt: row.receipt, missionRevision: row.missionRevision || 0,
+        resultCode: row.resultCode || null,
+        status: row.receipt ? 'completed' : 'active' });
+    });
+  }
+
+  async function getActiveGrammarMission(username) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = state.grammar_missions.find((entry) => entry.username === username
+        && !entry.receipt && !entry.offlineTraining);
+      if (!row) return null;
+      const { serverToken, ...manifest } = row.manifest;
+      return structuredClone({ missionId: row.missionId, manifest, missionRevision: row.missionRevision || 0 });
+    });
+  }
+
+  async function getGrammarMissionReceipt(username, missionId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      return structuredClone(grammarMissionRecord(username, missionId)?.receipt || null);
+    });
+  }
+
+  async function getGrammarMissionPlanStatus(username, missionId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = grammarMissionRecord(username, missionId);
+      if (!row?.receipt) return null;
+      return { receiptId: row.receipt.receiptId,
+        status: row.planSync || (row.planIntent ? 'pending' : 'not_applicable') };
+    });
+  }
+
+  async function getGrammarMissionPlanForBlock(username, sessionId, blockId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const rows = state.grammar_missions.filter((row) => row.username === username && row.receipt
+        && row.planBinding?.sessionId === sessionId && row.planBinding?.blockId === blockId)
+        .sort((left, right) => Number(right.planSync === 'pending') - Number(left.planSync === 'pending')
+          || right.receipt.acceptedAt - left.receipt.acceptedAt);
+      const row = rows[0];
+      return row ? structuredClone({ missionId: row.missionId, receipt: row.receipt,
+        planStatus: row.planSync || 'not_applicable',
+        planTarget: { sessionId, blockId }, resultCode: row.resultCode || null,
+        mode: row.manifest.mode, checkpointKind: row.manifest.checkpointKind,
+        recordedSupportKinds: row.recordedSupportKinds
+          ?? grammarMissionRecordedSupportKinds(row.detail) }) : null;
+    });
+  }
+
+  async function listPendingGrammarMissionPlanIntents(limit = 25) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      return structuredClone(state.grammar_missions.filter((row) => row.receipt
+        && row.planSync === 'pending' && row.planIntent).slice(0, limit)
+        .map((row) => ({ username: row.username, missionId: row.missionId,
+          intent: row.planIntent })));
+    });
+  }
+
+  async function settleGrammarMissionPlanIntent(username, missionId, receiptId, status) {
+    if (!['applied', 'conflict'].includes(status)) throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = grammarMissionRecord(username, missionId);
+      if (!row?.receipt || row.receipt.receiptId !== receiptId || !row.planIntent) {
+        throw grammarMissionRepositoryError('PLAN_INTENT_NOT_FOUND', 404);
+      }
+      if (row.planSync === status) return { status };
+      if (row.planSync !== 'pending') throw grammarMissionRepositoryError('PLAN_BIND_CONFLICT');
+      row.planSync = status;
+      await persist();
+      return { status };
+    });
+  }
+
+  async function getGrammarMissionHistory(username, { cursor = null, limit = 20 } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      const rows = state.grammar_missions.filter((row) => row.username === username && row.receipt)
+        .sort((a, b) => b.receipt.acceptedAt - a.receipt.acceptedAt
+          || a.missionId.localeCompare(b.missionId));
+      const start = cursor ? rows.findIndex((row) => row.missionId === cursor) + 1 : 0;
+      if (cursor && start === 0) throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      const page = rows.slice(start, start + limit);
+      return structuredClone({ items: page.map((row) => ({ missionId: row.missionId,
+        receipt: row.receipt, planStatus: row.planSync || 'not_applicable',
+        planTarget: row.planBinding ? { sessionId: row.planBinding.sessionId,
+          blockId: row.planBinding.blockId } : null,
+        resultCode: row.resultCode || null,
+        mode: row.manifest.mode, checkpointKind: row.manifest.checkpointKind,
+        recordedSupportKinds: row.recordedSupportKinds
+          ?? grammarMissionRecordedSupportKinds(row.detail) })), nextCursor: rows[start + limit]
+          ? page.at(-1).missionId : null });
+    });
+  }
+
+  async function getGrammarMissionDetail(username, missionId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      const row = grammarMissionRecord(username, missionId);
+      return row?.receipt ? structuredClone({ manifest: row.manifest, receipt: row.receipt,
+        planStatus: row.planSync || 'not_applicable',
+        planTarget: row.planBinding ? { sessionId: row.planBinding.sessionId,
+          blockId: row.planBinding.blockId } : null,
+        detail: grammarMissionDetailExpired(row.receipt.acceptedAt, grammarMissionNow())
+          ? null : row.detail,
+        recordedSupportKinds: row.recordedSupportKinds
+          ?? grammarMissionRecordedSupportKinds(row.detail),
+        resultCode: row.resultCode || null }) : null;
+    });
+  }
+
+  async function purgeExpiredGrammarMissionDetails({ now = new Date(), limit = 500 } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const nowMs = now instanceof Date ? now.getTime() : now;
+      if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(limit) || limit < 1) {
+        throw grammarMissionRepositoryError('VALIDATION_ERROR', 400);
+      }
+      const expired = state.grammar_missions.filter((row) => row.receipt && row.detail
+        && grammarMissionDetailExpired(row.receipt.acceptedAt, nowMs))
+        .sort((a, b) => a.receipt.acceptedAt - b.receipt.acceptedAt)
+        .slice(0, limit);
+      for (const row of expired) {
+        row.recordedSupportKinds ??= grammarMissionRecordedSupportKinds(row.detail);
+        row.detail = null;
+      }
+      if (expired.length) await persist();
+      return { deletedDetails: expired.length };
+    });
+  }
+
+  async function getGrammarMissionObjective(username, objectiveId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      return structuredClone(grammarObjective(username, objectiveId));
+    });
+  }
+
+  async function getGrammarMissionFacts(username) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      return structuredClone({ participation: state.grammar_participation.filter((row) => row.username === username),
+        unlocks: state.grammar_unlocks.filter((row) => row.username === username) });
+    });
+  }
+
+  async function getGrammarMissionExposure(username, objectiveId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      grammarMissionOwner(username);
+      return structuredClone(state.grammar_missions.filter((row) => row.username === username
+        && row.manifest.objectiveRef.objectiveId === objectiveId).flatMap((row) =>
+        row.manifest.roleAssignments.map((assignment) => ({ missionId: row.missionId,
+          itemRef: assignment.itemRef, familyId: assignment.familyId, role: assignment.role,
+          issuedAt: row.manifest.issuedAt, completed: Boolean(row.receipt) }))));
+    });
+  }
 
   function requireEgeMockProviderAuthorization(username, now, voiceConsentPolicyVersion) {
     const instant = new Date(now);
@@ -1937,6 +2674,7 @@ export function createFileRepository(filePath, {
   function publicVoiceTutorSession(session) {
     return {
       id: session.id,
+      session_kind: session.session_kind || 'error_tutor',
       status: session.status,
       state: session.pedagogical_state || null,
       micro_check_passed: session.micro_check_passed ?? null,
@@ -1955,10 +2693,11 @@ export function createFileRepository(filePath, {
   }
 
   async function reserveVoiceTutorSession(username, {
-    id, idempotencyKey, limits, context = null, allowFallbackOnly = false,
+    id, idempotencyKey, limits, context = null, allowFallbackOnly = false, sessionKind = 'error_tutor',
   }) {
     return serializeVoiceTutorMutation(async () => {
       await load();
+      if (!['error_tutor', 'conversation'].includes(sessionKind) || (sessionKind === 'conversation' && context)) throw new VoiceTutorError('VOICE_TUTOR_CONTEXT_INVALID');
       const stateBeforeReservation = structuredClone(state);
       try {
         if (!state.users[username]) throw new Error('USER_NOT_FOUND');
@@ -1998,6 +2737,8 @@ export function createFileRepository(filePath, {
           id,
           username,
           idempotency_key: idempotencyKey,
+          session_kind: sessionKind,
+          ...(sessionKind === 'conversation' ? { delivery_mode: 'voice', capsule: null, capsule_id: null, nonce_hash: null, pedagogical_state: null, micro_check_passed: null, transfer_passed: null, outcome: null } : {}),
           status: 'active',
           reserved_seconds: reservedSeconds,
           billable_seconds: null,
@@ -2085,7 +2826,7 @@ export function createFileRepository(filePath, {
       const hash = normalizeVoiceTutorProxyHash(ticketHash);
       requireVoiceTutorEntitlement(username, instant.getTime());
       const session = state.voice_tutor_sessions.find((entry) => entry.username === username && entry.id === sessionId);
-      if (!session?.capsule) throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
+      if (!session?.capsule && session?.session_kind !== 'conversation') throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
       revalidateVoiceTutorPronunciationCapsule(username, session.capsule, instant);
       if (session.idempotency_key !== idempotencyKey) throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       if (session.status !== 'active' || !Number.isFinite(instant.getTime())
@@ -2165,7 +2906,7 @@ export function createFileRepository(filePath, {
   }
 
   async function consumeVoiceTutorProxyTicket(username, input, options = {}) {
-    const { ticketHash, now = new Date(), provider, model, promptVersion } = { ...input, ...options };
+    const { ticketHash, now = new Date(), provider, model, promptVersion, conversationPromptVersion } = { ...input, ...options };
     return serializeVoiceTutorMutation(async () => {
       await load();
       const hash = normalizeVoiceTutorProxyHash(ticketHash);
@@ -2180,7 +2921,7 @@ export function createFileRepository(filePath, {
       if (session.status !== 'active' || new Date(session.expires_at).getTime() <= instant.getTime()) {
         throw new VoiceTutorError('VOICE_TUTOR_SESSION_EXPIRED');
       }
-      const metadata = normalizeVoiceTutorDeliveryMetadata({ provider, model, promptVersion });
+      const metadata = normalizeVoiceTutorDeliveryMetadata({ provider, model, promptVersion: session.session_kind === 'conversation' ? conversationPromptVersion : promptVersion });
       session.proxy_ticket_consumed_at = instant.toISOString();
       session.provider = metadata.provider;
       session.model = metadata.model;
@@ -2188,7 +2929,7 @@ export function createFileRepository(filePath, {
       session.updated_at = instant.toISOString();
       await persist();
       return {
-        session: { id: session.id, reserved_seconds: session.reserved_seconds, expires_at: session.expires_at },
+        session: { id: session.id, session_kind: session.session_kind || 'error_tutor', reserved_seconds: session.reserved_seconds, expires_at: session.expires_at },
         capsule: structuredClone(session.capsule),
       };
     });
@@ -2199,7 +2940,7 @@ export function createFileRepository(filePath, {
       await load();
       const instant = new Date(now);
       const session = state.voice_tutor_sessions.find((entry) => entry.username === username && entry.id === sessionId);
-      if (!session?.capsule) throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
+      if (!session?.capsule && session?.session_kind !== 'conversation') throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
       if (!session.proxy_ticket_consumed_at || session.proxy_finalized_at) {
         throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       }
@@ -2240,7 +2981,7 @@ export function createFileRepository(filePath, {
     return serializeVoiceTutorMutation(async () => {
       await load();
       const session = state.voice_tutor_sessions.find((entry) => entry.username === username && entry.id === sessionId);
-      if (!session?.capsule) throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
+      if (!session?.capsule && session?.session_kind !== 'conversation') throw new VoiceTutorError('VOICE_TUTOR_SESSION_NOT_FOUND');
       if (!session.proxy_ticket_consumed_at) throw new VoiceTutorError('VOICE_TUTOR_PROXY_TICKET_INVALID');
       if (session.proxy_finalized_at) {
         return {
@@ -3441,6 +4182,170 @@ export function createFileRepository(filePath, {
     });
   }
 
+  function writingLearningError(code, status = 409) {
+    return Object.assign(new Error(code), { code, status });
+  }
+
+  function writingLearningReplay(rows, username, id, requestHash, key, sessionId = null) {
+    const row = rows.find((item) => item.username === username && item[key] === id
+      && (sessionId === null || item.session_id === sessionId));
+    if (!row) return null;
+    if (row.request_hash !== requestHash) {
+      throw writingLearningError('WRITING_LEARNING_REQUEST_CONFLICT');
+    }
+    return structuredClone(row.response_snapshot);
+  }
+
+  async function getWritingLearningSession(username, id) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.writing_learning_sessions.find((item) => item.username === username && item.id === id);
+      return row ? structuredClone(row.state) : null;
+    });
+  }
+
+  async function getWritingLearningSourceSession(username, sourceAttemptId, goalId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.writing_learning_sessions.find((item) => item.username === username
+        && item.source_attempt_id === sourceAttemptId && item.goal_id === goalId);
+      return row ? structuredClone(row.state) : null;
+    });
+  }
+
+  async function getWritingLearningCreationReplay(username, requestId, requestHash) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      return writingLearningReplay(state.writing_learning_creations, username, requestId,
+        requestHash, 'request_id');
+    });
+  }
+
+  async function getWritingLearningEvidence(username, goalId) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.writing_learning_evidence.find((item) => item.username === username && item.goal_id === goalId);
+      return row ? structuredClone(row.evidence) : null;
+    });
+  }
+
+  async function createWritingLearningSession(username, input, makeState) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      if (!state.users[username]) throw writingLearningError('WRITING_LEARNING_SOURCE_NOT_FOUND', 404);
+      const replay = writingLearningReplay(state.writing_learning_creations, username,
+        input.requestId, input.requestHash, 'request_id');
+      if (replay) return replay;
+      if (!state.writing_attempts.some((item) => item.id === input.sourceAttemptId
+        && item.username === username && item.status === 'completed' && item.task_type === 'writing_37')) {
+        throw writingLearningError('WRITING_LEARNING_SOURCE_NOT_FOUND', 404);
+      }
+      let row = state.writing_learning_sessions.find((item) => item.username === username
+        && item.source_attempt_id === input.sourceAttemptId && item.goal_id === input.goalId);
+      const instant = new Date(input.now).toISOString();
+      const evidence = state.writing_learning_evidence.find((item) => item.username === username
+        && item.goal_id === input.goalId)?.evidence || null;
+      if (!row) {
+        const outcome = await makeState(structuredClone(evidence));
+        row = {
+          id: outcome.state.id, username, source_attempt_id: input.sourceAttemptId,
+          goal_id: input.goalId, revision: outcome.state.revision,
+          state: structuredClone(outcome.state), response_snapshot: structuredClone(outcome.response),
+          created_at: instant, updated_at: instant,
+        };
+        state.writing_learning_sessions.push(row);
+        if (outcome.evidence) {
+          const evidenceRow = state.writing_learning_evidence.find((item) => item.username === username
+            && item.goal_id === input.goalId);
+          if (evidenceRow) evidenceRow.evidence = structuredClone(outcome.evidence);
+          else state.writing_learning_evidence.push({
+            username, goal_id: input.goalId, evidence: structuredClone(outcome.evidence),
+          });
+        }
+      } else {
+        const outcome = await makeState(structuredClone(evidence), structuredClone(row.state));
+        row.response_snapshot = structuredClone(outcome.response);
+      }
+      state.writing_learning_creations.push({
+        username, request_id: input.requestId, request_hash: input.requestHash,
+        session_id: row.id, response_snapshot: structuredClone(row.response_snapshot), created_at: instant,
+      });
+      await persist();
+      return structuredClone(row.response_snapshot);
+    });
+  }
+
+  async function mutateWritingLearningSession(username, id, input, applyEvent) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const row = state.writing_learning_sessions.find((item) => item.username === username && item.id === id);
+      if (!row) throw writingLearningError('WRITING_LEARNING_SESSION_NOT_FOUND', 404);
+      const replay = writingLearningReplay(state.writing_learning_events, username,
+        input.eventId, input.requestHash, 'event_id', id);
+      if (replay) return replay;
+      if (row.revision !== input.expectedRevision) {
+        throw writingLearningError('WRITING_LEARNING_REVISION_CONFLICT');
+      }
+      const evidenceRow = state.writing_learning_evidence.find((item) => item.username === username
+        && item.goal_id === row.goal_id);
+      const outcome = await applyEvent(structuredClone(row.state), structuredClone(evidenceRow?.evidence || null));
+      if (outcome.state.id !== id || outcome.state.revision !== row.revision + 1) {
+        throw writingLearningError('WRITING_LEARNING_STATE_INVALID', 500);
+      }
+      const instant = new Date(input.now).toISOString();
+      row.state = structuredClone(outcome.state);
+      row.revision = outcome.state.revision;
+      row.response_snapshot = structuredClone(outcome.response);
+      row.updated_at = instant;
+      if (outcome.evidence) {
+        if (evidenceRow) evidenceRow.evidence = structuredClone(outcome.evidence);
+        else state.writing_learning_evidence.push({
+          username, goal_id: row.goal_id, evidence: structuredClone(outcome.evidence),
+        });
+      }
+      state.writing_learning_events.push({
+        username, session_id: id, event_id: input.eventId, request_hash: input.requestHash,
+        event_type: input.event.type, answer: input.event.answer ?? null,
+        response_snapshot: structuredClone(outcome.response), created_at: instant,
+      });
+      await persist();
+      return structuredClone(outcome.response);
+    });
+  }
+
+  function writingLearningExport(username) {
+    return {
+      writing_learning_sessions: state.writing_learning_sessions.filter((row) => row.username === username)
+        .map((row) => writingLearningSessionExport(row, {
+          evidence: state.writing_learning_evidence.find((item) => item.username === username
+            && item.goal_id === row.goal_id)?.evidence,
+        })),
+      writing_learning_events: state.writing_learning_events.filter((row) => row.username === username)
+        .map(writingLearningEventExport),
+      writing_learning_evidence: state.writing_learning_evidence.filter((row) => row.username === username)
+        .map((row) => structuredClone(row.evidence)),
+    };
+  }
+
+  async function exportWritingLearningData(username) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      return structuredClone(writingLearningExport(username));
+    });
+  }
+
+  async function getWritingCompletedAttempts(username, options) {
+    const { beforeId, limit } = writingHistoryWindow(options);
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      return state.writing_attempts
+        .filter((attempt) => attempt.username === username && attempt.status === 'completed'
+          && (beforeId === null || Number(attempt.id) < beforeId))
+        .sort((left, right) => Number(right.id) - Number(left.id))
+        .slice(0, limit).map((attempt) => structuredClone(attempt));
+    });
+  }
+
   async function createSpeakingAttempt(username, input, promptVersion) {
     await load();
     const id = (state.speaking_attempts.at(-1)?.id || 0) + 1;
@@ -3452,6 +4357,7 @@ export function createFileRepository(filePath, {
   async function claimSpeakingEvaluation(username, input, promptVersion, evaluationFingerprint, {
     now = null, source = null, allowRecovery = true, allowInvalidRecovery = false,
     voiceConsentPolicyVersion = null,
+    supportedPromptVersions = null,
   } = {}) {
     if (!/^[a-f0-9]{64}$/u.test(evaluationFingerprint)) {
       throw new Error('SPEAKING_EVALUATION_FINGERPRINT_INVALID');
@@ -3476,6 +4382,10 @@ export function createFileRepository(filePath, {
       const replay = state.speaking_attempts.find((item) => (
         item.username === username && item.evaluation_fingerprint === evaluationFingerprint
       ));
+      if (replay && Array.isArray(supportedPromptVersions)
+          && !supportedPromptVersions.includes(replay.prompt_version)) {
+        return { created: false, attempt: structuredClone(replay) };
+      }
       const recovering = Boolean(replay && allowRecovery && speakingEvaluationClaimRecoverable(
         replay, claimedAt, { allowInvalidProviderResponse: allowInvalidRecovery },
       ));
@@ -3576,10 +4486,12 @@ export function createFileRepository(filePath, {
     return attempt ? structuredClone(attempt) : null;
   }
 
-  function speakingLearningAttempts(username, { limit = 120 } = {}) {
+  function speakingLearningAttempts(username, { limit = 120, completedSessionId = null } = {}) {
     const boundedLimit = Math.min(120, Math.max(1, Number.isInteger(limit) ? limit : 120));
     return state.speaking_attempts
-      .filter((item) => item.username === username && ['completed', 'needs_retry'].includes(item.status))
+      .filter((item) => item.username === username && (completedSessionId
+        ? item.status === 'completed' && item.source_session_id === completedSessionId
+        : ['completed', 'needs_retry'].includes(item.status)))
       .sort((left, right) => Number(right.evaluated_at || right.created_at) - Number(left.evaluated_at || left.created_at)
         || Number(right.id) - Number(left.id))
       .slice(0, boundedLimit)
@@ -3620,11 +4532,29 @@ export function createFileRepository(filePath, {
   async function assignSpeakingCatalogSession(stateKey, createSession, username, {
     catalogId, catalogRevision, tasks, accentProfile = null, calibrationSetupId = null, now,
     excludeTaskIds = [], preferredTaskIds = [], selectionReason = null, targetedPractice = null,
-    targetedPracticeRequest = null,
+    targetedPracticeRequest = null, adaptiveAssignment = null,
   }) {
     return serializeCoordinatedMutation(async () => {
       await load();
       if (!state.users[username]) throw new Error('USER_NOT_FOUND');
+      let assignmentId = null;
+      if (adaptiveAssignment) {
+        const session = adaptiveSessionRow(username, adaptiveAssignment.sessionId);
+        assignmentId = checkedAdaptiveSpeakingAssignmentId(username, session, adaptiveAssignment, tasks[0]?.taskType);
+        const instant = adaptiveMutationEffectiveNow();
+        const subscriptionUntil = Number(state.users[username].sub_until || 0);
+        if (!Number.isFinite(subscriptionUntil) || subscriptionUntil <= instant.getTime()) {
+          throw Object.assign(new Error('SUBSCRIPTION_REQUIRED'), { code: 'SUBSCRIPTION_REQUIRED' });
+        }
+        const activeClaim = state.adaptive_learning_execution_claims.some((claim) => (
+          claim.username === username && claim.session_id === session.id && claim.block_id === adaptiveAssignment.blockId
+          && Number(claim.session_execution_revision) === adaptiveAssignment.expectedRevision
+          && !claim.revoked_at && !claim.consumed_at && new Date(claim.expires_at) > new Date(instant)
+        ));
+        if (!activeClaim) throw staleAdaptiveSpeakingAssignment();
+        const issued = state[stateKey].find((item) => item.username === username && item.id === assignmentId);
+        if (issued) return structuredClone(issued);
+      }
       let targetedPracticeNow = null;
       if (targetedPracticeRequest) {
         targetedPracticeNow = new Date(speakingLearningNow());
@@ -3668,6 +4598,7 @@ export function createFileRepository(filePath, {
         username, catalogId, catalogRevision, selection, accentProfile: effectiveAccentProfile,
         calibrationSetupId: effectiveCalibrationSetupId, now,
       });
+      if (assignmentId) session.id = assignmentId;
       state[stateKey].push(session);
       await persist();
       return structuredClone(session);
@@ -4108,6 +5039,10 @@ export function createFileRepository(filePath, {
   }
 
   async function getAdaptiveLearningEvidenceSources(username) {
+    return serializeCoordinatedMutation(() => getAdaptiveLearningEvidenceSourcesLocked(username));
+  }
+
+  async function getAdaptiveLearningEvidenceSourcesLocked(username) {
     await load();
     const recoveries = state.voice_tutor_recoveries.filter((entry) => entry.username === username);
     const recoveryById = new Map(recoveries.map((entry) => [entry.id, entry]));
@@ -4137,8 +5072,16 @@ export function createFileRepository(filePath, {
     return structuredClone({
       attempts: [
         ...state.module_attempts
-          .filter((entry) => entry.username === username)
+          .filter((entry) => entry.username === username && !isIncompleteReadingAttempt(entry.module, entry.metadata))
           .map((entry) => ({ ...entry, evidence_quality: entry.evidence_quality || 'client_reported' })),
+        ...state.grammar_participation.filter((entry) => entry.username === username
+          && entry.summary?.version === 'grammar-mission-summary-v1'
+          && entry.summary.answered > 0).map((entry) => ({
+          id: `grammar_mission:${entry.id}`, module: 'grammar', activity: 'grammar_forms_topic_3',
+          score: entry.summary.correct, max_score: entry.summary.answered,
+          duration_ms: null, metadata: { grammarMissionSummary: entry.summary },
+          evidence_quality: 'client_reported', created_at: entry.completedAt,
+        })),
         ...assessedAttempts,
         ...speakingAdaptiveEvidenceAttempts(boundedSpeakingEvidenceRows(state.speaking_attempts, username)
           .map(buildSpeakingLearningAttempt)
@@ -4179,14 +5122,14 @@ export function createFileRepository(filePath, {
       await load();
       if (!state.users[username]) throw new Error('USER_NOT_FOUND');
       if (verifyCurrentEvidence) {
-        const currentSources = await getAdaptiveLearningEvidenceSources(username);
+        const currentSources = await getAdaptiveLearningEvidenceSourcesLocked(username);
         if (!adaptiveProfileMatchesCurrentEvidence(profile, currentSources, { diagnosticRegistry })) {
           throw new Error('ADAPTIVE_PROFILE_EVIDENCE_STALE');
         }
       }
       const persistedProfile = state.adaptive_learning_profiles[username];
       if (persistedProfile && adaptiveEvidenceFingerprintConflict(profile, persistedProfile)) {
-        const currentSources = await getAdaptiveLearningEvidenceSources(username);
+        const currentSources = await getAdaptiveLearningEvidenceSourcesLocked(username);
         if (!adaptiveProfileMatchesCurrentEvidence(profile, currentSources, { diagnosticRegistry })) {
           return adaptiveLearningProfileRepositoryDto(
             persistedProfile,
@@ -4277,7 +5220,7 @@ export function createFileRepository(filePath, {
         state.adaptive_learning_profiles[username] || null,
         state.adaptive_learning_skill_estimates[username] || [],
       );
-      const currentSources = await getAdaptiveLearningEvidenceSources(username);
+      const currentSources = await getAdaptiveLearningEvidenceSourcesLocked(username);
       if (!adaptiveProfileMatchesCurrentEvidence(authoritativeProfile, currentSources, { diagnosticRegistry })
         || !adaptiveProfileMatchesCurrentEvidence(candidate, currentSources, { diagnosticRegistry })) {
         throw new Error('ADAPTIVE_PLAN_EVIDENCE_STALE');
@@ -4557,7 +5500,7 @@ export function createFileRepository(filePath, {
       .sort((left, right) => Number(left.sequence) - Number(right.sequence));
   }
 
-  function adaptiveSpeakingSourceMatches(username, block, source, claimIssuedAt) {
+  function adaptiveSpeakingSourceMatches(username, block, source, claim) {
     const descriptor = adaptiveSpeakingTask(block?.contentRef);
     const taskType = Number(source?.task_type);
     const sessions = state[`speaking_task${taskType}_sessions`];
@@ -4577,24 +5520,31 @@ export function createFileRepository(filePath, {
       && Number(taskSession.catalog_revision) === Number(source.source_catalog_revision)
       && taskSession.assistance_used === false
       && source.assistance_used === false
-      && new Date(taskSession.assigned_at).getTime() >= new Date(claimIssuedAt).getTime()
-      && Number(source.created_at) >= Number(claimIssuedAt)
-      && speakingAdaptiveEvidenceMatchesTarget(evidence, {
+      && speakingAssignmentMatchesExecution(taskSession, username, claim.session_id, block.id, taskType, claim.issued_at)
+      && Number(source.created_at) >= Number(claim.issued_at)
+      && (speakingAdaptiveEvidenceMatchesTarget(evidence, {
         skillId: block.skillId,
         focusRef: descriptor.focusRef,
-      }));
+      }) || speakingTranscriptPracticeMatchesTarget(source, {
+        skillId: block.skillId, focusRef: descriptor.focusRef,
+      })));
   }
 
   function adaptiveMutationReplay(username, candidate) {
     const replay = state.adaptive_learning_session_mutations.find((entry) => (
       entry.username === username && entry.idempotency_key === candidate.idempotencyKey
     ));
-    if (!replay) return null;
-    if (replay.operation !== candidate.operation || replay.session_id !== candidate.sessionId
-      || replay.request_hash !== candidate.requestHash) {
+    if (replay && (replay.operation !== candidate.operation || replay.session_id !== candidate.sessionId
+      || replay.request_hash !== candidate.requestHash)) {
       throw new Error('ADAPTIVE_SESSION_IDEMPOTENCY_CONFLICT');
     }
-    return structuredClone(replay.response_snapshot);
+    if (replay) return structuredClone(replay.response_snapshot);
+    if (candidate.operation !== 'advance' || candidate.attempt?.type !== 'grammar_mission') return null;
+    const missionReplay = state.adaptive_learning_session_mutations.find((entry) => (
+      entry.username === username && entry.operation === 'advance'
+      && entry.session_id === candidate.sessionId && entry.request_hash === candidate.requestHash
+    ));
+    return structuredClone(missionReplay?.response_snapshot ?? null);
   }
 
   function addAdaptiveMutation(username, candidate, responseSnapshot) {
@@ -4787,12 +5737,31 @@ export function createFileRepository(filePath, {
       && entry.consumed_at && !entry.revoked_at
     ));
     if (!claim) throw new Error('ADAPTIVE_SESSION_ATTEMPT_NOT_BOUND');
-    if (authorityNow && Number(claim.expires_at) <= new Date(authorityNow).getTime()) {
+    if (authorityNow && attempt.type !== 'grammar_mission'
+      && Number(claim.expires_at) <= new Date(authorityNow).getTime()) {
       throw new Error('ADAPTIVE_EXECUTION_CLAIM_EXPIRED');
     }
     if (claim.launch_fingerprint !== adaptiveLaunchFingerprint(block)
       || Number(claim.session_execution_revision) !== Number(row.execution_revision || 0)) {
       throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
+    }
+    if (attempt.type === 'grammar_mission') {
+      const mission = state.grammar_missions.find((item) => item.username === username
+        && item.receipt?.receiptId === attempt.id);
+      const binding = mission?.planBinding;
+      if (!mission?.receipt || !binding || mission.planSync === 'conflict'
+        || mission.receipt.resultKind === 'partial'
+        || binding.sessionId !== row.id || binding.blockId !== block.id
+        || binding.expectedRevision !== Number(row.execution_revision || 0)
+        || binding.claimId !== claim.id || binding.launchFingerprint !== claim.launch_fingerprint
+        || claim.attempt_type !== 'grammar_mission' || claim.attempt_ref !== attempt.id
+        || Number(claim.consumed_at) > Number(claim.expires_at)
+        || block.launch?.kind !== 'grammar_mission') {
+        throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
+      }
+      return { source_type: 'grammar_mission', source_ref: attempt.id,
+        evidence_quality: 'client_reported', evidence_context: claim.evidence_context,
+        actual_minutes: null };
     }
     if (attempt.type === 'voice_tutor_repeat') {
       const source = state.voice_tutor_repeat_attempts.find((item) => item.id === attempt.id);
@@ -4816,6 +5785,7 @@ export function createFileRepository(filePath, {
         item.username === username && item.id === attempt.id
       ));
       if (!source || source.module !== block.module || source.activity !== block.activityId
+        || isIncompleteReadingAttempt(source.module, source.metadata)
         || source.metadata?.adaptive_session_id !== row.id
         || source.metadata?.adaptive_block_id !== block.id
         || Number(source.created_at) < Number(claim.issued_at)) {
@@ -4832,16 +5802,17 @@ export function createFileRepository(filePath, {
       : state.speaking_attempts.find((item) => item.username === username && Number(item.id) === Number(attempt.id));
     const exactTask = attempt.type === 'writing'
       ? source?.source_task_ref === block.launch?.taskId
-      : adaptiveSpeakingSourceMatches(username, block, source, claim.issued_at);
+      : adaptiveSpeakingSourceMatches(username, block, source, claim);
     if (!source || source.status !== 'completed' || Number(source.created_at) < Number(claim.issued_at)
       || !exactTask) {
       throw new Error('ADAPTIVE_SESSION_ATTEMPT_MISMATCH');
     }
     return {
       source_type: attempt.type, source_ref: String(source.id),
-      evidence_quality: attempt.type === 'speaking'
+      evidence_quality: attempt.type === 'speaking' && !isSpeakingTranscriptPractice(source)
         ? 'server_verified_unassisted' : 'server_verified_assisted',
-      evidence_context: claim.evidence_context,
+      evidence_context: attempt.type === 'speaking' && isSpeakingTranscriptPractice(source)
+        ? 'ai_assisted_review' : claim.evidence_context,
       actual_minutes: null,
     };
   }
@@ -5180,6 +6151,25 @@ export function createFileRepository(filePath, {
     return responseSnapshot;
   }
 
+  async function getAdaptiveDiagnosticHistory(username, limit = 10) {
+    diagnosticHistoryLimit(limit);
+    await load();
+    return state.adaptive_diagnostic_sessions
+      .filter((entry) => entry.username === username && entry.status === 'completed')
+      .sort((left, right) => Number(right.completed_at) - Number(left.completed_at)
+        || String(right.id).localeCompare(String(left.id)))
+      .slice(0, limit)
+      .map(diagnosticHistorySummary);
+  }
+
+  async function getAdaptiveDiagnosticResult(username, diagnosticId) {
+    await load();
+    const session = state.adaptive_diagnostic_sessions.find((entry) => (
+      entry.username === username && entry.id === diagnosticId && entry.status === 'completed'
+    ));
+    return session ? diagnosticHistorySnapshot(session) : null;
+  }
+
   async function answerAdaptiveDiagnostic(username, answer) {
     return serializeCoordinatedMutation(async () => {
       await load();
@@ -5311,22 +6301,63 @@ export function createFileRepository(filePath, {
     });
   }
 
+  function incrementModuleProgress(username, attempt, createdAt) {
+    state.progress_summary[username] ||= {};
+    const summary = state.progress_summary[username][attempt.module] ||= { module: attempt.module, attempt_count: 0, best_score: 0, best_max_score: 1, total_duration_ms: 0, last_attempt_at: null, updated_at: null };
+    summary.attempt_count += 1;
+    if (attempt.score / attempt.maxScore > summary.best_score / summary.best_max_score) {
+      summary.best_score = attempt.score;
+      summary.best_max_score = attempt.maxScore;
+    }
+    summary.total_duration_ms += attempt.durationMs ?? 0;
+    summary.last_attempt_at = createdAt;
+    summary.updated_at = createdAt;
+  }
+
+  async function commitFullReadingSubmission(username, submission, { now = new Date() } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      if (!state.users[username]) throw new Error('USER_NOT_FOUND');
+      const existing = state.module_attempts.filter((attempt) => attempt.username === username
+        && fullReadingAttemptId(attempt) === submission.attemptId);
+      const current = state.progress[username]?.readingFullProgress;
+      if (existing.length) return fullReadingSubmissionReceipt(existing, submission, current);
+      if (state.module_attempts.some((saved) => submission.attempts.some(({ id }) => id === saved.id))) {
+        throw new Error('READING_ATTEMPT_ID_CONFLICT');
+      }
+      const recordedAt = now.getTime();
+      const next = submission.accepted.incomplete
+        ? current : applyFullReadingProgress(current, submission.accepted, recordedAt);
+      for (const attempt of submission.attempts) {
+        state.module_attempts.push(toReadingSubmissionRow(attempt, username, recordedAt));
+        if (!submission.accepted.incomplete) incrementModuleProgress(username, attempt, recordedAt);
+      }
+      if (!submission.accepted.incomplete) {
+        state.progress[username] ||= {};
+        state.progress[username].readingFullProgress = next;
+      }
+      await persist();
+      return fullReadingSubmissionReceipt([], submission, next);
+    });
+  }
+
   async function recordModuleAttempt(username, attempt, { evidenceQuality = 'client_reported' } = {}) {
     return serializeCoordinatedMutation(async () => {
       await load();
       const trustedEvidenceQuality = requireModuleAttemptEvidenceQuality(evidenceQuality);
-      if (state.module_attempts.some((item) => item.id === attempt.id)) return { id: attempt.id, created: false };
-      state.module_attempts.push({ id: attempt.id, username, module: attempt.module, activity: attempt.activity, score: attempt.score, max_score: attempt.maxScore, duration_ms: attempt.durationMs ?? null, metadata: structuredClone(attempt.metadata || {}), evidence_quality: trustedEvidenceQuality, created_at: Date.now() });
-      state.progress_summary[username] ||= {};
-      const summary = state.progress_summary[username][attempt.module] ||= { module: attempt.module, attempt_count: 0, best_score: 0, best_max_score: 1, total_duration_ms: 0, last_attempt_at: null, updated_at: null };
-      summary.attempt_count += 1;
-      if (attempt.score / attempt.maxScore > summary.best_score / summary.best_max_score) {
-        summary.best_score = attempt.score;
-        summary.best_max_score = attempt.maxScore;
+      const fullId = fullReadingAttemptId(attempt);
+      const matchedId = state.module_attempts.find((item) => item.id === attempt.id);
+      if (matchedId && matchedId.username !== username
+        && (fullId || isAtomicReadingSlice(matchedId))) throw new Error('READING_ATTEMPT_ID_CONFLICT');
+      if (isAtomicReadingSlice(attempt) || (matchedId && isAtomicReadingSlice(matchedId))
+        || (fullId && state.module_attempts.some((saved) => saved.username === username
+          && fullReadingAttemptId(saved) === fullId && isAtomicReadingSlice(saved)))) {
+        throw new Error('READING_ATOMIC_SUBMISSION_REQUIRED');
       }
-      summary.total_duration_ms += attempt.durationMs ?? 0;
-      summary.last_attempt_at = Date.now();
-      summary.updated_at = summary.last_attempt_at;
+      if (matchedId) return { id: attempt.id, created: false };
+      const createdAt = Date.now();
+      state.module_attempts.push({ id: attempt.id, username, module: attempt.module, activity: attempt.activity, score: attempt.score, max_score: attempt.maxScore, duration_ms: attempt.durationMs ?? null, metadata: structuredClone(attempt.metadata || {}), evidence_quality: trustedEvidenceQuality, created_at: createdAt });
+      if (!isIncompleteReadingAttempt(attempt.module, attempt.metadata)) incrementModuleProgress(username, attempt, createdAt);
       await persist();
       return { id: attempt.id, created: true };
     });
@@ -5375,7 +6406,8 @@ export function createFileRepository(filePath, {
         adaptive_content_ref: block.contentRef,
         ...(block.module === 'reading'
           ? adaptiveReadingMetadata(attempt.metadata, block)
-          : adaptiveAssistedMetadata(attempt.metadata)),
+          : block.module==='vocabulary'?adaptiveVocabularyMetadata(attempt,block)
+            : adaptiveAssistedMetadata(attempt.metadata)),
       };
       state.module_attempts.push({
         id: attempt.id, username, module: attempt.module, activity: attempt.activity,
@@ -5441,6 +6473,9 @@ export function createFileRepository(filePath, {
         return {
           created: false,
           evidenceQuality: ['voice_tutor_repeat', 'speaking'].includes(attempt.type)
+            && !(attempt.type === 'speaking' && isSpeakingTranscriptPractice(state.speaking_attempts.find((item) => (
+              item.username === username && Number(item.id) === Number(attempt.id)
+            ))))
             ? 'server_verified_unassisted' : 'server_verified_assisted',
           adaptiveExecution: {
             sessionId: row.id, blockId: block.id,
@@ -5457,10 +6492,11 @@ export function createFileRepository(filePath, {
         : adaptiveSpeakingActivityMatchesTask(block.activityId, source?.task_type);
       const exactTask = attempt.type === 'writing'
         ? source?.source_task_ref === block.launch?.taskId
-        : adaptiveSpeakingSourceMatches(username, block, source, claim.issued_at);
+        : adaptiveSpeakingSourceMatches(username, block, source, claim);
       if (!source || source.status !== 'completed'
-        || (attempt.type === 'speaking' && (source.review?.status !== 'scored'
-          || typeof source.review?.got !== 'number' || typeof source.review?.max !== 'number'))
+        || (attempt.type === 'speaking' && !isSpeakingTranscriptPractice(source)
+          && (source.review?.status !== 'scored'
+            || typeof source.review?.got !== 'number' || typeof source.review?.max !== 'number'))
         || Number(source.created_at) < Number(claim.issued_at)
         || block.module !== attempt.type || !activityMatches || !exactTask) {
         throw new Error('ADAPTIVE_EXECUTION_ATTEMPT_MISMATCH');
@@ -5470,7 +6506,7 @@ export function createFileRepository(filePath, {
       claim.attempt_ref = String(attempt.id);
       await persist();
       return {
-        created: true, evidenceQuality: attempt.type === 'speaking'
+        created: true, evidenceQuality: attempt.type === 'speaking' && !isSpeakingTranscriptPractice(source)
           ? 'server_verified_unassisted' : 'server_verified_assisted',
         adaptiveExecution: {
           sessionId: row.id, blockId: block.id,
@@ -5486,18 +6522,78 @@ export function createFileRepository(filePath, {
     return attempt ? structuredClone(attempt) : null;
   }
 
-  async function getReadingCompletedAttempts(username, { limit = 120 } = {}) {
+  async function getVocabularySessionAttempts(username) {
     await load();
-    const boundedLimit = Math.min(120, Math.max(1, Number.isInteger(limit) ? limit : 120));
-    return state.module_attempts
-      .filter((attempt) => attempt.username === username && attempt.module === 'reading')
-      .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime()
-        || String(right.id).localeCompare(String(left.id)))
-      .slice(0, boundedLimit)
-      .map((attempt) => structuredClone(attempt));
+    return state.module_attempts.filter((item) => item.username === username && item.module === 'vocabulary')
+      .map((item) => structuredClone(item));
   }
 
-  async function upsertWordProgress(username, words) {
+  async function getLearningRewardFacts(username) {
+    return serializeCoordinatedMutation(() => getLearningRewardFactsLocked(username));
+  }
+
+  async function getLearningRewardFactsLocked(username) {
+    await load();
+    const facts = state.module_attempts
+      .filter((item) => item.username === username && ['vocabulary', 'grammar', 'reading', 'listening'].includes(item.module))
+      .map((item) => ({ id: item.id, module: item.module, activity: item.activity,
+        at: item.created_at, score: item.score, maxScore: item.max_score, durationMs:item.duration_ms, metadata: item.metadata }));
+    for (const item of state.writing_attempts) {
+      if (item.username === username && item.status === 'completed') facts.push({ id: item.id,
+        module: 'writing', activity: item.task_type, status: item.status,
+        at: item.evaluated_at || item.created_at });
+    }
+    for (const [key, activity] of [
+      ['speaking_task1_sessions', 'task1'], ['speaking_task2_sessions', 'task2'],
+      ['speaking_task3_sessions', 'task3'], ['speaking_task4_sessions', 'task4'],
+    ]) for (const item of state[key]) {
+      if (item.username === username && item.status === 'completed') facts.push({ id: item.id,
+        module: 'speaking', activity, status: item.status, at: item.completed_at });
+    }
+    for (const item of state.speaking_full_sessions) {
+      if (item.username === username && item.status === 'submitted') facts.push({ id: item.id,
+        module: 'speaking', activity: 'full', status: item.status, at: item.submitted_at,
+        hasRecording:hasCompletedOralRecording(item.responses) });
+    }
+    return structuredClone(facts);
+  }
+
+  function retainLearningRewardRows(username,rows){
+    state.learning_reward_checks ||= [];
+    const known=new Set(state.learning_reward_checks.filter(row=>row.username===username).map(rewardCheckKey));
+    let added=0;
+    for(const row of rows)if(!known.has(rewardCheckKey(row))){
+      state.learning_reward_checks.push({username,word:row.word,dimension:row.dimension,
+        sessionId:row.sessionId,at:row.at,contextId:row.contextId||null});
+      known.add(rewardCheckKey(row));added++;
+    }
+    return added;
+  }
+  function retainLearningRewardChecks(username,words){
+    return retainLearningRewardRows(username,rewardWordChecks(words));
+  }
+  async function getLearningRewardChecks(username){
+    return serializeCoordinatedMutation(async()=>{await load();
+      if(retainLearningRewardChecks(username,Object.values(state.word_progress[username]||{})))await persist();
+      return structuredClone((state.learning_reward_checks||[]).filter(row=>row.username===username)
+        .map(({username:owner,...row})=>row));
+    });
+  }
+
+  async function getReadingCompletedAttempts(username, { limit = 120 } = {}) {
+    return serializeCoordinatedMutation(async () => {
+      await load();
+      const boundedLimit = Math.min(120, Math.max(1, Number.isInteger(limit) ? limit : 120));
+      return state.module_attempts
+        .filter((attempt) => attempt.username === username && attempt.module === 'reading')
+        .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime()
+          || String(right.id).localeCompare(String(left.id)))
+        .slice(0, boundedLimit)
+        .map((attempt) => structuredClone(attempt));
+    });
+  }
+
+  async function upsertWordProgress(username, words, rewardChecks=[]) {
     await load();
     state.word_progress[username] ||= {};
     const now = Date.now();
@@ -5508,8 +6604,10 @@ export function createFileRepository(filePath, {
         item,
       );
       const stored = wordProgressStorageDto(candidate, now);
+      retainLearningRewardChecks(username,[item,state.word_progress[username][stored.word],stored].filter(Boolean));
       state.word_progress[username][stored.word] = stored;
     }
+    retainLearningRewardRows(username,rewardChecks);
     await persist();
     return { updated: words.length };
   }
@@ -5649,11 +6747,12 @@ export function createFileRepository(filePath, {
     }
   }
 
-  async function createSession(id, username, expiresAt) {
+  async function createSession(id, username, expiresAt, { verifiedLogin = false } = {}) {
     await load();
     if (!state.users[username]) throw new Error('USER_NOT_FOUND');
     removeExpiredSessions();
-    state.sessions[id] = { username, expires_at: Number(expiresAt), created_at: Date.now(), last_seen_at: Date.now(), revoked_at: null };
+    state.sessions[id] = { username, expires_at: Number(expiresAt), created_at: Date.now(),
+      last_seen_at: Date.now(), revoked_at: null, login_verified: verifiedLogin };
     await persist();
   }
 
@@ -5690,6 +6789,7 @@ export function createFileRepository(filePath, {
         state.adaptive_learning_skill_estimates[username] || [],
       );
       const identity = state.learner_identities.find((entry) => entry.username === username) || null;
+      const aisyLogin = state.aisy_password_credentials.find((entry) => entry.username === username)?.login;
       return structuredClone({
       exported_at: new Date().toISOString(),
       account: {
@@ -5697,6 +6797,7 @@ export function createFileRepository(filePath, {
         telegram_id: user.telegram_id ?? null,
         identity_provider: identity?.provider ?? null,
         identity_subject: identity?.subject ?? null,
+        ...(aisyLogin ? { aisy_login: aisyLogin } : {}),
         display_name: user.display_name ?? null,
         role: user.role || 'student',
         trial_used: Boolean(user.trial_used),
@@ -5704,6 +6805,7 @@ export function createFileRepository(filePath, {
         created_at: user.created ?? null,
       },
       progress: state.progress[username] || {},
+      ...writingLearningExport(username),
       privacy_consent: await getPrivacyConsent(username),
       subscription_events: state.subscription_events.filter((item) => item.username === username),
       subscription_entitlements: Object.entries(state.subscription_entitlements[username] || {}).map(([entitlement, period]) => ({ entitlement, ...period })),
@@ -5768,7 +6870,21 @@ export function createFileRepository(filePath, {
         .map(publicSpeakingCalibrationSample),
       generated_tasks: state.generated_tasks.filter((item) => item.username === username).map(({ request_hash, username: owner, ...item }) => item),
       module_attempts: state.module_attempts.filter((item) => item.username === username),
+      grammar_missions: state.grammar_missions.filter((item) => item.username === username)
+        .map(({ username: owner, requestDigest, requestId, ...item }) => {
+          const { serverToken, ...manifest } = item.manifest;
+          const { completionId, payloadDigest, ...receipt } = item.receipt || {};
+          return { ...item, manifest, receipt: item.receipt ? receipt : null,
+            detail: item.receipt && grammarMissionDetailExpired(item.receipt.acceptedAt,
+              grammarMissionNow()) ? null : item.detail,
+            recordedSupportKinds: item.recordedSupportKinds
+              ?? grammarMissionRecordedSupportKinds(item.detail) };
+        }),
+      grammar_objectives: state.grammar_objectives[username] || {},
+      grammar_participation: state.grammar_participation.filter((item) => item.username === username),
+      grammar_unlocks: state.grammar_unlocks.filter((item) => item.username === username),
       progress_summary: Object.values(state.progress_summary[username] || {}),
+      learning_reward_checks: (state.learning_reward_checks||[]).filter(row=>row.username===username).map(({username:owner,...row})=>row),
       word_progress: Object.values(state.word_progress[username] || {})
         .map(wordProgressExportDto)
         .sort((left, right) => left.word.localeCompare(right.word, 'en')),
@@ -5842,10 +6958,15 @@ export function createFileRepository(filePath, {
           : entry));
       }
       state.learner_identities = state.learner_identities.filter((entry) => entry.username !== username);
+      state.aisy_password_credentials = state.aisy_password_credentials.filter((entry) => entry.username !== username);
       delete state.users[username];
       delete state.progress[username];
       state.writing_attempts = state.writing_attempts.filter((item) => item.username !== username);
       state.writing_evaluation_aliases = state.writing_evaluation_aliases.filter((item) => item.username !== username);
+      for (const name of ['writing_learning_sessions', 'writing_learning_evidence',
+        'writing_learning_creations', 'writing_learning_events']) {
+        state[name] = state[name].filter((item) => item.username !== username);
+      }
       state.speaking_attempts = state.speaking_attempts.filter((item) => item.username !== username);
       state.speaking_task1_sessions = state.speaking_task1_sessions.filter((item) => item.username !== username);
       state.speaking_task2_sessions = state.speaking_task2_sessions.filter((item) => item.username !== username);
@@ -5872,6 +6993,13 @@ export function createFileRepository(filePath, {
       state.module_attempts = state.module_attempts.filter((item) => item.username !== username);
       delete state.progress_summary[username];
       delete state.word_progress[username];
+      state.grammar_missions = state.grammar_missions.filter((item) => item.username !== username);
+      delete state.grammar_objectives[username];
+      state.grammar_participation = state.grammar_participation.filter((item) => item.username !== username);
+      state.grammar_unlocks = state.grammar_unlocks.filter((item) => item.username !== username);
+      delete state.progress_summary[username];
+      delete state.word_progress[username];
+      state.learning_reward_checks=(state.learning_reward_checks||[]).filter(row=>row.username!==username);
       state.error_bank = state.error_bank.filter((item) => item.username !== username);
       state.ai_requests = state.ai_requests.filter((item) => item.username !== username);
       delete state.subscriptions[username];
@@ -5929,6 +7057,9 @@ export function createFileRepository(filePath, {
       for (const [id, session] of Object.entries(state.sessions)) {
         if (session.username === username) delete state.sessions[id];
       }
+      for (const [id, flow] of Object.entries(state.android_vk_login_flows || {})) {
+        if (flow.username === username) delete state.android_vk_login_flows[id];
+      }
       if (telegramId) {
         for (const [codeHash, entry] of Object.entries(state.auth_codes)) {
           if (String(entry.telegram_id) === telegramId) delete state.auth_codes[codeHash];
@@ -5949,9 +7080,19 @@ export function createFileRepository(filePath, {
     getUser,
     createUser,
     findOrCreateProviderUser,
+    getAisyPasswordCredential, hasAisyPasswordCredential, registerAisyPasswordUser,
+    linkAisyPasswordCredential, createAndroidAisySession,
     createOAuthTransaction,
     consumeOAuthTransaction,
     purgeOAuthTransactions,
+    createAndroidAuthFlow,
+    claimAndroidBrowserLaunch,
+    getAndroidAuthFlowByState,
+    completeAndroidAuthFlow,
+    redeemAndroidAuthFlow,
+    cancelAndroidAuthFlow,
+    purgeAndroidAuthFlows,
+    getAndroidSession,
     getProgress,
     saveProgress,
     mergeProgress,
@@ -6035,6 +7176,14 @@ export function createFileRepository(filePath, {
     markWritingEvaluationAmbiguous,
     finishWritingAttempt,
     getWritingAttempt,
+    getWritingLearningSession,
+    getWritingLearningSourceSession,
+    getWritingLearningCreationReplay,
+    getWritingLearningEvidence,
+    createWritingLearningSession,
+    mutateWritingLearningSession,
+    exportWritingLearningData,
+    getWritingCompletedAttempts,
     getWritingProgressSummary,
     createSpeakingAttempt,
     claimSpeakingEvaluation,
@@ -6103,6 +7252,8 @@ export function createFileRepository(filePath, {
     getCurrentAdaptiveDiagnostic,
     getAdaptiveDiagnostic,
     getAdaptiveDiagnosticCompletionReplay,
+    getAdaptiveDiagnosticHistory,
+    getAdaptiveDiagnosticResult,
     answerAdaptiveDiagnostic,
     completeAdaptiveDiagnostic,
     startEgeMockAttempt,
@@ -6127,10 +7278,31 @@ export function createFileRepository(filePath, {
     completeEgeMockWritingAssessmentItem,
     failEgeMockWritingAssessment,
     recordModuleAttempt,
+    getVocabularySessionAttempts,
+    getLearningRewardFacts,
+    getLearningRewardChecks,
+    issueGrammarMission,
+    bindGrammarMissionPlan,
+    completeGrammarMission,
+    abandonGrammarMission,
+    getGrammarMission,
+    getActiveGrammarMission,
+    getGrammarMissionReceipt,
+    getGrammarMissionPlanStatus,
+    getGrammarMissionPlanForBlock,
+    listPendingGrammarMissionPlanIntents,
+    settleGrammarMissionPlanIntent,
+    getGrammarMissionHistory,
+    getGrammarMissionDetail,
+    getGrammarMissionObjective,
+    getGrammarMissionFacts,
+    getGrammarMissionExposure,
+    purgeExpiredGrammarMissionDetails,
     recordModuleAttemptWithAdaptiveClaim,
     bindAdaptiveLearningServerAttempt,
     getModuleAttempt,
     getReadingCompletedAttempts,
+    commitFullReadingSubmission,
     upsertWordProgress,
     getWordProgress,
     upsertErrorBank,

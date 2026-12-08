@@ -9,12 +9,16 @@ import express from 'express';
 
 import { buildReadingReport, readingReportResponseSchema } from '../reading/report.js';
 import { createReadingRoutes } from '../routes/reading.js';
+import { createProgressRoutes } from '../routes/progress.js';
 import { createFileRepository } from '../storage/file-repository.js';
 import { READING_TASK10_SETS } from '../public/content/reading/task10-v1.js';
 import { READING_TASK11_SETS } from '../public/content/reading/task11-v1.js';
 import { READING_TASK12_18_SETS } from '../public/content/reading/task12-18-v1.js';
+import { READING_CATALOG_REVISION } from '../public/reading-catalog-contract.js';
+import { compileOpenApiSchema } from './support/openapi-schema-evaluator.js';
 import {
   assertReadingReportRepositoryContract,
+  readingFullSectionFixture,
   readingReportAttemptMetadata,
 } from './support/reading-report-contract.js';
 
@@ -38,7 +42,7 @@ function row({ id = crypto.randomUUID(), set, score, maxScore, createdAt, attemp
   };
 }
 
-function fullDetailRow({ attemptId, score, createdAt, durationMs }) {
+function fullDetailRow({ attemptId, score, createdAt, durationMs, metadata = {} }) {
   return {
     id: crypto.randomUUID(), username: 'owner', module: 'reading', activity: 'reading_detail',
     score, max_score: 13, duration_ms: durationMs, evidence_quality: 'client_reported',
@@ -49,6 +53,7 @@ function fullDetailRow({ attemptId, score, createdAt, durationMs }) {
       readingCefr: 'mixed', readingContentRef: 'builtin:reading:full:detail:v1',
       readingSetRefs: `${SETS.task11.id}@${SETS.task11.revision}|${SETS.task12_18.id}@${SETS.task12_18.revision}`,
       readingAttemptId: attemptId, readingSlice: 'detail', readingIndependent: true,
+      ...metadata,
     },
   };
 }
@@ -132,6 +137,45 @@ test('Reading report returns explicit insufficient-evidence states without inven
   assert.doesNotMatch(JSON.stringify(report), /навык (?:уже )?освоен|доказано мастерство/iu);
 });
 
+function savedChoiceMetadata(answers) {
+  return { readingCatalogRevision: READING_CATALOG_REVISION, readingAnswers: answers.map((value) => value ?? '-').join('') };
+}
+
+test('Reading report reopens full work only from both persisted slices with canonical choices', async () => {
+  const attemptId = `reading-full-${crypto.randomUUID()}`;
+  const createdAt = '2026-08-03T09:00:00.000Z';
+  const gist = SETS.task10.task.answers;
+  const gaps = SETS.task11.task.answers;
+  const detail = SETS.task12_18.task.questions.map((question) => question.answer);
+  detail[6] = (detail[6] + 1) % 4;
+  const gistRow = row({ set: SETS.task10, score: 7, maxScore: 7, createdAt,
+    attemptId, durationMs: 42_000, metadata: savedChoiceMetadata(gist) });
+  const detailRow = fullDetailRow({ attemptId, score: 12, createdAt, durationMs: 78_000,
+    metadata: savedChoiceMetadata([...gaps, ...detail]) });
+  const report = buildReadingReport({ rows: [detailRow, gistRow] });
+  assert.equal(readingReportResponseSchema.safeParse(report).success, true);
+  const specification = await fs.readFile(new URL('../docs/openapi.yaml', import.meta.url), 'utf8');
+  const validate = compileOpenApiSchema(specification, 'ReadingReport');
+  assert.equal(validate(report), true, JSON.stringify(validate.errors));
+  assert.deepEqual(report.base.recentAttempts[0].work, {
+    attemptId, catalogRevision: READING_CATALOG_REVISION, durationMs: 120_000,
+    sets: [SETS.task10, SETS.task11, SETS.task12_18].map(({ id, revision, kind }, index) => ({
+      id, revision, kind, answers: [gist, gaps, detail][index],
+    })),
+  });
+  assert.deepEqual(buildReadingReport({ rows: [gistRow] }).base.recentAttempts, []);
+  for (const metadata of [
+    { ...detailRow.metadata, readingCatalogRevision: READING_CATALOG_REVISION + 1 },
+    { ...detailRow.metadata, readingAnswers: `${detailRow.metadata.readingAnswers.slice(0, -1)}7` },
+    { ...detailRow.metadata, readingAnswers: detailRow.metadata.readingAnswers.slice(1) },
+    { ...detailRow.metadata, readingAnswers: '-'.repeat(13) },
+  ]) {
+    const [attempt] = buildReadingReport({ rows: [gistRow, { ...detailRow, metadata }] }).base.recentAttempts;
+    assert.equal(attempt.score, 19, 'the persisted score still belongs to the report');
+    assert.equal(Object.hasOwn(attempt, 'work'), false, 'unreconstructable work has no history action');
+  }
+});
+
 test('file repository exposes the same bounded owner-isolated Reading attempt seam as PostgreSQL', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'easyboost-reading-report-repository-'));
   const repository = createFileRepository(path.join(directory, 'data.json'));
@@ -169,15 +213,22 @@ test('single Reading report endpoint keeps Base useful and gates expanded scope 
   await repository.setEntitlement(expired, 'voice_tutor', {
     startsAt: new Date('2026-07-01T00:00:00.000Z'), endsAt: new Date('2026-08-01T00:00:00.000Z'),
   });
+  const baseChoices = SETS.task10.task.answers.slice();
+  [baseChoices[5], baseChoices[6]] = [baseChoices[6], baseChoices[5]];
+  const recordedIds = {};
   for (const username of [base, premium]) {
     const id = crypto.randomUUID();
+    recordedIds[username] = id;
     await repository.recordModuleAttempt(username, {
       id, module: 'reading', activity: 'reading_headings', score: 5, maxScore: 7,
-      durationMs: 70_000, metadata: readingReportAttemptMetadata(SETS.task10, id),
+      durationMs: 70_000, metadata: {
+        ...readingReportAttemptMetadata(SETS.task10, id), ...(username === base ? savedChoiceMetadata(baseChoices) : {}),
+      },
     });
   }
   const app = express();
   app.use(express.json());
+  app.use(createProgressRoutes({ authentication: authentication(), db: repository }));
   app.use(createReadingRoutes({
     authentication: authentication(), db: repository, now: () => new Date(NOW),
     voiceTutorLimits: { dailySeconds: 600, monthlySeconds: 7_200, sessionSeconds: 300 },
@@ -192,6 +243,11 @@ test('single Reading report endpoint keeps Base useful and gates expanded scope 
     `http://127.0.0.1:${server.address().port}/api/v1/reading/report?scope=${scope}${suffix}`,
     { headers: username ? { 'X-Test-User': username, 'X-EasyBoost-Expected-Owner': expectedOwner } : {} },
   );
+  const submit = (username, slice, owner = username) => fetch(
+    `http://127.0.0.1:${server.address().port}/api/v1/module-attempts`,
+    { method: 'POST', headers: { 'X-Test-User': username, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...slice, owner }) },
+  );
   try {
     assert.equal((await request('', 'base')).status, 401);
     const baseResponse = await request(base, 'base');
@@ -202,13 +258,52 @@ test('single Reading report endpoint keeps Base useful and gates expanded scope 
     assert.equal(baseBody.scope, 'base');
     assert.equal(Object.hasOwn(baseBody, 'expanded'), false);
     assert.equal(baseBody.base.accuracy.percent, 71);
+    assert.deepEqual(baseBody.base.recentAttempts[0].work, {
+      attemptId: recordedIds[base], catalogRevision: READING_CATALOG_REVISION, durationMs: 70_000,
+      sets: [{ id: SETS.task10.id, revision: SETS.task10.revision, kind: 'task10', answers: baseChoices }],
+    });
 
     const forged = await request(base, 'expanded', '&premium=true&voice_tutor=true');
     assert.equal(forged.status, 403);
     assert.equal((await forged.json()).error.code, 'READING_PREMIUM_REQUIRED');
     const premiumResponse = await request(premium, 'expanded');
     assert.equal(premiumResponse.status, 200);
-    assert.equal((await premiumResponse.json()).scope, 'expanded');
+    const premiumBody = await premiumResponse.json();
+    assert.equal(premiumBody.scope, 'expanded');
+    assert.equal(Object.hasOwn(premiumBody.base.recentAttempts[0], 'work'), false);
+    assert.doesNotMatch(JSON.stringify(premiumBody), new RegExp(recordedIds[base], 'u'));
+
+    const participation = readingFullSectionFixture(SETS);
+    const [gist, detail] = participation.slices;
+    const { readingIncomplete: _marker, ...unmarked } = detail.metadata;
+    assert.equal((await submit(premium, gist, base)).status, 409);
+    for (const invalid of [
+      { ...detail, metadata: unmarked },
+      { ...gist, adaptiveExecutionClaim: 'a'.repeat(43) },
+      { ...gist, metadata: { ...gist.metadata, readingIndependent: true } },
+      { ...gist, metadata: { ...gist.metadata, rewardKind: 'full_section' } },
+      { ...gist, metadata: { ...gist.metadata, adaptive_session_id: 'any-session', adaptive_block_id: 'any-block' } },
+      { ...gist, score: 6 },
+    ]) assert.equal((await submit(base, invalid)).status, 400);
+    assert.equal((await submit(base, gist)).status, 201);
+    assert.equal((await submit(base, gist)).status, 200);
+    const beforeBoth = await (await request(base, 'base')).json();
+    assert.equal(beforeBoth.evidence.participationAttempts, undefined);
+    assert.equal((await submit(base, detail)).status, 201);
+    assert.equal((await submit(base, detail)).status, 200);
+    const reported = await (await request(base, 'base')).json();
+    const reopened = reported.base.recentAttempts.find((entry) => entry.work?.attemptId === participation.attemptId);
+    assert.equal(reported.evidence.participationAttempts, 1);
+    assert.deepEqual(reported.base.accuracy, baseBody.base.accuracy);
+    assert.equal(reopened.incomplete, true);
+    assert.equal(reopened.independent, false);
+    assert.deepEqual(reopened.work.sets.map((set) => set.answers), participation.answers);
+    const specification = await fs.readFile(new URL('../docs/openapi.yaml', import.meta.url), 'utf8');
+    const validate = compileOpenApiSchema(specification, 'ReadingReport');
+    assert.equal(validate(reported), true, JSON.stringify(validate.errors));
+    const unrelated = await (await request(premium, 'base')).json();
+    assert.equal(unrelated.evidence.participationAttempts, undefined);
+    assert.doesNotMatch(JSON.stringify(unrelated), new RegExp(participation.attemptId, 'u'));
 
     await repository.revokeEntitlement(premium, 'voice_tutor', 999, { now: NOW });
     const revoked = await request(premium, 'expanded');

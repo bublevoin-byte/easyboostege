@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import { chromium } from 'playwright';
 import { getDiagnosticItem } from '../adaptive-learning/diagnostic-catalog.js';
 import { EGE_SKILL_TAXONOMY } from '../adaptive-learning/profile.js';
+import { createReleaseServerEnvironment } from './aisy-learner-release-safety.js';
 
 const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
 const serverPath = fileURLToPath(new URL('../server.js', import.meta.url));
@@ -103,9 +104,10 @@ async function returningLearnerContext(browser, options = {}) {
 
 async function openProgress(page) {
   await page.locator('#scr1.on').waitFor({ state: 'visible', timeout: 5_000 });
-  await page.getByRole('navigation', { name: 'Основные разделы' })
-    .getByRole('button', { name: 'Прогресс', exact: true }).press('Enter');
-  await page.locator('#scr10.on').waitFor({ state: 'visible', timeout: 5_000 });
+  await page.locator('#aisy-shell-profile').click();
+  await page.locator('#scr11.on').waitFor({ state: 'visible' });
+  await page.locator('#profile_adaptive_plan').click();
+  await page.locator('#aisy-plan.on').waitFor({ state: 'visible', timeout: 5_000 });
   await page.locator('#adaptive_plan:not([hidden])').waitFor({ state: 'visible', timeout: 5_000 });
 }
 
@@ -304,8 +306,7 @@ async function runAdaptiveDiagnosticE2E() {
     const output = [];
     child = spawn(process.execPath, [serverPath], {
       cwd: projectDirectory,
-      env: {
-        ...process.env,
+      env: createReleaseServerEnvironment({
         NODE_ENV: 'test',
         PORT: String(port),
         APP_URL: baseUrl,
@@ -321,8 +322,9 @@ async function runAdaptiveDiagnosticE2E() {
         GROQ_API_KEY: '',
         GROQ_ENABLED: 'false',
         VOICE_TUTOR_ENABLED: 'false',
-      },
+      }),
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     child.stdout.on('data', (chunk) => output.push(chunk.toString()));
     child.stderr.on('data', (chunk) => output.push(chunk.toString()));
@@ -373,14 +375,14 @@ async function runAdaptiveDiagnosticE2E() {
     await progressEntry.focus();
     await progressEntry.press('Enter');
     await page.locator('#scr10.on').waitFor({ state: 'visible', timeout: 5_000 });
-    await page.locator('#adaptive_plan:not([hidden])').waitFor({ state: 'visible', timeout: 5_000 });
-    await page.locator('#adaptive_access[data-tier="active"]').waitFor({ state: 'visible', timeout: 5_000 });
+    assert.equal(await page.locator('#adaptive_plan').isVisible(), false, 'the plan is a separate route from Progress');
     await page.evaluate(() => window.tab('scr11'));
     const profileEntry = page.locator('#profile_adaptive_plan');
     await profileEntry.waitFor({ state: 'visible', timeout: 5_000 });
     await profileEntry.focus();
     await profileEntry.press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'adaptive_plan_title');
+    await page.locator('#aisy-plan.on #adaptive_access[data-tier="active"]').waitFor({ state: 'visible', timeout: 5_000 });
 
     commercialContext = await returningLearnerContext(browser, {
       serviceWorkers: 'block', viewport: { width: 375, height: 812 }, reducedMotion: 'reduce',
@@ -400,6 +402,10 @@ async function runAdaptiveDiagnosticE2E() {
     await commercialProgressEntry.focus();
     assert.notEqual(await commercialProgressEntry.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
     await commercialProgressEntry.press('Enter');
+    await commercialPage.locator('#scr10.on').waitFor({ state: 'visible' });
+    await commercialPage.locator('#aisy-shell-profile').click();
+    await commercialPage.locator('#scr11.on').waitFor({ state: 'visible' });
+    await commercialPage.locator('#profile_adaptive_plan').click();
     await commercialPage.locator('#adaptive_plan:not([hidden])').waitFor({ state: 'visible', timeout: 5_000 });
     await commercialPage.locator('#adaptive_access[data-tier="active"]').waitFor({ state: 'visible', timeout: 5_000 });
     assert.equal(await commercialPage.getByRole('heading', { name: 'Мой план подготовки' }).count(), 1);
@@ -411,8 +417,8 @@ async function runAdaptiveDiagnosticE2E() {
     const responsiveState = await commercialPage.evaluate(() => ({
       viewport: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth,
-      screenWidth: document.getElementById('scr10').scrollWidth,
-      screenClientWidth: document.getElementById('scr10').clientWidth,
+      screenWidth: document.getElementById('aisy-plan').scrollWidth,
+      screenClientWidth: document.getElementById('aisy-plan').clientWidth,
       animationDuration: getComputedStyle(document.getElementById('asya-launcher')).transitionDuration,
     }));
     assert.deepEqual({
@@ -628,6 +634,13 @@ async function runAdaptiveDiagnosticE2E() {
     await adjustmentPage.waitForFunction(() => document.activeElement?.id === 'adaptive_session_start');
     assert.equal(await adjustmentPage.getByText('Почему изменить блок?', { exact: true }).count(), 0);
 
+    await page.locator('#adaptive_exam_year').selectOption('2028');
+    await page.locator('#adaptive_exam_date').fill('2028-05-20');
+    assert.equal(await page.locator('#adaptive_exam_year').inputValue(), '2028');
+    await page.locator('#adaptive_exam_year').selectOption('2027');
+    assert.equal(await page.locator('#adaptive_exam_date').inputValue(), '', 'changing the year must ask for a chosen day instead of inventing one');
+    await page.locator('[data-goal-score="90"]').press('Enter');
+    assert.equal(await page.locator('#adaptive_target_score').inputValue(), '90');
     await page.locator('#adaptive_target_score').fill('85');
     await page.locator('#adaptive_exam_date').fill('2027-06-01');
     await page.locator('#adaptive_weekly_minutes').fill('300');
@@ -639,29 +652,33 @@ async function runAdaptiveDiagnosticE2E() {
     const goalResponse = await goalResponsePromise;
     assert.equal(goalResponse.status(), 201);
     const goalResult = await goalResponse.json();
+    assert.deepEqual(Object.keys(goalResponse.request().postDataJSON()).sort(), ['examDate', 'targetExam', 'targetScore', 'weeklyMinutes']);
+    assert.equal(await page.locator('#adaptive_exam_year').inputValue(), '2027');
     assert.equal(goalResult.plan.revision, 1);
     await page.locator('#adaptive_forecast:not([hidden])').waitFor({ state: 'visible', timeout: 5_000 });
-    assert.match(await page.locator('#adaptive_forecast_range').innerText(), /Ориентир: \d+–\d+ баллов/u);
-    assert.match(await page.locator('#adaptive_forecast_confidence').innerText(), /не обещание результата/u);
+    assert.match(await page.locator('#adaptive_forecast_range').innerText(), /Цель: 85\+ баллов.*Прогноз ЕГЭ пока не подтверждён/u);
+    assert.doesNotMatch(await page.locator('#adaptive_forecast_range').innerText(), /Ориентир: \d+–\d+ баллов/u);
+    assert.match(await page.locator('#adaptive_forecast_confidence').innerText(), /пока предварительное/u);
     assert.equal(await page.locator('#adaptive_weekly_allocation > div').count(), 6);
 
     await context.setOffline(true);
-    await page.evaluate(() => { window.tab('scr1'); window.tab('scr10'); });
+    await page.evaluate(() => { window.tab('scr1'); window.tab('aisy-plan'); });
     await page.locator('#adaptive_plan[data-mode="offline_read_only"]').waitFor({
       state: 'visible', timeout: 5_000,
     });
     assert.match(await page.locator('#adaptive_goal_notice').innerText(), /только для просмотра/u);
     assert.equal(await page.locator('#adaptive_goal_form input:enabled').count(), 0);
+    assert.equal(await page.locator('#adaptive_exam_year').isEnabled(), false);
     assert.equal(await page.locator('#adaptive_plan button:enabled').count(), 0);
     assert.equal(await page.locator('#adaptive_forecast').isVisible(), true);
     await context.setOffline(false);
-    await page.evaluate(() => { window.tab('scr1'); window.tab('scr10'); });
+    await page.evaluate(() => { window.tab('scr1'); window.tab('aisy-plan'); });
     await page.locator('#adaptive_plan[data-mode="online"]').waitFor({ state: 'visible', timeout: 5_000 });
     assert.equal(await page.locator('#adaptive_target_score').isEnabled(), true);
 
     const startButton = page.locator('#adaptive_diagnostic_start');
     await startButton.waitFor({ state: 'visible', timeout: 5_000 });
-    assert.match(await page.locator('#adaptive_plan').innerText(), /Точное время и предел заданий появятся после старта/u);
+    assert.match(await page.locator('#adaptive_plan').innerText(), /обычно около 15 минут, до 12 вопросов/u);
     await startButton.focus();
     const startResponsePromise = page.waitForResponse((response) => (
       response.request().method() === 'POST'
@@ -679,7 +696,7 @@ async function runAdaptiveDiagnosticE2E() {
     ));
     assert.match(await page.locator('#adaptive_diagnostic_timing').innerText(), /20 минут после старта/u);
     assert.equal(await page.locator('#adaptive_diagnostic_progress').getAttribute('max'), '12');
-    assert.equal(await page.locator('#adaptive_diagnostic_progress_label').innerText(), '0 из 12');
+    assert.equal(await page.locator('#adaptive_diagnostic_progress_label').innerText(), 'Сохранено 0 ответов · не больше 12');
     const diagnosticId = started.diagnostic.id;
     const initialItemId = started.item.id;
 
@@ -804,6 +821,8 @@ async function runAdaptiveDiagnosticE2E() {
     await page.waitForFunction(() => document.activeElement?.id === 'adaptive_diagnostic_title');
     assert.equal(await page.locator('#adaptive_diagnostic_form').isHidden(), true);
     assert.equal(await startButton.isHidden(), true);
+    assert.equal(await page.locator('#adaptive_session_composer').isVisible(), false);
+    await page.locator('#adaptive_diagnostic_next').press('Enter');
 
     const current = await browserApiRequest(page, '/api/v1/adaptive-learning/diagnostics/current');
     assert.equal(current.status, 200);
@@ -1018,7 +1037,7 @@ async function runAdaptiveDiagnosticE2E() {
       advanceResult.profileChange.evidenceSourceCountBefore + 1,
     );
     assert.ok(advanceResult.planChange.planRevisionAfter > advanceResult.planChange.planRevisionBefore);
-    await page.locator('#scr10.on').waitFor({ state: 'visible', timeout: 5_000 });
+    await page.locator('#aisy-plan.on').waitFor({ state: 'visible', timeout: 5_000 });
     await page.locator('#adaptive_session_blocks li[data-state="completed"]').waitFor({
       state: 'visible', timeout: 5_000,
     });
@@ -1189,7 +1208,7 @@ async function runAdaptiveDiagnosticE2E() {
     assert.equal(examAdvance.completedBlock.activityId, examBlock.activityId);
     assert.equal(examAdvance.completedBlock.evidenceQuality, 'client_reported');
     assert.equal(examAdvance.completedBlock.evidenceContext, 'exam_practice');
-    await examPage.locator('#scr10.on').waitFor({ state: 'visible', timeout: 5_000 });
+    await examPage.locator('#aisy-plan.on').waitFor({ state: 'visible', timeout: 5_000 });
     await examPage.waitForFunction(() => {
       const button = document.getElementById('adaptive_session_start');
       return button && !button.hidden && !button.disabled
@@ -1297,9 +1316,9 @@ async function runAdaptiveDiagnosticE2E() {
     await writerPage.getByText('Изолированный браузерный разбор готов').waitFor({ state: 'visible' });
     const returnFromWriting = writerPage.locator('#adaptive_writing_return');
     await returnFromWriting.waitFor({ state: 'visible', timeout: 5_000 });
-    assert.equal(await writerPage.locator('#scr10.on').count(), 0);
+    assert.equal(await writerPage.locator('#aisy-plan.on').count(), 0);
     await returnFromWriting.press('Enter');
-    await writerPage.locator('#scr10.on').waitFor({ state: 'visible', timeout: 5_000 });
+    await writerPage.locator('#aisy-plan.on').waitFor({ state: 'visible', timeout: 5_000 });
     await writerPage.waitForFunction(() => {
       const button = document.getElementById('adaptive_session_start');
       return button && !button.hidden && !button.disabled
@@ -1315,34 +1334,6 @@ async function runAdaptiveDiagnosticE2E() {
     const writerFinish = await writerFinishResponse.json();
     assert.equal(writerFinish.summary.completedWork[0].evidenceQuality, 'server_verified_assisted');
     assert.equal(writerFinish.summary.completedWork[0].evidenceContext, 'ai_assisted_review');
-    await writerPage.locator('#adaptive_deep_diagnostic_start').waitFor({ state: 'visible' });
-    await writerPage.evaluate(() => {
-      const section = document.getElementById('adaptive_diagnostic');
-      const title = document.getElementById('adaptive_diagnostic_title');
-      const restart = document.getElementById('adaptive_diagnostic_start');
-      section.hidden = false;
-      title.textContent = 'Глубокая диагностика';
-      restart.hidden = false;
-      restart.dataset.diagnosticDepth = 'deep';
-    });
-    assert.match(await writerPage.locator('#adaptive_diagnostic_title').innerText(), /Глубокая/u);
-    const deepRestartResponsePromise = writerPage.waitForResponse((response) => (
-      response.request().method() === 'POST'
-        && response.url().endsWith('/api/v1/adaptive-learning/diagnostics/start')
-    ));
-    await writerPage.evaluate(() => {
-      const restart = document.getElementById('adaptive_diagnostic_start');
-      restart.dataset.diagnosticDepth = 'deep';
-      restart.focus();
-      restart.click();
-    });
-    const deepRestartResponse = await deepRestartResponsePromise;
-    assert.equal(deepRestartResponse.request().postDataJSON().depth, 'deep');
-    assert.equal(deepRestartResponse.status(), 201);
-    assert.equal((await deepRestartResponse.json()).diagnostic.depth, 'deep');
-    await writerPage.waitForFunction(() => (
-      document.activeElement?.matches('input[name="adaptive_diagnostic_choice"]')
-    ));
     const reportResponsePromise = writerPage.waitForResponse((response) => (
       response.url().endsWith('/api/v1/adaptive-learning/reports/detailed')
     ));
@@ -1357,6 +1348,32 @@ async function runAdaptiveDiagnosticE2E() {
     assert.ok(await writerPage.locator('#adaptive_report_rows tr').count() >= 1);
     assert.match(await writerPage.locator('#adaptive_orientation').innerText(), /Примерный языковой ориентир/u);
     assert.match(await writerPage.locator('#adaptive_report_disclaimer').innerText(), /неофициальный.*не сертификат.*не официальный результат/u);
+    await writerPage.locator('#adaptive_deep_diagnostic_start').waitFor({ state: 'visible' });
+    const deepStartPromise = writerPage.waitForResponse(response => response.request().method() === 'POST'
+      && response.url().endsWith('/api/v1/adaptive-learning/diagnostics/start'));
+    await writerPage.locator('#adaptive_deep_diagnostic_start').press('Enter');
+    const deepStarted = await deepStartPromise;
+    assert.equal(deepStarted.request().postDataJSON().depth, 'deep');
+    assert.equal(deepStarted.status(), 201);
+    const deepPayload = await deepStarted.json();
+    assert.equal(deepPayload.diagnostic.depth, 'deep');
+    await writerPage.waitForFunction(() => document.activeElement?.matches('input[name="adaptive_diagnostic_choice"]'));
+    assert.equal(await writerPage.locator('#adaptive_detailed_report').isVisible(), false, 'the report does not compete with the active diagnostic');
+    // Exercise the authoritative expiry response contract, then verify the learner's explicit restart preserves depth.
+    await writerPage.route('**/api/v1/adaptive-learning/diagnostics/*/answers', route => route.fulfill({
+      status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'DIAGNOSTIC_TIME_EXPIRED' } }),
+    }), { times: 1 });
+    await writerPage.locator('input[name="adaptive_diagnostic_choice"]').first().check();
+    await writerPage.locator('#adaptive_diagnostic_form button[type="submit"]').press('Enter');
+    await writerPage.locator('#adaptive_diagnostic[data-state="expired"]').waitFor();
+    assert.equal(await writerPage.locator('#adaptive_diagnostic_form').isVisible(), false);
+    assert.equal(await writerPage.locator('#adaptive_diagnostic_start').getAttribute('data-diagnostic-depth'), 'deep');
+    const deepRestartPromise = writerPage.waitForResponse(response => response.request().method() === 'POST'
+      && response.url().endsWith('/api/v1/adaptive-learning/diagnostics/start'));
+    await writerPage.locator('#adaptive_diagnostic_start').press('Enter');
+    const deepRestart = await deepRestartPromise;
+    assert.equal(deepRestart.request().postDataJSON().depth, 'deep');
+    assert.ok(deepRestart.ok(), 'the test server may return the still-live attempt because its clock was not changed');
     assert.ok(providerCalls.length >= 1);
     assert.equal(blockedExternalUrls.some((url) => /x\.ai|groq|openai/u.test(url)), false);
     console.log('adaptive e2e: diagnostic plus client module, exam launch and exact writing execution passed');

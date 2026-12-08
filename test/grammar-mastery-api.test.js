@@ -333,6 +333,38 @@ test('grammar mastery API owns time/revision and generic progress cannot forge c
     session: practiceSession('00000000-0000-4000-8000-000000000011'),
   };
   try {
+    const typedOwner = await repository.createTelegramUser(8_811_415, 'Grammar Typed Owner');
+    const typedSession = practiceSession('70d62d84-c246-46b9-a97f-b49948915d43', { topicId: 2, assisted: true });
+    const typedOutcome = typedSession.items.find((item) => item.type === 'input');
+    const typedItem = GRAMMAR_CATALOG.bank[2].f.find((item) => item.id === typedOutcome.id);
+    assert.equal(typedItem.diagnosticModel, 'text-triage-v2');
+    typedOutcome.correct = false;
+    const typedEvent = { ...event, id: typedSession.id, assisted: true,
+      typeScores: scoresFromSession(typedSession), session: typedSession };
+    const requestBody = { topicId: 2, event: typedEvent };
+    const openapi = await fs.readFile(new URL('../docs/openapi.yaml', import.meta.url), 'utf8');
+    const apiContract = compileOpenApiSchema(openapi, 'GrammarMasteryEventRequest');
+    const submit = (body) => request(baseUrl, typedOwner, '/api/v1/grammar/mastery-events', body);
+    for (const amend of [
+      (outcome) => { outcome.id = 'core.g.2.f.99999'; },
+      (outcome) => { outcome.confusionPair = 'past_simple__present_perfect'; },
+      (outcome) => { outcome.transferStatus = 'due_next_session'; },
+      (outcome, items) => { items.unshift(...items.splice(items.indexOf(outcome), 1)); outcome.transfer = true; },
+      (outcome, items) => { outcome.correct = true; items.find((item) => item.type === 'choice').correct = false; },
+    ]) {
+      const denied = structuredClone(requestBody);
+      const items = denied.event.session.items;
+      amend(items.find((item) => item.id === typedOutcome.id), items);
+      denied.event.typeScores = scoresFromSession(denied.event.session);
+      assert.equal((await submit(denied)).status, 400, 'a generic typed miss cannot invent evidence or a transfer');
+    }
+    const typedAccepted = await submit(requestBody);
+    assert.equal(typedAccepted.status, 201, 'real unclassified typed feedback completes a bounded assisted session');
+    assert.equal(apiContract(requestBody), true, 'OpenAPI accepts the same unclassified typed outcome as the API');
+    assert.equal(typedAccepted.body.record.stage, 'not_started');
+    assert.deepEqual(typedAccepted.body.record.masteryHistory.at(-1).session.items, typedSession.items);
+    assert.equal((await submit(requestBody)).body.replay, true);
+
     const missingOwnerRead = await request(baseUrl, owner, '/api/v1/progress', undefined, null);
     assert.equal(missingOwnerRead.status, 400);
     assert.equal(missingOwnerRead.body.error.code, 'EXPECTED_OWNER_REQUIRED');

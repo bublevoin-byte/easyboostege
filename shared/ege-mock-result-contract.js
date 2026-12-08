@@ -2,6 +2,24 @@ import {
   EGE_MOCK_FORECAST_POLICY,
   EGE_MOCK_RESULT_PRIMARY_MAXIMUM,
 } from './ege-mock-forecast-policy.js';
+import { isSpeakingTextEstimateReview, isSpeakingTextEstimateScored } from './speaking-estimate-contract.js';
+
+export function speakingPreliminaryMatchesReviews(preliminary, items) {
+  if (!preliminary || !Array.isArray(items)
+    || Object.keys(preliminary).sort().join(',') !== 'assessedTaskTypes,assessmentMode,complete,maximum,score'
+    || preliminary.maximum !== 19 || preliminary.assessmentMode !== 'transcript_only'
+    || !Array.isArray(preliminary.assessedTaskTypes)) return false;
+  const candidates = items.filter((item) => item?.review?.scoringVersion === 'speaking-text-estimate-v1');
+  if (!candidates.length || candidates.some((item) => !isSpeakingTextEstimateReview(item.review)
+    || item.review.taskType !== (item.taskType ?? item.position - 38))) return false;
+  const reviews = candidates.map((item) => item.review);
+  const scored = reviews.filter((review) => isSpeakingTextEstimateScored(review));
+  const types = scored.map((review) => review.taskType).sort((a, b) => a - b);
+  if (new Set(types).size !== types.length) return false;
+  const score = scored.length ? scored.reduce((sum, review) => sum + review.got, 0) : null;
+  return preliminary.score === score && preliminary.complete === (types.length === 3)
+    && JSON.stringify(preliminary.assessedTaskTypes) === JSON.stringify(types);
+}
 
 export {
   EGE_MOCK_FORECAST_POLICY,
@@ -91,6 +109,7 @@ export function egeMockResultSkillForPosition(position) {
 function projectionMatchesCanonicalSection(canonical, projection, sectionId, positions) {
   const section = canonical?.sections?.find((candidate) => candidate?.id === sectionId);
   if (!section || !projection || section.status !== projection.status) return false;
+  if (sectionId === 'speaking' && !fieldsMatch(section, projection, ['preliminary'])) return false;
   const projectedItems = Array.isArray(projection.items)
     ? projection.items : Object.values(projection.items || {});
   const projectedPositions = new Set(projectedItems.map(({ position }) => position));
@@ -102,15 +121,20 @@ function projectionMatchesCanonicalSection(canonical, projection, sectionId, pos
       || canonicalItem.status !== projected.status
       || canonicalItem.score !== projected.score
       || (sectionId === 'writing' && projected.status === 'completed'
-        && !fieldsMatch(projected, canonicalItem, ['criteria', 'feedback', 'evidence']))) return false;
+        && !fieldsMatch(projected, canonicalItem, ['criteria', 'feedback', 'evidence']))
+      || (sectionId === 'speaking' && ['feedback_only', 'estimated', 'not_assessed'].includes(projected.status)
+        && !fieldsMatch(projected, canonicalItem,
+          ['assessmentMode', 'pronunciationAssessed', 'criteria', 'feedback', 'review',
+            'scoringVersion', 'methodicallyValidated', 'masteryEligible', 'warning']))) return false;
   }
   const requiredPositions = positions.filter((position) => {
     const item = canonical.items?.[position - 1];
-    return item?.status === 'completed' || item?.score != null;
+    return ['completed', 'feedback_only', 'estimated', 'not_assessed'].includes(item?.status) || item?.score != null;
   });
   if (!requiredPositions.every((position) => projectedPositions.has(position))) return false;
-  if (projection.status !== 'completed') return true;
-  return projection.score === section.score
+  if (!['completed', 'feedback_only', 'preliminary'].includes(projection.status)) return true;
+  return (['feedback_only', 'preliminary'].includes(projection.status) ? projection.score === null
+    : projection.score === section.score)
     && projectedItems.length === positions.length
     && projectedPositions.size === positions.length
     && positions.every((position) => projectedPositions.has(position));
@@ -122,8 +146,15 @@ export function egeMockCanonicalSectionStatusesMatchItems(canonical) {
     const items = canonical.items.filter((item) => item?.section === section?.id);
     if (!items.length) return false;
     const unscored = items.filter((item) => item.score == null);
-    const expected = unscored.length ? unscored[0].status : 'completed';
-    return section.status === expected && unscored.every((item) => item.status === expected);
+    const unfinished = unscored.filter((item) => !['feedback_only', 'estimated',
+      ...(section.id === 'speaking' && section.preliminary ? ['not_assessed'] : [])].includes(item.status));
+    const expected = unfinished.length ? unfinished[0].status
+      : items.some((item) => item.status === 'estimated') ? 'preliminary'
+        : unscored.length ? 'feedback_only' : 'completed';
+    const hasEstimate = items.some((item) => item.review?.scoringVersion === 'speaking-text-estimate-v1');
+    return section.status === expected && unfinished.every((item) => item.status === expected)
+      && (section.id !== 'speaking' || (!hasEstimate && section.preliminary === undefined)
+        || (hasEstimate && speakingPreliminaryMatchesReviews(section.preliminary, items)));
   });
 }
 
@@ -160,7 +191,9 @@ function speakingItemsMatch(left, right) {
   const leftItems = Object.values(left?.items || {});
   const rightItems = new Map(Object.values(right?.items || {})
     .map((item) => [item?.position, item]));
-  const fields = ['position', 'maximum', 'status', 'score', 'mode', 'scoreKind', 'errorCode'];
+  const fields = ['position', 'maximum', 'status', 'score', 'mode', 'scoreKind', 'errorCode',
+    'assessmentMode', 'pronunciationAssessed', 'criteria', 'feedback', 'review', 'scoringVersion',
+    'methodicallyValidated', 'masteryEligible', 'warning'];
   return leftItems.length === rightItems.size
     && leftItems.every((item) => fieldsMatch(item, rightItems.get(item?.position), fields));
 }
@@ -175,9 +208,10 @@ export function egeMockAvailableResultMatchesComposite(envelope) {
   if (envelope?.available !== true || !egeMockCompositeResultMatchesCanonical(envelope.result)) return false;
   const writingStatus = envelope.result.writing.status;
   const speakingStatus = envelope.result.speaking.status;
-  const completed = writingStatus === 'completed' && speakingStatus === 'completed';
+  const completed = writingStatus === 'completed'
+    && ['completed', 'feedback_only', 'preliminary'].includes(speakingStatus);
   const assessmentFields = [
-    'status', 'mode', 'scoreKind', 'warning', 'label', 'retryAllowed', 'retryCount',
+    'status', 'mode', 'scoreKind', 'warning', 'label', 'retryAllowed', 'retryCount', 'preliminary',
   ];
   return fieldsMatch(envelope.writingAssessment, envelope.result.writing,
     ['status', 'assessmentRevision'])

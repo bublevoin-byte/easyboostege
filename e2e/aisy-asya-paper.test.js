@@ -56,8 +56,9 @@ async function asyaMetrics(page) {
         width: document.documentElement.scrollWidth,
         height: document.documentElement.scrollHeight,
       },
-      frame: { left: frameRect.left, right: frameRect.right, width: frameRect.width },
+      frame: { left: frameRect.left, right: frameRect.right, width: frameRect.width, height: frameRect.height },
       panel: {
+        top: panelRect.top,
         left: panelRect.left,
         right: panelRect.right,
         bottom: panelRect.bottom,
@@ -78,13 +79,14 @@ async function asyaMetrics(page) {
       microphone: {
         width: microphoneRect.width,
         height: microphoneRect.height,
+        minHeight: microphoneStyle.minHeight,
         radius: microphoneStyle.borderRadius,
         paddingLeft: microphoneStyle.paddingLeft,
         paddingRight: microphoneStyle.paddingRight,
-        affordanceWidth: affordance.width,
-        affordanceHeight: affordance.height,
+        affordanceDisplay: affordance.display,
+        chevronDisplay: getComputedStyle(microphone, '::before').display,
       },
-      consentTargetHeight: rect(assistant.querySelector('.asya-assistant__consent')).height,
+      consentTargetHeight: assistant.querySelector('#asya-consent').hidden ? null : rect(assistant.querySelector('.asya-assistant__consent')).height,
       theme: {
         root: document.documentElement.dataset.theme,
         colorScheme: getComputedStyle(document.documentElement).colorScheme,
@@ -98,23 +100,37 @@ async function asyaMetrics(page) {
 function assertAsyaMetrics(metrics, label) {
   assert.ok(metrics.document.width <= metrics.viewport.width, `${label}: document overflow`);
   assert.ok(metrics.document.height <= metrics.viewport.height, `${label}: document leaves viewport`);
-  assert.ok(metrics.frame.width <= 390.5, `${label}: learner shell is not a portrait-phone canvas`);
+  assert.equal(Math.round(metrics.frame.width), Math.min(metrics.viewport.width, 1280), `${label}: learner shell uses the responsive width`);
+  assert.equal(Math.round(metrics.frame.height), metrics.viewport.height, `${label}: learner shell fills the viewport height`);
   assert.ok(Math.abs(metrics.frame.left - (metrics.viewport.width - metrics.frame.width) / 2) <= 1,
     `${label}: learner shell is not centered`);
-  assert.ok(Math.abs(metrics.panel.left - metrics.frame.left) <= 1 && Math.abs(metrics.panel.right - metrics.frame.right) <= 1,
-    `${label}: Asya sheet leaves the phone canvas`);
+  if (metrics.viewport.width >= 768) {
+    const margin = metrics.viewport.height <= 560 ? 12 : 24;
+    assert.equal(Math.round(metrics.panel.width), Math.min(760, metrics.frame.width - margin * 2),
+      `${label}: Asya tablet sheet uses a bounded reading width`);
+    assert.ok(Math.abs((metrics.panel.left + metrics.panel.right) / 2 - (metrics.frame.left + metrics.frame.right) / 2) <= 1,
+      `${label}: Asya tablet sheet is not centered`);
+    assert.ok(metrics.panel.left >= metrics.frame.left + margin - 1 && metrics.panel.right <= metrics.frame.right - margin + 1,
+      `${label}: Asya tablet sheet loses its horizontal margins`);
+    assert.ok(metrics.panel.top >= margin - 1 && metrics.panel.bottom <= metrics.viewport.height - margin + 1,
+      `${label}: Asya tablet sheet loses its vertical margins`);
+  } else {
+    assert.ok(Math.abs(metrics.panel.left - metrics.frame.left) <= 1 && Math.abs(metrics.panel.right - metrics.frame.right) <= 1,
+      `${label}: Asya sheet leaves the learner shell`);
+  }
   assert.ok(metrics.panel.bottom <= metrics.viewport.height + 1, `${label}: Asya sheet leaves the viewport`);
   assert.notEqual(metrics.panel.background, 'rgba(0, 0, 0, 0)', `${label}: Paper surface is transparent`);
   assert.equal(metrics.launcher.inNavigation, false, `${label}: Asya became a navigation item`);
   assert.ok(metrics.launcher.width >= 44 && metrics.launcher.height >= 44, `${label}: launcher target is undersized`);
   assert.ok(metrics.launcher.accent, `${label}: bounded Asya accent token is missing`);
-  assert.equal(Math.round(metrics.microphone.height), 58, `${label}: canonical CTA height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.microphone.radius)), 28, `${label}: canonical CTA radius`);
-  assert.equal(Math.round(Number.parseFloat(metrics.microphone.paddingLeft)), 26, `${label}: canonical CTA left padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.microphone.paddingRight)), 10, `${label}: canonical CTA right padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.microphone.affordanceWidth)), 38, `${label}: canonical CTA affordance width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.microphone.affordanceHeight)), 38, `${label}: canonical CTA affordance height`);
-  assert.ok(metrics.consentTargetHeight >= 44, `${label}: consent target is undersized`);
+  assert.equal(Number.parseFloat(metrics.microphone.minHeight), 58, `${label}: canonical CTA minimum height`);
+  assert.ok(metrics.microphone.height >= 58, `${label}: canonical CTA height`);
+  assert.equal(Math.round(Number.parseFloat(metrics.microphone.radius)), 15, `${label}: canonical CTA radius`);
+  assert.equal(Math.round(Number.parseFloat(metrics.microphone.paddingLeft)), 20, `${label}: canonical CTA left padding`);
+  assert.equal(Math.round(Number.parseFloat(metrics.microphone.paddingRight)), 20, `${label}: canonical CTA right padding`);
+  assert.equal(metrics.microphone.affordanceDisplay, 'none', `${label}: canonical CTA has no affordance circle`);
+  assert.equal(metrics.microphone.chevronDisplay, 'none', `${label}: canonical CTA has no arrow`);
+  assert.ok(metrics.consentTargetHeight == null || metrics.consentTargetHeight >= 44, `${label}: consent target is undersized`);
   assert.deepEqual(metrics.controls.filter((control) => control.width < 44 || control.height < 44), [],
     `${label}: undersized interactive control`);
 }
@@ -249,7 +265,7 @@ try {
   if (await privacySheet.count()) await privacySheet.getByRole('button', { name: /Позже|Закрыть/u }).press('Enter');
 
   const navigation = page.getByRole('navigation', { name: 'Основные разделы' });
-  assert.equal(await navigation.locator('button').count(), 5, 'Asya must not become a sixth navigation destination');
+  assert.equal(await navigation.locator('button').count(), 3, 'Asya stays outside the three navigation destinations');
   const launcher = page.getByRole('button', { name: 'Открыть Асю' });
   await launcher.waitFor({ state: 'visible' });
   assert.equal(await launcher.getAttribute('aria-haspopup'), 'dialog');
@@ -270,8 +286,9 @@ try {
   assert.equal(await launcher.getAttribute('aria-expanded'), 'true');
   assert.equal(await assistant.locator('#asya-state').getAttribute('role'), 'status');
   assert.equal(await assistant.locator('#asya-state').getAttribute('aria-live'), 'polite');
-  assert.match(await assistant.locator('#asya-context').innerText(), /плане, навигации или технической помощи/u);
+  assert.match(await assistant.locator('#asya-context').innerText(), /Практикуем английский и обсуждаем подготовку/u);
 
+  await page.waitForFunction(() => document.getElementById('asya-assistant').getAttribute('aria-busy') === 'false');
   const lightMobile = await asyaMetrics(page);
   assertAsyaMetrics(lightMobile, 'Asya · 320×720 · light/reduced');
   assert.ok(maximumSeconds(lightMobile.panel.animationDuration) <= 0.01,
@@ -282,19 +299,19 @@ try {
   const input = assistant.locator('#asya-input');
   await input.fill('Продолжим без имени');
   await input.press('Enter');
-  assert.match(await assistant.locator('#asya-reply').innerText(), /начинаться с «Ася»/u);
+  assert.match(await assistant.locator('#asya-reply').innerText(), /подключите разговор выше/u);
   await input.fill('Ася, как открыть практику?');
   await input.press('Enter');
-  assert.equal(await assistant.getAttribute('data-state'), 'listening');
+  assert.equal(await assistant.getAttribute('data-state'), 'off');
   assert.equal(await assistant.locator('#asya-microphone').getAttribute('aria-pressed'), 'false');
   assert.match(await assistant.locator('#asya-reply').innerText(), /Сегодня, Практика, ЕГЭ, Прогресс и Профиль/u);
-  assert.match(await assistant.locator('#asya-state').innerText(), /Имя повторять не нужно/u);
+  assert.match(await assistant.locator('#asya-state').innerText(), /Микрофон выключен/u);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const lightDesktop = await asyaMetrics(page);
   assertAsyaMetrics(lightDesktop, 'Asya · 1440×900 · light/reduced');
-  assert.ok(lightDesktop.panel.width <= 390.5, 'Asya desktop sheet must remain a portrait-phone surface');
+  assert.equal(Math.round(lightDesktop.panel.width), 760, 'Asya desktop sheet keeps a bounded reading width');
 
   await page.evaluate(() => window.AisyTheme.set('dark'));
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -366,37 +383,51 @@ try {
         expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
       },
       capsule: {
-        skill: { label: 'Произношение и ясность речи' },
+        learning_mode: 'revision_required',
+        source: { attempt_type: 'speaking', attempt_id: 901 },
+        skill: { label: 'Организация монологического ответа' },
         item: {
           prompt: 'Разберите уже проверенный фрагмент ответа.',
-          context: { label: 'Фрагмент', text: 'education' },
+          context: { label: 'Фрагмент', text: 'I prefer studying at school because I can ask my teacher for help.' },
         },
-        rule: { explanation: 'Ударение помогает сохранить понятность ответа.' },
-        checks: {
-          micro_check: { prompt: 'Выберите ударный слог.' },
-          transfer_task: { prompt: 'Произнесите слово в новом предложении.' },
-        },
+        rule: { explanation: 'Свяжи своё мнение с причиной, затем добавь отдельный пример из опыта.' },
+        checks: {},
       },
       voice_tutor: {
         daily_remaining_seconds: 240,
         monthly_remaining_seconds: 1_200,
       },
-      text_turn: { message: 'Коротко опишите, что было трудно произнести.' },
+      text_turn: { message: 'Коротко опишите, что было трудно связать в ответе.' },
     };
     const state = {
       mode: 'recover',
+      voiceConsent: false,
+      savedConsent: null,
       calls: [],
       release: null,
       result,
     };
     window.__asyaPaperVoice = state;
     const fakeApi = {
-      async post() {
+      responseOwner() { return window.EasyBoostSync.currentOwnerBinding().username; },
+      async get(path) {
+        if (path.includes('/privacy/')) return { text_processing: false, current_policy_version: 'paper-test-policy' };
+        return { available: state.voiceConsent, consent_required: !state.voiceConsent, policy_version: 'paper-test-policy',
+          reasons: state.voiceConsent ? [] : [{ code: 'PRIVACY_CONSENT_REQUIRED', message: 'Нужно согласие на обработку голоса.' }] };
+      },
+      async put(_path, body) { state.savedConsent = body; state.voiceConsent = body.voice_processing; return {}; },
+      async post(path, body) {
+        if (path.endsWith('/events')) {
+          state.calls.push({ path, body, mode: state.mode });
+          result.session.state = body.event.type === 'diagnosis_complete' ? 'explain' : 'ended';
+          return { ...result, text_turn: null };
+        }
         return { voice_tutor: result.voice_tutor };
       },
       async postIdempotent(path, body, key) {
         state.calls.push({ path, body, key, mode: state.mode });
         const callsInMode = state.calls.filter((call) => call.mode === state.mode).length;
+        if (state.mode === 'revision') { result.session.state = 'diagnose'; return { ...result, text_turn: null }; }
         if (state.mode === 'recover' && callsInMode === 1) {
           throw Object.assign(new Error('offline'), { code: 'NETWORK_ERROR', status: 0 });
         }
@@ -423,7 +454,12 @@ try {
   const voiceSheet = page.locator('#voiceTutorSheet.open');
   await voiceSheet.waitFor({ state: 'visible', timeout: 5_000 });
   const voiceStatus = voiceSheet.locator('#voiceTutorStatus');
+  await voiceSheet.locator('#voiceTutorConsent').waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => window.__asyaPaperVoice.calls.length), 0, 'consent recovery happens before session reservation');
+  await voiceSheet.locator('#voiceTutorConsentCheck').check();
+  await voiceSheet.locator('#voiceTutorConsentSave').click();
   await page.waitForFunction(() => document.getElementById('voiceTutorStatus')?.dataset.state === 'recovering');
+  assert.deepEqual(await page.evaluate(() => window.__asyaPaperVoice.savedConsent), { text_processing: false, voice_processing: true }, 'inline voice consent preserves declined text consent');
   assert.equal(await voiceSheet.getAttribute('role'), 'dialog');
   assert.equal(await voiceSheet.getAttribute('aria-modal'), 'true');
   assert.equal(await voiceSheet.getAttribute('aria-busy'), 'true');
@@ -478,6 +514,27 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'asya-paper-voice-trigger',
     'closing Voice Tutor must restore trigger focus');
 
+  await page.evaluate(() => { window.__asyaPaperVoice.mode = 'revision'; window.__speakingRevisionEvents = 0; document.addEventListener('asya:revision-required', () => window.__speakingRevisionEvents++); });
+  const speakingBefore = await page.evaluate(() => ({ works: window.S.works, essays: window.S.essays, progress: window.S.prog, speaking: window.S.speaking }));
+  await voiceTrigger.press('Enter'); await voiceSheet.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.getElementById('voiceTutorStatus')?.dataset.state === 'text-fallback');
+  await voiceSheet.locator('#voiceTutorInput').fill('Не знаю, как связать мнение и пример.');
+  await voiceSheet.locator('#voiceTutorAnswer button').click();
+  await voiceSheet.getByRole('button', { name: 'Завершить разбор', exact: true }).waitFor({ state: 'visible' });
+  assert.match(await voiceSheet.locator('#voiceTutorCaptions').innerText(), /добавь отдельный пример/u);
+  await voiceSheet.getByRole('button', { name: 'Завершить разбор', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('voiceTutorStatus')?.dataset.state === 'complete');
+  assert.match(await voiceSheet.locator('#voiceTutorState').innerText(), /в следующей записи.*не меняет выставленный балл/u);
+  assert.equal(await voiceSheet.locator('#voiceTutorAnswer').isHidden(), true);
+  assert.doesNotMatch(await voiceSheet.innerText(), /вернуться к своей работе|правило проверено на новом примере|навык восстановлен/iu);
+  assert.equal(await voiceSheet.locator('#voiceTutorFinish').innerText(), 'Закрыть разбор');
+  await voiceSheet.locator('#voiceTutorFinish').click();
+  await voiceSheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'asya-paper-voice-trigger');
+  assert.equal(await page.evaluate(() => window.__speakingRevisionEvents), 0, 'Speaking closes the checked review without claiming it reopened the same recording');
+  assert.deepEqual(await page.evaluate(() => ({ works: window.S.works, essays: window.S.essays, progress: window.S.prog, speaking: window.S.speaking })), speakingBefore, 'explaining a broad Speaking criterion never creates mastery or changes a score');
+  assert.deepEqual(await page.evaluate(() => window.__asyaPaperVoice.calls.filter(call => call.mode === 'revision' && call.path.endsWith('/events')).map(call => call.body.event.type)), ['diagnosis_complete', 'explanation_complete']);
+
   await page.evaluate(() => { window.__asyaPaperVoice.mode = 'quota'; });
   await voiceTrigger.press('Enter');
   await voiceSheet.waitFor({ state: 'visible', timeout: 5_000 });
@@ -487,7 +544,8 @@ try {
   assert.match(await voiceStatus.innerText(), /Лимит исчерпан.*Попробуйте позже/su);
   assert.equal(await voiceSheet.locator('#voiceTutorRetry').isHidden(), true,
     'quota state must not present a misleading connection retry');
-  await voiceSheet.getByRole('button', { name: 'Завершить и вернуться в упражнение' }).press('Enter');
+  assert.equal(await voiceSheet.locator('#voiceTutorFinish').innerText(), 'Закрыть разбор');
+  await voiceSheet.locator('#voiceTutorFinish').press('Enter');
   await voiceSheet.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'asya-paper-voice-trigger');
 

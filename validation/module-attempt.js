@@ -10,6 +10,8 @@ export const vocabularySessionSummaryMetadataSchema = z.object({
   guidedEvidence: z.literal('guided'),
   guidedAttempts: summaryCount,
   guidedCorrect: summaryCount,
+  assistedAttempts: summaryCount.optional().default(0),
+  assistedCorrect: summaryCount.optional().default(0),
   selfReportedEvidence: z.literal('self_reported'),
   selfReportedAttempts: summaryCount,
   selfReportedKnown: summaryCount,
@@ -26,6 +28,7 @@ export const vocabularySessionSummaryMetadataSchema = z.object({
   const comparisons = [
     ['objectiveCorrect', value.objectiveCorrect, value.objectiveAttempts],
     ['guidedCorrect', value.guidedCorrect, value.guidedAttempts],
+    ['assistedCorrect', value.assistedCorrect, value.assistedAttempts],
     ['selfReportedKnown', value.selfReportedKnown, value.selfReportedAttempts],
     ['receptiveCorrect', value.receptiveCorrect, value.receptiveAttempts],
     ['productionCorrect', value.productionCorrect, value.productionAttempts],
@@ -39,8 +42,8 @@ export const vocabularySessionSummaryMetadataSchema = z.object({
   }
   if (value.objectiveAttempts !== value.productionAttempts + value.contextAttempts + value.listeningAttempts
     || value.objectiveCorrect !== value.productionCorrect + value.contextCorrect + value.listeningCorrect
-    || value.guidedAttempts !== value.receptiveAttempts
-    || value.guidedCorrect !== value.receptiveCorrect
+    || value.guidedAttempts !== value.receptiveAttempts + value.assistedAttempts
+    || value.guidedCorrect !== value.receptiveCorrect + value.assistedCorrect
     || value.errors > value.objectiveAttempts + value.guidedAttempts + value.selfReportedAttempts) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'vocabulary summary counters do not reconcile' });
   }
@@ -58,7 +61,15 @@ export const moduleAttemptSchema = z.object({
 }).strict().refine((value) => value.score <= value.maxScore, {
   message: 'score exceeds maxScore', path: ['score'],
 }).superRefine((value, context) => {
-  if (value.activity !== 'vocabulary_active_recall_session') return;
+  if (value.module === 'grammar' && (/^grammar[-_]mission(?:[-_]|$)/iu.test(value.activity)
+    || Object.keys(value.metadata).some((key) => /^(?:grammarMission|missionOrigin|origin|rewardEligible|receiptId|missionId)$/iu.test(key)))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'],
+      message: 'canonical grammar mission facts require the mission completion route' });
+  }
+  const adaptiveVocabulary=value.module==='vocabulary'
+    &&/^vocabulary_(?:lexical_choice|productive|context|listening)_topic_(?:[1-9]|10)$/u.test(value.activity);
+  if(value.activity!=='vocabulary_active_recall_session'
+    &&(!adaptiveVocabulary||!Object.hasOwn(value.metadata,'summaryVersion')))return;
   const parsed = vocabularySessionSummaryMetadataSchema.safeParse(value.metadata);
   if (value.module !== 'vocabulary' || !parsed.success
     || value.score !== parsed.data?.objectiveCorrect

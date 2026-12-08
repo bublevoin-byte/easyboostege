@@ -1,0 +1,4 @@
+{
+  "prompt": "SOURCEORIGIN: {\"type\": \"approved-generated-illustration\", \"master\": \".scratch/aisy-illustration-atlas/images/neutral.png\", \"masterSha256\": \"a7bd640b8760662787f02560a8ff81e6fe7c5e5cc40849255350ec2a91cd9c56\", \"reference\": \".scratch/aisy-red-panda/03-heroine.png\", \"catalogStatus\": \"reused\", \"generationTool\": \"built-in image_gen; exact model not exposed\", \"reusedFrom\": \".scratch/aisy-panda-design/prototype/assets/asya-main.png\"}\r\n\r\nApproved reused master. Original generation prompt is not recorded in the atlas catalog; no new image was generated for this export.",
+  "createdAt": "2026-09-14T12:39:13.300Z"
+}

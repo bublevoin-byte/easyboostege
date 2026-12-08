@@ -678,3 +678,7 @@ export const ACTIVE_VERB_CONSTRUCTIONS_TRANSFER_PAIR_PLANS = Object.freeze({
   9: Object.freeze({ c: eightPairPlan, f: eightPairPlan, correction: sequentialPairPlan, transform: sequentialPairPlan }),
   18: Object.freeze({ c: Object.freeze([1, 2, 3, 3, 4, 1, 2, 4]), f: Object.freeze([1, 2, 3, 3, 4, 4, 2, 1]), correction: sequentialPairPlan, transform: sequentialPairPlan }),
 });
+
+export const ACTIVE_VERB_CONSTRUCTIONS_V5_ACCEPTED_OVERRIDES = Object.freeze({
+  'core.g.8.correction.1': "You needn't pay; admission is free.",
+});

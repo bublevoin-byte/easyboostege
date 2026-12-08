@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 import {
-  availablePort, chromeExecutable, createActiveSubscriptionPage, stopProcess, waitForReady,
+  availablePort, chromeExecutable, createActiveSubscriptionPage, openEgeHub, stopProcess, waitForReady,
 } from './browser-server-harness.js';
 import {
   createReleaseServerEnvironment, prepareReleaseBrowserBoundary,
@@ -75,13 +75,15 @@ async function startReleaseServer({ baseUrl, dataFile, port }) {
 const destinations = [
   { name: 'Сегодня', screen: '#scr1.on', ready: '#today-content:not([hidden])' },
   { name: 'Практика', screen: '#aisy-practice.on', ready: '#practice-skills .practice-row' },
-  { name: 'ЕГЭ', screen: '#aisy-ege.on', ready: '#ege-hub-sections > li' },
+  { name: 'ЕГЭ', screen: '#aisy-ege.on', ready: '#ege-hub-sections > li > button' },
   { name: 'Прогресс', screen: '#scr10.on', ready: '#progress_guidance[aria-busy="false"]' },
   { name: 'Профиль', screen: '#scr11.on', ready: '[data-profile-group="account-data"]' },
 ];
 
 async function openDestination(page, destination) {
-  await page.getByRole('navigation', { name: 'Основные разделы' })
+  if (destination.screen === '#aisy-ege.on') await openEgeHub(page);
+  else if (destination.screen === '#scr11.on') await page.locator('#aisy-shell-profile').press('Enter');
+  else await page.getByRole('navigation', { name: 'Основные разделы' })
     .getByRole('button', { name: destination.name, exact: true }).press('Enter');
   await page.locator(destination.screen).waitFor({ state: 'visible', timeout: 10_000 });
   await page.locator(`${destination.screen} ${destination.ready}`).first()
@@ -100,7 +102,7 @@ async function assertTopLevelAccessibility(page, destination, viewport) {
     const frame = document.getElementById('frame').getBoundingClientRect();
     const controls = [
       ...active.querySelectorAll('button,input,select,textarea,a[href]'),
-      ...document.querySelectorAll('#aisy-shell-nav button,#asya-launcher'),
+      ...document.querySelectorAll('#aisy-shell-header button,#aisy-shell-nav button,#asya-launcher'),
     ].filter((control) => control.getClientRects().length && !control.disabled).map((control) => {
       const touchTarget = control.matches('input[type="radio"],input[type="checkbox"]')
         ? control.closest('label') || control
@@ -130,14 +132,14 @@ async function assertTopLevelAccessibility(page, destination, viewport) {
   assert.ok(state.documentWidth <= state.viewportWidth,
     `${destination.name} has horizontal overflow at ${viewport.width}px`);
   assert.ok(state.frameLeft >= -0.5 && state.frameRight <= state.viewportWidth + 0.5);
-  assert.ok(state.frameWidth <= 390.5, `${destination.name} must use the portrait-phone learner canvas`);
-  if (viewport.width > 390) {
-    assert.ok(Math.abs(state.frameLeft - ((state.viewportWidth - state.frameWidth) / 2)) <= 1,
-      `${destination.name} phone canvas must remain centered`);
-  }
+  assert.ok(Math.abs(state.frameWidth - Math.min(state.viewportWidth, 1280)) <= 1,
+    `${destination.name} must use the viewport up to 1280px`);
+  assert.ok(Math.abs(state.frameLeft - ((state.viewportWidth - state.frameWidth) / 2)) <= 1,
+    `${destination.name} learner canvas must remain centered`);
   assert.equal(state.mainLabel, state.headingId, `${destination.name} main must reference its h1`);
   assert.ok(state.headingText, `${destination.name} must expose a named h1`);
-  assert.equal(state.currentNavigation, 1);
+  assert.equal(state.currentNavigation, destination.screen === '#scr11.on' ? 0 : 1,
+    'Profile is outside the bottom navigation; the other root hubs select one bottom destination');
   assert.ok(state.liveStates >= 1, `${destination.name} must expose an assistive live state`);
   assert.deepEqual(state.undersized, [], `${destination.name} has a control below 44px`);
   assert.equal(state.reducedMotion, true);
@@ -199,17 +201,20 @@ try {
   assert.equal(await page.locator('#today-title').innerText(), `Здравствуйте, ${displayName}`);
   assert.doesNotMatch(await page.locator('#scr1').innerText(), new RegExp(username, 'u'));
   assert.equal(await page.locator('#today-primary').innerText(), 'Пройти диагностику');
-  assert.match(await page.locator('#scr1').innerText(), /профиль предварительный.*ЕГЭ · английский/isu);
+  assert.match(await page.locator('#today-recommendation-reason').innerText(), /профиль предварительный/iu);
+  const examGoal = page.getByRole('region', { name: 'Учебный ритм' })
+    .getByText('Цель · ЕГЭ по английскому', { exact: true });
+  assert.equal(await examGoal.isVisible(), true);
   assert.equal(await page.locator('#scr1 .clayCard').count(), 0);
   const cleanFirstStartOverview = await browserGet(page, '/api/v1/adaptive-learning/overview');
   assert.equal(cleanFirstStartOverview.status, 200);
   assert.equal(Boolean(cleanFirstStartOverview.body.egeMock.baselineAttemptId), false,
     'first-start must be clean before the release test creates any EGE evidence');
   assert.deepEqual(await page.locator('#aisy-shell-nav button').allTextContents(), [
-    'Сегодня', 'Практика', 'ЕГЭ', 'Прогресс', 'Профиль',
+    'Сегодня', 'Практика', 'Прогресс',
   ]);
 
-  const recommendation = page.getByRole('region', { name: 'Рекомендация на сегодня' });
+  const recommendation = page.getByRole('region', { name: 'Ваш следующий шаг' });
   const diagnostic = page.locator('#today-diagnostic[data-state="recommended"]');
   await diagnostic.waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(await diagnostic.locator('button:visible').count(), 1,
@@ -218,7 +223,8 @@ try {
   await page.locator('#today-diagnostic-defer').click();
   assert.equal(await page.locator('#today-primary').innerText(), 'Начать практику');
   assert.equal(await page.locator('#today-diagnostic-return').isVisible(), true);
-  assert.match(await page.locator('#scr1').innerText(), /план пока предварительный.*ЕГЭ · английский/isu);
+  assert.equal(await page.locator('#today-diagnostic-title').innerText(), 'План пока предварительный');
+  assert.equal(await examGoal.isVisible(), true);
 
   const firstPreferenceSaved = page.waitForResponse((response) => (
     response.request().method() === 'POST'
@@ -231,7 +237,7 @@ try {
   await crossTab.goto(baseUrl, { waitUntil: 'networkidle' });
   await crossTab.locator('#scr1.on #today-content:not([hidden])').waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(
-    await crossTab.getByRole('region', { name: 'Рекомендация на сегодня' })
+    await crossTab.getByRole('region', { name: 'Ваш следующий шаг' })
       .getByRole('radio', { name: '30 минут' }).getAttribute('aria-checked'),
     'true',
   );
@@ -239,7 +245,7 @@ try {
     response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/progress/modules'
   ));
-  await crossTab.getByRole('region', { name: 'Рекомендация на сегодня' })
+  await crossTab.getByRole('region', { name: 'Ваш следующий шаг' })
     .getByRole('radio', { name: '40 минут' }).press('Space');
   assert.equal((await secondPreferenceSaved).status(), 200);
   await crossTab.close();
@@ -248,7 +254,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('#scr1.on #today-content:not([hidden])').waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(
-    await page.getByRole('region', { name: 'Рекомендация на сегодня' })
+    await page.getByRole('region', { name: 'Ваш следующий шаг' })
       .getByRole('radio', { name: '40 минут' }).getAttribute('aria-checked'),
     'true',
     'a second tab must persist the exact owner-bound preference',
@@ -360,12 +366,16 @@ try {
   await launcher.press('Enter');
   const assistant = page.locator('#asya-assistant');
   await assistant.waitFor({ state: 'visible' });
-  assert.match(await assistant.innerText(), /только в открытом приложении.*не слушает устройство в фоне/su);
-  await assistant.locator('#asya-disclosure').check();
+  assert.match(await assistant.innerText(), /Микрофон выключается.*закрытии панели.*уходе из приложения/isu);
+  await page.locator('#asya-assistant[aria-busy="false"]').waitFor();
+  assert.equal(await assistant.locator('#asya-microphone').isDisabled(), true,
+    'this no-provider learner gate must disclose unavailable voice instead of simulating a conversation');
   await assistant.locator('#asya-input').fill('Ася, как открыть практику?');
   await assistant.locator('#asya-input').press('Enter');
-  await assistant.locator('#asya-state[data-state="listening"]').waitFor();
-  assert.match(await assistant.locator('#asya-state').innerText(), /имя повторять не нужно/iu);
+  assert.match(await assistant.locator('#asya-reply').innerText(), /практик/iu);
+  assert.match(await assistant.locator('#asya-state').innerText(), /Микрофон выключен/iu);
+  assert.equal(await assistant.getAttribute('data-conversation-active'), 'false',
+    'local navigation help must never pretend that the microphone or provider is active');
   await assistant.locator('#asya-input').fill('Как вернуться?');
   await assistant.locator('#asya-input').press('Enter');
   assert.match(await assistant.locator('#asya-reply').innerText(), /кнопка возврата/u);

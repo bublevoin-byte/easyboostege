@@ -8,6 +8,7 @@ import {
   renderEgeMockResult,
 } from '../public/ege-mock-result.js';
 import { egeMockForecastScore } from '../shared/ege-mock-result-contract.js';
+import { SPEAKING_ESTIMATE_VERSION, SPEAKING_ESTIMATE_WARNING } from '../public/speaking-estimate-contract.js';
 
 function deferred() {
   let resolve;
@@ -201,6 +202,68 @@ function historyFor(payload) {
     ],
   };
 }
+
+function preliminaryEnvelope() {
+  const payload = envelope();
+  const review = {
+    taskType: 2, status: 'estimated', assessmentMode: 'transcript_only',
+    pronunciationAssessed: false, methodicallyValidated: false, masteryEligible: false,
+    scoringVersion: SPEAKING_ESTIMATE_VERSION, warning: SPEAKING_ESTIMATE_WARNING,
+    transcript: 'Where is the school? When does it open? How much is it?',
+    verdict: 'Три вопроса соответствуют заданию.', good: ['Понятные прямые вопросы.'],
+    fix: [{ wrong: '', right: '', note: 'Добавь вопрос о длительности занятия.' }],
+    got: 3, max: 4,
+    criteria: Array.from({ length: 4 }, (_, index) => ({ name: `Вопрос ${index + 1}`,
+      score: index === 3 ? 0 : 1, maxScore: 1,
+      explanation: index === 3 ? 'Четвёртый вопрос отсутствует.' : 'Пункт раскрыт.',
+    })),
+  };
+  const items = payload.result.canonical.items.slice(38).map((item) => ({
+    ...item, status: item.position === 40 ? 'estimated' : 'feedback_only',
+    score: null, assessmentMode: 'transcript_only', pronunciationAssessed: false,
+    criteria: item.position === 40 ? review.criteria.map(({ name, score, maxScore, explanation }) => ({ name, got: score, max: maxScore, explanation })) : [],
+    feedback: { verdict: 'Ответ разобран.', nextStep: 'Проверь полноту ответа.' },
+    ...(item.position === 40 ? { review, scoringVersion: review.scoringVersion,
+      warning: review.warning, methodicallyValidated: false, masteryEligible: false } : {}),
+  }));
+  payload.result.canonical.items.splice(38, 4, ...items);
+  const preliminary = { score: 3, maximum: 19, assessedTaskTypes: [2], complete: false,
+    assessmentMode: 'transcript_only' };
+  Object.assign(payload.result.canonical.sections.at(-1), { status: 'preliminary', preliminary });
+  payload.result.speaking = { status: 'preliminary', score: null, preliminary,
+    items: structuredClone(items) };
+  payload.speakingAssessment = structuredClone(payload.result.speaking);
+  return payload;
+}
+
+test('EGE renders preliminary oral subtotal, explanations and saved history without changing forecast', () => {
+  const payload = preliminaryEnvelope();
+  const html = renderEgeMockResult(payload, historyFor(payload));
+  assert.match(html, /Говорение: предварительно 3 из 19/u);
+  assert.match(html, /Оценено заданий: 1 из 3/u);
+  assert.match(html, /Задание 40 · Предварительно: 3 из 4/u);
+  assert.match(html, /Четвёртый вопрос отсутствует/u);
+  assert.match(html, /Добавь вопрос о длительности занятия/u);
+  assert.match(html, /45–79 из 82/u);
+  assert.match(html, /55–96/u);
+  assert.doesNotMatch(html, /3 из 20|Задание 39 · [^<]*0 из 1/u);
+});
+
+test('EGE rejects contradictory preliminary totals, unsupported claims and criterion mismatches', () => {
+  for (const mutate of [
+    (payload) => { payload.result.canonical.sections.at(-1).preliminary.score = 19; },
+    (payload) => { payload.result.canonical.sections.at(-1).preliminary.complete = true; },
+    (payload) => { payload.result.canonical.items[39].review.got = 4; },
+    (payload) => { payload.result.canonical.items[39].criteria[0].got = 0; },
+    (payload) => { payload.result.canonical.items[39].pronunciationAssessed = true; },
+    (payload) => { payload.result.canonical.items[39].masteryEligible = true; },
+    (payload) => { payload.speakingAssessment.preliminary.score = 4; },
+  ]) {
+    const payload = preliminaryEnvelope();
+    mutate(payload);
+    assert.throws(() => renderEgeMockResult(payload), /EGE_MOCK_RESULT_INVALID/u);
+  }
+});
 
 test('result UI renders an honest pending range, escaped review and existing-module recommendation', () => {
   const payload = envelope();

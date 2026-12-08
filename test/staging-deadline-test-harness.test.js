@@ -33,6 +33,34 @@ test('deadline harness settles DISARM only after reclaiming the bounded session 
     context.after(() => fs.rm(root, { force: true, recursive: true }));
     const descendantPid = path.join(root, 'descendant.pid');
     const descendantReady = path.join(root, 'descendant.ready');
+    const nativePidCapture = path.join(root, 'capture-native-pid.mjs');
+    if (process.platform === 'win32') {
+      // BASHPID belongs to MSYS, whereas Node process.kill and taskkill use
+      // native Windows IDs. Capture the enduring Bash WINPID, not the native
+      // Node parent's ID (MSYS may launch Node through another process).
+      await fs.writeFile(nativePidCapture, [
+        "import assert from 'node:assert/strict';",
+        "import fs from 'node:fs';",
+        'const [expectedPid, target] = process.argv.slice(2);',
+        "assert.match(expectedPid, /^[1-9][0-9]*$/u);",
+        "const lines = fs.readFileSync(0, 'utf8').trim().split(/\\r?\\n/u);",
+        "const header = lines.shift().trim().split(/\\s+/u);",
+        "assert.equal(header.filter(name => name === 'PID').length, 1);",
+        "assert.equal(header.filter(name => name === 'WINPID').length, 1);",
+        "const pidIndex = header.indexOf('PID'), nativeIndex = header.indexOf('WINPID');",
+        "const rows = lines.filter(line => line.trim()).map(line => line.trim().split(/\\s+/u));",
+        "assert.equal(rows.length, 1, 'Expected one exact MSYS owner');",
+        'assert.equal(rows[0][pidIndex], expectedPid);',
+        'const nativePid = rows[0][nativeIndex];',
+        "assert.match(nativePid, /^[1-9][0-9]*$/u);",
+        'assert.ok(Number.isSafeInteger(Number(nativePid)));',
+        'process.kill(Number(nativePid), 0);',
+        "fs.writeFileSync(target, nativePid + '\\n', { flag: 'wx' });",
+      ].join('\n'));
+    }
+    const capturePid = process.platform === 'win32'
+      ? `owner_bash_pid=$BASHPID; ps -p "$owner_bash_pid" | node ${JSON.stringify(posixPath(nativePidCapture))} "$owner_bash_pid" ${JSON.stringify(posixPath(descendantPid))}`
+      : `echo $BASHPID > ${JSON.stringify(posixPath(descendantPid))}`;
     context.after(async () => {
       const pid = Number(await fs.readFile(descendantPid, 'utf8').catch(() => '0'));
       if (!Number.isSafeInteger(pid) || pid <= 0) return;
@@ -47,7 +75,7 @@ test('deadline harness settles DISARM only after reclaiming the bounded session 
       '#!/bin/bash',
       'set -Eeuo pipefail',
       `node ${JSON.stringify(posixPath(transactionSupervisor))} --ready 1800 1000`,
-      `(trap '' HUP TERM; echo $BASHPID > ${JSON.stringify(posixPath(descendantPid))}; echo ready > ${JSON.stringify(posixPath(descendantReady))}; while :; do sleep 1; done) &`,
+      `(trap '' HUP TERM; ${capturePid}; echo ready > ${JSON.stringify(posixPath(descendantReady))}; while :; do sleep 1; done) &`,
       `while [ ! -s ${JSON.stringify(posixPath(descendantReady))} ]; do :; done`,
       `node ${JSON.stringify(posixPath(transactionSupervisor))} --request DISARM 0 1 1000`,
     ].join('\n'));

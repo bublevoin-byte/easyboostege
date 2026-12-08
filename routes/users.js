@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { bindResponseOwner, validateExpectedOwner } from '../middleware/expected-owner.js';
+import { hasAndroidAuthorization } from '../security/android-session.js';
 
 // Session lifecycle, account data and the operator endpoints.
 export function createUserRoutes({
@@ -55,7 +56,7 @@ export function createUserRoutes({
       const existing = await db.getUserByTelegram(confirmed.telegram_id);
       const username = existing ? existing.username : await db.createTelegramUser(confirmed.telegram_id, confirmed.name);
       await promoteConfiguredAdmin(username, confirmed.telegram_id);
-      setAuthCookie(req, res, await issueToken(username));
+      setAuthCookie(req, res, await issueToken(username, { verifiedLogin: true }));
       res.json({ authenticated: true, username, ...await currentSubscription(username), bot: botUsername() });
     } catch (error) { next(error); }
   });
@@ -64,8 +65,10 @@ export function createUserRoutes({
     if (!validateExpectedOwner(req, res)) return;
     try {
       res.setHeader('Cache-Control', 'no-store');
-      const token = req.sessionId ? req.authToken : await issueToken(req.user);
-      setAuthCookie(req, res, token);
+      if (!req.androidSession) {
+        const token = req.sessionId ? req.authToken : await issueToken(req.user);
+        setAuthCookie(req, res, token);
+      }
       const [user, subscription] = await Promise.all([
         db.getUser(req.user),
         currentSubscription(req.user),
@@ -77,6 +80,14 @@ export function createUserRoutes({
         displayName: user?.display_name || req.user,
         role: req.role,
         ...subscription,
+        ...(subscription.active === true
+          ? { capabilities: {
+              ...subscription.capabilities,
+              readingIncompleteHistory: true,
+              readingFullCommit: true,
+              ...(featureFlags.workshop === true ? { workshop: true } : {}),
+            } }
+          : {}),
       });
     } catch (error) { next(error); }
   });
@@ -191,6 +202,15 @@ export function createUserRoutes({
   // Logging out revokes the session server-side, so a stolen cookie stops working too.
   router.post('/api/v1/logout', async (req, res, next) => {
     try {
+      if (hasAndroidAuthorization(req)) {
+        const identity = await authentication.authenticateRequest(req);
+        if (!identity?.native) return res.status(401).json({ error: { code: 'SESSION_REVOKED', message: 'Сессия завершена.' } });
+        req.user = identity.username;
+        if (!validateExpectedOwner(req, res)) return;
+        await db.revokeSession(identity.sessionId, identity.username);
+        bindResponseOwner(res, identity.username);
+        return res.json({ ok: true });
+      }
       const token = readCookie(req, 'eb_token') || String(req.headers.authorization || '').replace(/^Bearer\s+/u, '');
       const rawExpectedOwner = req.get('x-easyboost-expected-owner');
       const expectedOwner = rawExpectedOwner == null ? '' : String(rawExpectedOwner).trim();
@@ -244,7 +264,7 @@ export function createUserRoutes({
         } });
       }
       await db.deleteUserData(req.user);
-      clearAuthCookie(req, res);
+      if (!req.androidSession) clearAuthCookie(req, res);
       bindResponseOwner(res, req.user);
       res.json({ ok: true });
     } catch (error) { next(error); }

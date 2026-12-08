@@ -1,0 +1,181 @@
+{
+  "generatedAt": "2026-09-13T13:32:28.921760+00:00",
+  "sourceManifest": ".scratch/aisy-ux-rethink/studies/type-icons-v1/sources.json",
+  "images": [
+    {
+      "sourcePath": "design/logo/aisy-mark-primary-color-transparent.png",
+      "localPath": "logo-color.png",
+      "sha256": "e05b59753264c41b1a27bd296873ebc4de6c2cc63b9a1dd5c5976f2e53cc3961",
+      "sourceSha256": "e05b59753264c41b1a27bd296873ebc4de6c2cc63b9a1dd5c5976f2e53cc3961",
+      "bytes": 443422,
+      "transformed": false,
+      "key": "logo",
+      "format": "png",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/assets/asya-v1.png",
+      "localPath": "asya.png",
+      "sha256": "26510a555d130fb6a179568f57abd2bcccc2e276e9195c9f26c8dd3c255c46c9",
+      "sourceSha256": "26510a555d130fb6a179568f57abd2bcccc2e276e9195c9f26c8dd3c255c46c9",
+      "bytes": 1449871,
+      "transformed": false,
+      "key": "asya",
+      "format": "png",
+      "width": 1222,
+      "height": 1287
+    }
+  ],
+  "fonts": [
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/fonts/onest.ttf",
+      "localPath": "onest.ttf",
+      "sha256": "966c5c29b4755da84b6854d5c21dd4eaa2420225d0e9874de602de176d4a9f31",
+      "sourceSha256": "966c5c29b4755da84b6854d5c21dd4eaa2420225d0e9874de602de176d4a9f31",
+      "bytes": 193056,
+      "transformed": false,
+      "id": "onest",
+      "family": "Onest",
+      "format": "truetype",
+      "sourceURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/onest/Onest%5Bwght%5D.ttf",
+      "license": "OFL-1.1",
+      "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/onest/OFL.txt",
+      "licensePath": "licenses/onest-OFL.txt",
+      "variationAxes": {
+        "wght": {
+          "min": 100.0,
+          "default": 400.0,
+          "max": 900.0
+        }
+      }
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/fonts/source-sans-3.ttf",
+      "localPath": "source-sans-3.ttf",
+      "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+      "sourceSha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+      "bytes": 646340,
+      "transformed": false,
+      "id": "source-sans-3",
+      "family": "Source Sans 3",
+      "format": "truetype",
+      "sourceURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+      "license": "OFL-1.1",
+      "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/OFL.txt",
+      "licensePath": "licenses/source-sans-3-OFL.txt",
+      "variationAxes": {
+        "wght": {
+          "min": 200.0,
+          "default": 200.0,
+          "max": 900.0
+        }
+      }
+    }
+  ],
+  "icons": [
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/tabler/home.svg",
+      "localPath": "nav-today.svg",
+      "sha256": "3f6c02674686366d6c6a4753f4428062da544a046edef644d29061f218201cb4",
+      "sourceSha256": "3f6c02674686366d6c6a4753f4428062da544a046edef644d29061f218201cb4",
+      "bytes": 527,
+      "transformed": false,
+      "key": "today",
+      "family": "tabler",
+      "name": "route",
+      "format": "svg",
+      "sourceURL": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/route.svg",
+      "license": "MIT",
+      "licensePath": "licenses/tabler-MIT.txt"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/phosphor/practice.svg",
+      "localPath": "nav-practice.svg",
+      "sha256": "b38cdb3a15dcf00cfa4811e318b021e25c6a87b47acbb11888e16d107a5642da",
+      "sourceSha256": "b38cdb3a15dcf00cfa4811e318b021e25c6a87b47acbb11888e16d107a5642da",
+      "bytes": 396,
+      "transformed": false,
+      "key": "practice",
+      "family": "phosphor",
+      "name": "book-open",
+      "format": "svg",
+      "sourceURL": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/book-open.svg",
+      "license": "MIT",
+      "licensePath": "licenses/phosphor-MIT.txt"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/tabler/progress.svg",
+      "localPath": "nav-progress.svg",
+      "sha256": "0a2ec43a92e585dfc29e515cedaf1fc656c466bab5a6b9e0aa0a56f0c384f88a",
+      "sourceSha256": "0a2ec43a92e585dfc29e515cedaf1fc656c466bab5a6b9e0aa0a56f0c384f88a",
+      "bytes": 428,
+      "transformed": false,
+      "key": "progress",
+      "family": "tabler",
+      "name": "chart-line",
+      "format": "svg",
+      "sourceURL": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/chart-line.svg",
+      "license": "MIT",
+      "licensePath": "licenses/tabler-MIT.txt"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/tabler/profile.svg",
+      "localPath": "nav-profile.svg",
+      "sha256": "cbc437a42c04333b8015e4e05cb81a0055797560ed2c7e89dedc55aee6346dbb",
+      "sourceSha256": "cbc437a42c04333b8015e4e05cb81a0055797560ed2c7e89dedc55aee6346dbb",
+      "bytes": 532,
+      "transformed": false,
+      "key": "profile",
+      "family": "tabler",
+      "name": "user-circle",
+      "format": "svg",
+      "sourceURL": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/user-circle.svg",
+      "license": "MIT",
+      "licensePath": "licenses/tabler-MIT.txt"
+    }
+  ],
+  "licenses": [
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/fonts/onest-OFL.txt",
+      "localPath": "licenses/onest-OFL.txt",
+      "sha256": "071195d8806e226faeee60259c28ca67b458227af5195a73f5cfcab06e3003bc",
+      "sourceSha256": "071195d8806e226faeee60259c28ca67b458227af5195a73f5cfcab06e3003bc",
+      "bytes": 4384,
+      "transformed": false,
+      "license": "OFL-1.1",
+      "sourceURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/onest/OFL.txt"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/fonts/source-sans-3-OFL.txt",
+      "localPath": "licenses/source-sans-3-OFL.txt",
+      "sha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392",
+      "sourceSha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392",
+      "bytes": 4579,
+      "transformed": false,
+      "license": "OFL-1.1",
+      "sourceURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/OFL.txt"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/tabler/LICENSE.txt",
+      "localPath": "licenses/tabler-MIT.txt",
+      "sha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
+      "sourceSha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
+      "bytes": 1073,
+      "transformed": false,
+      "license": "MIT",
+      "sourceURL": "https://raw.githubusercontent.com/tabler/tabler-icons/main/LICENSE"
+    },
+    {
+      "sourcePath": ".scratch/aisy-ux-rethink/studies/type-icons-v1/icons/phosphor/LICENSE.txt",
+      "localPath": "licenses/phosphor-MIT.txt",
+      "sha256": "b5b1f1da112d18ea2147decfd48ddc1bf2b5aeb6c265381579340e95b15a2bb2",
+      "sourceSha256": "b5b1f1da112d18ea2147decfd48ddc1bf2b5aeb6c265381579340e95b15a2bb2",
+      "bytes": 1071,
+      "transformed": false,
+      "license": "MIT",
+      "sourceURL": "https://raw.githubusercontent.com/phosphor-icons/core/main/LICENSE"
+    }
+  ],
+  "fontDelivery": "Original variable TrueType files; bundled Python has no fontTools, so no WOFF2 conversion was performed."
+}

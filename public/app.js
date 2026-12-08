@@ -1,15 +1,22 @@
-﻿/* legacy block 1 */
-import {back,cur,nav,prepareScreen,registerRouteHook,show,tab} from './router.js';
+/* legacy block 1 */
+import {back,captureNavigation,cur,nav,prepareScreen,registerRouteHook,show,tab} from './router.js';
 import {configureTts,lStop} from './tts.js';
+import {mergeWordLookupHistory} from './word-lookup-history.js';
+import {createWordProgressJournal} from './word-progress-journal.js';
+import {restoreVocabularySnapshot} from './vocabulary-runner.js';
+import {ESSENTIAL_WORDS} from './essential-word-dictionary.js';
 import {decorateCoreVocabulary} from './modules/core-voice-catalog.js';
 import {clearAdaptiveOverviewCache} from './adaptive-overview-cache.js';
 import {clearAdaptiveRuntime} from './adaptive-session-loader.js';
 import {classifyLearningAccess,LEARNING_ACCESS_STATES} from './access.js';
+import {clearAisyPasswordLink,refreshAisyPasswordLink} from './aisy-password-auth.js';
 import {presentProfilePlan} from './commercial-copy.js';
 import {
   EGE_MOCK_PUBLIC_FORM_FINGERPRINT,EGE_MOCK_PUBLIC_FORM_ID,EGE_MOCK_PUBLIC_FORM_REVISION,
 } from './ege-mock-catalog-contract.js';
 import {egeMockLocalContinuation} from './ege-mock-written-continuation.js';
+import {acknowledgeWordProgress,acknowledgeWordRewardChecks,enqueueWordProgress,mergeWordProgressOutboxes,
+  mergeWordProgressSnapshot,readWordProgressOutbox,readWordRewardChecks,recoverWordProgress} from './word-progress-outbox.js';
 import {
   createFirstLaunchController,
   FIRST_LAUNCH_REQUEST_TIMEOUT_MS,
@@ -17,11 +24,15 @@ import {
 } from './first-launch.js';
 import {
   applyVocabularyOutcome,
+  deriveVocabularyState,
   localVocabularyProgress,
   mergeLegacyVocabularyProgress,
   migrateLocalVocabularyProgress,
   migrateVocabularyProgress,
+  mergePersonalVocabularyCard,
+  normalizeVocabularyWord,personalVocabularyCardId,
   normalizePersonalVocabularyCards,
+  appendVocabularySessionHistory,summarizeVocabularySession,
 } from './vocabulary-domain.js';
 /*
  * Оболочка не знает, что умеет экран: она знает только, что его код приезжает отдельным чанком.
@@ -35,6 +46,8 @@ const todayStr=()=>new Date().toISOString().slice(0,10);
 const INITIAL_OWNER_MARKER=window.EasyBoostStore?.readCurrentOwner?.()||null;
 let currentUser=INITIAL_OWNER_MARKER&&INITIAL_OWNER_MARKER.owner||null,currentDisplayName=null,S=null;
 let OFFLINE_EGE_MOCK_CONTINUATION=false;
+let OFFLINE_GRAMMAR_MISSION_ID=null;
+let OFFLINE_GRAMMAR_MISSION_EXITED=false;
 let AUTH_SESSION_GENERATION=0;
 const AUTHORITY_RESET_HOOKS=new Set();
 function registerAuthorityReset(hook){if(typeof hook!=='function')return function(){};AUTHORITY_RESET_HOOKS.add(hook);return function(){AUTHORITY_RESET_HOOKS.delete(hook)}}
@@ -49,6 +62,7 @@ if(ADOPTED_OWNER_GENERATION==null&&INITIAL_OWNER_MARKER&&INITIAL_OWNER_MARKER.ow
   ADOPTED_OWNER_GENERATION=INITIAL_OWNER_MARKER.ownerGeneration;
 function normalizedAuthOwner(value){var owner=String(value||'').trim();return owner||null}
 const store=window.EasyBoostStore;
+store.configureWordProgressSnapshots(mergeWordProgressSnapshot,createWordProgressJournal(window.localStorage));
 const ui=window.EasyBoostComponents;
 const txt=ui.elementText;
 const makeInteractive=ui.makeInteractive;
@@ -89,7 +103,7 @@ function applyDeletedOwner(update){
   const deletedGeneration=Number(update.ownerGeneration);
   if(Number.isSafeInteger(deletedGeneration)&&Number.isSafeInteger(ADOPTED_OWNER_GENERATION)
     &&deletedGeneration<=ADOPTED_OWNER_GENERATION&&update.deleted!==true)return false;
-  AUTH_SESSION_GENERATION+=1;OFFLINE_EGE_MOCK_CONTINUATION=false;
+  AUTH_SESSION_GENERATION+=1;OFFLINE_EGE_MOCK_CONTINUATION=false;OFFLINE_GRAMMAR_MISSION_ID=null;
   TOKEN='';currentUser=null;currentDisplayName=null;S=null;window.__sub=null;ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);store.sync.setOwner(null);
   void notifyAuthorityReset(resetAuthority);
   try{localStorage.removeItem('eb_tg_code')}catch(_){}
@@ -136,12 +150,67 @@ const DICT={
 /* translate: AI first, else offline dictionary */
 function readingDictionaryRequestCurrent(request){const authority=currentOwnerBinding();return Boolean(request&&readingDictionaryRequest===request&&authority&&request.authority.username===authority.username&&request.authority.generation===authority.generation)}
 function invalidateReadingDictionaryLookup(){readingDictionaryRequestSequence+=1;readingDictionaryRequest=null}
-function readingDictionarySelection(){const request=readingDictionaryRequest,pop=document.getElementById('r_pop');if(!readingDictionaryRequestCurrent(request)||!pop||!['online','builtin'].includes(pop.dataset.lookupState))return null;return Object.freeze({word:request.word,context:request.context,owner:request.authority.username,ownerGeneration:request.authority.generation})}
-function closeReadingWordPopover(restoreFocus=true){const pop=document.getElementById('r_pop'),trigger=readingWordPopoverTrigger;invalidateReadingDictionaryLookup();if(pop){if(pop.open&&typeof pop.close==='function')pop.close();else pop.hidden=true}readingWordPopoverTrigger=null;if(restoreFocus&&trigger&&trigger.isConnected)trigger.focus()}
-function readingWordPopoverFocusableControls(pop){return [...pop.querySelectorAll('button:not([disabled])')].filter((control)=>!control.hidden&&control.getAttribute('aria-hidden')!=='true'&&control.getClientRects().length>0)}
+function readingDictionarySelection(){const request=readingDictionaryRequest,pop=document.getElementById('r_pop');if(!readingDictionaryRequestCurrent(request)||request.origin!=='reading'||!pop||!['online','builtin'].includes(pop.dataset.lookupState))return null;return Object.freeze({word:request.word,context:request.context,owner:request.authority.username,ownerGeneration:request.authority.generation,...request.personalWordObservation})}
+function closeReadingWordPopover(restoreFocus=true){const pop=document.getElementById('r_pop'),trigger=readingWordPopoverTrigger;invalidateReadingDictionaryLookup();if(pop){if(pop.open&&typeof pop.close==='function')pop.close();else pop.hidden=true}readingWordPopoverTrigger=null;if(restoreFocus&&trigger&&trigger.isConnected)trigger.focus();return trigger}
+function readingWordPopoverFocusableControls(pop){
+  return [...pop.querySelectorAll('button:not([disabled]),a[href],summary')].filter((control)=>{
+    if(control.hidden||control.getAttribute('aria-hidden')==='true'||!control.getClientRects().length)return false;
+    for(let details=control.closest('details');details&&pop.contains(details);details=details.parentElement?.closest('details')){
+      if(details.open)continue;
+      // Closed details can report layout rectangles for controls that cannot receive focus.
+      const summary=[...details.children].find((child)=>child.localName==='summary');
+      if(!summary?.contains(control))return false;
+    }
+    return getComputedStyle(control).visibility==='visible';
+  });
+}
 function trapReadingWordPopoverTab(event){if(event.key!=='Tab'||event.altKey||event.ctrlKey||event.metaKey)return;const pop=event.currentTarget,controls=readingWordPopoverFocusableControls(pop);if(!controls.length){event.preventDefault();pop.focus();return}const activeIndex=controls.indexOf(document.activeElement);if(event.shiftKey&&(document.activeElement===pop||activeIndex<=0)){event.preventDefault();controls.at(-1).focus()}else if(!event.shiftKey&&(document.activeElement===pop||activeIndex<0||activeIndex===controls.length-1)){event.preventDefault();controls[0].focus()}}
 function wireReadingWordPopover(){const pop=document.getElementById('r_pop');if(!pop||pop.dataset.focusWired)return;pop.dataset.focusWired='true';pop.addEventListener('cancel',function(event){event.preventDefault();closeReadingWordPopover()});pop.addEventListener('keydown',trapReadingWordPopoverTab)}
-function setReadingDictionaryState(request,state,ipa,translation){if(!readingDictionaryRequestCurrent(request))return false;const pop=document.getElementById('r_pop');if(!pop)return false;pop.dataset.lookupState=state;pop.dataset.lookupSequence=String(request.sequence);const canSave=state==='online'||state==='builtin';pop.querySelectorAll('.reading-word-popover__action').forEach(button=>{button.disabled=!canSave});document.getElementById('r_ipa').textContent=ipa||'';document.getElementById('r_tr').textContent=translation;return true}
+function readingDictionaryPresentation(translation,source,meanings){
+  const text=String(translation||'').trim(),groups=[];
+  const labels={Noun:'Существительное',Verb:'Глагол',Adjective:'Прилагательное',Adverb:'Наречие',Proper_noun:'Имя или название',Preposition:'Предлог',Conjunction:'Союз',Pronoun:'Местоимение',Interjection:'Междометие',Numeral:'Числительное'};
+  if(source==='wikdict'&&Array.isArray(meanings))for(const entry of meanings){
+    if(!entry||!Array.isArray(entry.translations))continue;
+    const partOfSpeech=String(entry.partOfSpeech||'');
+    let group=groups.find(item=>item.partOfSpeech===partOfSpeech);
+    if(!group){group={partOfSpeech,label:labels[partOfSpeech]||'Значение',translations:[]};groups.push(group)}
+    for(const value of entry.translations){const clean=typeof value==='string'?value.trim():'';if(clean&&!group.translations.includes(clean))group.translations.push(clean)}
+  }
+  const available=groups.filter(group=>group.translations.length);
+  // The dictionary is not contextual: keep its leading meaning's part of speech together,
+  // without presenting unrelated noun and adjective meanings as one translation.
+  const formPrefix=text.match(/^Возможная форма слова [^:]+:\s*/u)?.[0]||'';
+  const preferred=text.slice(formPrefix.length).split(';').map(value=>value.trim());
+  const first=available.find(group=>group.translations.includes(preferred[0]))||available[0];
+  const primary=first?[...new Set([...preferred.filter(value=>first.translations.includes(value)),...first.translations])]:[];
+  return {translation:first?formPrefix+primary.slice(0,2).join('; '):text,
+    label:first?.label||'',groups:available};
+}
+function setReadingDictionaryState(request,state,ipa,translation,source='',meanings=[]){if(!readingDictionaryRequestCurrent(request))return false;const pop=document.getElementById('r_pop');if(!pop)return false;const presentation=readingDictionaryPresentation(translation,source,meanings);pop.dataset.lookupState=state;pop.dataset.lookupSequence=String(request.sequence);const canSave=(state==='online'||state==='builtin')&&Boolean(presentation.translation);pop.querySelectorAll('.reading-word-popover__action').forEach(button=>{const generic=button.id==='r_pop_save';button.hidden=generic?request.origin==='reading':request.origin!=='reading';button.disabled=!canSave||button.hidden});document.getElementById('r_ipa').textContent=ipa||'';document.getElementById('r_tr').textContent=presentation.translation;const partOfSpeech=document.getElementById('r_pos');if(partOfSpeech){partOfSpeech.textContent=presentation.label;partOfSpeech.hidden=!presentation.label}const attribution=document.getElementById('r_source');if(attribution)attribution.hidden=source!=='wikdict';
+  const meaningPanel=document.getElementById('r_meanings'),meaningList=document.getElementById('r_meaning_list');
+  if(meaningPanel&&meaningList){meaningPanel.open=false;meaningList.replaceChildren();
+    meaningPanel.hidden=source!=='wikdict';
+    const hasAlternatives=presentation.groups.reduce((count,group)=>count+group.translations.length,0)>1;
+    const summary=document.getElementById('r_meanings_label'),hint=document.getElementById('r_meaning_hint');
+    if(summary)summary.textContent=hasAlternatives?'Другие переводы':'О переводе';
+    if(hint)hint.hidden=!hasAlternatives;
+    if(hasAlternatives)for(const group of presentation.groups){
+      const row=document.createElement('div'),label=document.createElement('small');label.textContent=group.label;row.append(label);
+      for(const value of group.translations){const button=document.createElement('button');
+        button.type='button';button.textContent=value;button.addEventListener('click',()=>{if(!readingDictionaryRequestCurrent(request))return;
+          document.getElementById('r_tr').textContent=value;if(partOfSpeech)partOfSpeech.textContent=group.label;rememberWordLookup(request,value);meaningPanel.open=false;summary?.focus()});row.append(button)}
+      meaningList.append(row);
+    }
+  }
+  if(canSave&&request.origin==='vocabulary'&&typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('aisy:word-help',{detail:{word:request.word,context:request.context,owner:request.authority.username,generation:request.authority.generation}}));
+  if(canSave&&request.origin==='reading'&&request.trigger?.matches?.('#scr7.on #r_area .reading-practice .reading-word')){
+    document.dispatchEvent(new CustomEvent('aisy:reading-dictionary-resolved',{detail:Object.freeze({
+      word:request.word,context:request.context,owner:request.authority.username,
+      ownerGeneration:request.authority.generation,trigger:request.trigger,
+    })}));
+  }
+  if(canSave&&typeof rememberWordLookup==='function')rememberWordLookup(request,presentation.translation);
+  return true}
 function dictionaryLookupMessage(error){const common=apiMessage(error,'dictionary'),status=Number(error&&error.status)||0,code=String(error&&error.code||'REQUEST_FAILED');
   if(code==='SESSION_REVOKED'||status===401)return 'Сессия истекла. Войдите снова.';
   if(code==='PRIVACY_CONSENT_REQUIRED')return common;
@@ -155,19 +224,71 @@ function dictionaryLookupMessage(error){const common=apiMessage(error,'dictionar
   if(code==='NETWORK_ERROR'||status===0)return 'Нет подключения к интернету. Проверьте сеть и повторите попытку.';
   if(status>=500)return 'Сервис онлайн-перевода временно недоступен. Попробуйте позже.';
   return 'Не удалось получить перевод. Попробуйте ещё раз.'}
-async function trWord(w,encodedContext=''){const authority=currentOwnerBinding(),word=String(w||'').trim();if(!authority||!word)return;let context='';try{context=decodeURIComponent(encodedContext||'')}catch(_){context=''}const request=Object.freeze({sequence:++readingDictionaryRequestSequence,word:word,context:context,authority:authority});readingDictionaryRequest=request;lastWord=request.word;lastWordContext=request.context;const pop=document.getElementById('r_pop');if(!pop){invalidateReadingDictionaryLookup();return}wireReadingWordPopover();const active=document.activeElement;if(active&&active!==document.body&&(!pop.contains||!pop.contains(active)))readingWordPopoverTrigger=active;
+async function trWord(w,encodedContext='',trigger=null){const authority=currentOwnerBinding(),word=String(w||'').trim().replace(/\u2019/gu,"'");if(!authority||!word)return;let context='';try{context=decodeURIComponent(encodedContext||'')}catch(_){context=''}const screen=typeof cur==='function'?cur():null,origin=screen==='scr7'?'reading':screen==='scr2'?'vocabulary':screen==='scr4'?'listening':screen==='scr3'?'grammar':'other';
+  const observedRevision=typeof S==='object'?S?.personalWordProjectionRevision:undefined;
+  const personalWordObservation=Number.isSafeInteger(observedRevision)?Object.freeze({observedRevision,
+    readded:S.personalWordTombstones?.includes(personalVocabularyCardId(word))===true}):null;
+  const request=Object.freeze({sequence:++readingDictionaryRequestSequence,word:word,context:context,origin:origin==='other'&&!screen?'reading':origin,authority:authority,trigger,personalWordObservation});readingDictionaryRequest=request;lastWord=request.word;lastWordContext=request.context;const pop=document.getElementById('r_pop');if(!pop){invalidateReadingDictionaryLookup();return}wireReadingWordPopover();const active=trigger||document.activeElement;readingWordPopoverTrigger=active&&active!==document.body&&(!pop.contains||!pop.contains(active))?active:null;
+  const dictionaryButton=document.getElementById('r_pop_dictionary');if(dictionaryButton)dictionaryButton.hidden=screen!=='scr7'||!active?.matches?.('#r_area .reading-word');
   document.getElementById('r_word').textContent=request.word;setReadingDictionaryState(request,'loading','','перевод…');pop.hidden=false;if(typeof pop.showModal==='function'&&!pop.open)pop.showModal();pop.focus({preventScroll:true});
   try{const d=await generateAiContent('dictionary_lookup',{word:request.word},{'X-EasyBoost-Expected-Owner':request.authority.username});if(!readingDictionaryRequestCurrent(request))return;
     if(apiResponseOwner(d)!==request.authority.username){closeReadingWordPopover(false);await invalidateLearningAuthority({owner:request.authority.username,ownerGeneration:request.authority.generation});return}
-    setReadingDictionaryState(request,'online',d.ipa||'',d.tr)}
+    setReadingDictionaryState(request,'online',d.ipa||'',d.tr,d.source,d.meanings)}
   catch(e){if(apiIsAuthorityFailure(e)){
       if(readingDictionaryRequestCurrent(request))closeReadingWordPopover(false);
       await invalidateLearningAuthority({owner:request.authority.username,ownerGeneration:request.authority.generation});return}
     if(!readingDictionaryRequestCurrent(request))return;
-    const off=DICT[request.word];
+    const normalized=normalizeVocabularyWord(request.word);
+    const core=EGE_WORDS.find(function(item){return normalizeVocabularyWord(item.w)===normalized});
+    const essential=Object.hasOwn(ESSENTIAL_WORDS,normalized)?ESSENTIAL_WORDS[normalized]:null;
+    const off=(Object.hasOwn(DICT,normalized)?DICT[normalized]:null)||(core?{ipa:core.ipa||'',tr:core.tr}:null)
+      ||(essential?{ipa:'',tr:essential}:null);
     if(off&&apiCanUseOfflineFallback(e))setReadingDictionaryState(request,'builtin',off.ipa||'',off.tr+'  · офлайн-словарь');
     else setReadingDictionaryState(request,'error','',dictionaryLookupMessage(e))}}
 registerAuthorityReset(function(authority){const request=readingDictionaryRequest;if(request&&authority?.owner===request.authority.username&&authority?.ownerGeneration===request.authority.generation)closeReadingWordPopover(false)});
+
+function rememberWordLookup(request,translation){
+  if(typeof S==='undefined'||!S||!readingDictionaryRequestCurrent(request))return;
+  const word=normalizeVocabularyWord(request.word),context=String(request.context||'').slice(0,300);
+  const text=String(translation||'').replace(' · офлайн-словарь','').trim().slice(0,240);
+  if(!word||!text)return;
+  S.wordLookups=mergeWordLookupHistory(S.wordLookups,
+    [{word,context,tr:text,viewedAt:Date.now()}]);
+  save({queueNow:true});
+}
+let pendingDictionaryWordEdit=null;
+async function saveDictionaryWordEdit(edit){
+  const request=readingDictionaryRequest,state=S,navigationCurrent=captureNavigation();
+  const current=()=>S===state&&navigationCurrent()&&readingDictionaryRequestCurrent(request);
+  if(!current()||pendingDictionaryWordEdit===request)return null;
+  pendingDictionaryWordEdit=request;
+  try{
+    const runner=state?.vocabularyRunner;
+    if(runner?.schemaVersion===1&&runner.phase!=='summary')await import('./screens/words-runtime.js');
+    if(!current())return null;
+    if(!document.dispatchEvent(new CustomEvent('aisy:personal-words-changing',{cancelable:true})))return false;
+    return current()?save({readingWordEdit:edit}):null;
+  }catch(_){return current()?false:null}
+  finally{if(pendingDictionaryWordEdit===request)pendingDictionaryWordEdit=null}
+}
+async function wAddLookedUpWord(){
+  const request=readingDictionaryRequest,authority=currentOwnerBinding(),pop=document.getElementById('r_pop');
+  if(!request||request.origin==='reading'||!readingDictionaryRequestCurrent(request)||!authority||!S
+    ||!['online','builtin'].includes(pop?.dataset.lookupState))return;
+  const word=normalizeVocabularyWord(request.word),id=personalVocabularyCardId(word);
+  const text=(document.getElementById('r_tr')?.textContent||'').replace(' · офлайн-словарь','').trim();
+  if(!id||!text)return;
+  const origin=request.origin==='vocabulary'||request.origin==='listening'||request.origin==='grammar'?request.origin:'other';
+  try{
+    const card=mergePersonalVocabularyCard(null,{word,translation:text,
+      pronunciation:document.getElementById('r_ipa')?.textContent||null,
+      context:{source:'lookup',origin,text:String(request.context||request.word).trim().slice(0,600)} });
+    const saved=await saveDictionaryWordEdit({card,...request.personalWordObservation});
+    if(saved===null)return;
+    if(!saved)throw new Error('SAVE_FAILED');
+    toast('Слово на устройстве. Синхронизация продолжится автоматически.');closeReadingWordPopover();
+  }catch(_){toast('Не удалось добавить слово. Попробуй ещё раз.');}
+}
 
 
 
@@ -280,10 +401,13 @@ async function genForCurrent(){const id=cur();const fab=document.getElementById(
 /* ===== SERVER CONNECT (Этап 5) ===== */
 const auth=window.EasyBoostAuth;
 const SRV=auth.isServerMode;
+const androidRuntime=window.EasyBoostAndroidRuntime;
 const FIRST_LAUNCH_SESSION_TIMEOUT_MS=FIRST_LAUNCH_REQUEST_TIMEOUT_MS;
 const firstLaunch=createFirstLaunchController({
   document:document,location:window.location,history:window.history,storage:window.localStorage,
-  fetchImpl:window.fetch.bind(window),showScreen:tab,matchMedia:window.matchMedia?.bind(window),
+  fetchImpl:androidRuntime?.fetch || window.fetch.bind(window),
+  vkUnavailableMessage:androidRuntime?.vkUnavailableMessage,androidLogin:androidRuntime,
+  showScreen:tab,matchMedia:window.matchMedia?.bind(window),
 });
 let TOKEN=''; // маркер активной cookie-сессии; сам JWT недоступен JavaScript
 const apiPost=EasyBoostApi.post;
@@ -305,7 +429,7 @@ function runAuthTransition(action){
 
 function hideLearningShell(){
   document.body.dataset.learningAccess='locked';
-  document.querySelectorAll('#aisy-shell-nav,#aisy-shell-back,#asya-launcher,#tabbar').forEach(function(element){
+  document.querySelectorAll('#aisy-shell-header,#aisy-shell-nav,#aisy-shell-back,#asya-launcher,#tabbar').forEach(function(element){
     element.hidden=true;element.inert=true
   });
 }
@@ -313,14 +437,16 @@ function authorizeLearningShell(){
   document.body.dataset.learningAccess='active';
 }
 function setAccessBackgroundInert(inert){
-  document.querySelectorAll('.screen,#tabbar,#genfab,#learnSheet,#aisy-shell-nav,#aisy-shell-back,#asya-launcher').forEach(function(element){
-    const privateControl=element.matches('#tabbar,#aisy-shell-nav,#aisy-shell-back,#asya-launcher');
+  document.querySelectorAll('.screen,#tabbar,#genfab,#learnSheet,#aisy-shell-header,#aisy-shell-nav,#aisy-shell-back,#asya-launcher').forEach(function(element){
+    const privateControl=element.matches('#tabbar,#aisy-shell-header,#aisy-shell-nav,#aisy-shell-back,#asya-launcher');
     element.inert=Boolean(inert||privateControl&&document.body.dataset.learningAccess!=='active'
       ||!inert&&privateControl&&element.hidden
       ||!inert&&element.matches('[data-first-launch-screen][hidden]'))
   });
 }
 function closeAccessGate(focusLogin=false){
+  const link=document.getElementById('access_gate_password_link');
+  if(link)clearAisyPasswordLink(link);
   document.getElementById('access_gate')?.remove();setAccessBackgroundInert(false);
   if(focusLogin)queueMicrotask(function(){document.querySelector('#scr5 input, #scr5 button, #scr5 a')?.focus()});
 }
@@ -335,6 +461,55 @@ function focusTodayHeading(){
     if(heading&&!heading.closest('[hidden]'))heading.focus()
   });
 }
+function inactiveGateOwner(gate){
+  return gate.isConnected&&gate.dataset.state===LEARNING_ACCESS_STATES.INACTIVE?currentOwnerBinding():null;
+}
+function addGateAccountActions(gate,card,status){
+  function button(id,label){
+    const control=document.createElement('button');
+    control.id='access_gate_'+id;
+    control.type='button';
+    control.className='aisy-button aisy-button--secondary aisy-access-gate__privacy';
+    control.hidden=true;
+    control.textContent=label;
+    card.appendChild(control);
+    return control;
+  }
+  const exit=button('logout','Выйти и сменить аккаунт');
+  exit.addEventListener('click',async function(){
+    const owner=inactiveGateOwner(gate);
+    if(!owner||exit.disabled)return;
+    exit.disabled=true;
+    try{await logout({owner:owner.username,ownerGeneration:owner.generation})}
+    catch(error){if(inactiveGateOwner(gate))showGateActionError(status,error)}
+    finally{if(gate.isConnected)exit.disabled=false}
+  });
+  const login=button('password_link','Привязать логин Aisy');
+  login.dataset.aisyPasswordLink='';
+  login.setAttribute('aria-haspopup','dialog');
+  for(const [kind,label] of [['export','Скачать мои данные'],['delete','Удалить аккаунт']]){
+    const control=button(kind,label);
+    control.setAttribute('aria-haspopup','dialog');
+    control.addEventListener('click',async function(){
+      const owner=inactiveGateOwner(gate);
+      if(!owner||control.disabled)return;
+      const sameOwner=function(){
+        const current=inactiveGateOwner(gate);
+        return current?.username===owner.username&&current.generation===owner.generation;
+      };
+      control.disabled=true;
+      try{
+        const {openProfileAction}=await import('./screens/profile.js');
+        if(sameOwner())openProfileAction(kind,control);
+      }catch(error){if(sameOwner())showGateActionError(status,error)}
+      finally{if(control.isConnected)control.disabled=false}
+    });
+  }
+}
+function showGateActionError(status,error){
+  status.classList.remove('aisy-visually-hidden');
+  status.textContent=apiMessage(error);
+}
 function accessGate(){
   let gate=document.getElementById('access_gate');if(gate)return gate;
   gate=document.createElement('section');gate.id='access_gate';gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');gate.setAttribute('aria-labelledby','access_gate_title');gate.setAttribute('aria-describedby','access_gate_copy');
@@ -345,20 +520,27 @@ function accessGate(){
   const status=document.createElement('p');status.id='access_gate_status';status.className='aisy-visually-hidden';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
   const privacy=document.createElement('button');privacy.id='access_gate_privacy';privacy.type='button';privacy.className='aisy-button aisy-button--secondary aisy-access-gate__privacy';privacy.hidden=true;privacy.textContent='Настройки приватности и данных';privacy.addEventListener('click',function(){window.openCalibrationPrivacy?.()});
   const retry=document.createElement('button');retry.id='access_gate_retry';retry.type='button';retry.className='aisy-button aisy-access-gate__retry';retry.textContent='Повторить проверку';retry.addEventListener('click',function(){pwCheck()});
-  card.append(title,copy,status,privacy,retry);gate.appendChild(card);gate.addEventListener('keydown',function(event){
-    if(event.key!=='Tab')return;const controls=[privacy,retry].filter(function(control){return control.offsetParent!==null});
+  card.append(title,copy,status,privacy,retry);
+  addGateAccountActions(gate,card,status);
+  gate.appendChild(card);gate.addEventListener('keydown',function(event){
+    if(event.key!=='Tab')return;const controls=Array.from(card.querySelectorAll('button:not([disabled])'))
+      .filter(function(control){return control.offsetParent!==null});
     if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
   });document.body.appendChild(gate);return gate;
 }
 function applyLearningAccess(result){
-  const state=result.state;hideLearningShell();
+  const state=result.state;OFFLINE_GRAMMAR_MISSION_ID=null;hideLearningShell();
   if(state===LEARNING_ACCESS_STATES.ACTIVE){closeAccessGate();return}
   if(state===LEARNING_ACCESS_STATES.NO_SESSION){
     firstLaunch.showLogin();closeAccessGate(true);const login=document.getElementById('scr5');if(login)login.dataset.accessState=state;return
   }
   firstLaunch.showLogin();const gate=accessGate();setAccessBackgroundInert(true);const previousState=gate.dataset.state||'';gate.dataset.state=state;
+  const owner=inactiveGateOwner(gate);
+  for(const action of ['export','delete','logout'])document.getElementById('access_gate_'+action).hidden=!owner;
+  const link=document.getElementById('access_gate_password_link');
+  if(owner)void refreshAisyPasswordLink(link,()=>inactiveGateOwner(gate));else clearAisyPasswordLink(link);
   const title=document.getElementById('access_gate_title');const copy=document.getElementById('access_gate_copy');const privacy=document.getElementById('access_gate_privacy');
   if(state===LEARNING_ACCESS_STATES.INACTIVE){
     title.textContent='Нужен активный доступ';copy.textContent='Сессия подтверждена, но подписка неактивна или закончилась. Обратитесь к оператору, который выдал доступ, и затем повторите проверку.';
@@ -366,7 +548,7 @@ function applyLearningAccess(result){
   }else{
     title.textContent='Не удалось проверить доступ';copy.textContent='Сейчас нет связи с сервером, поэтому мы не можем подтвердить подписку. Учебные разделы не открыты. Проверьте сеть и повторите попытку.';privacy.hidden=true;
   }if(previousState){const status=document.getElementById('access_gate_status');if(status){
-    const announcement=title.textContent+'. '+copy.textContent;status.textContent='';
+    const announcement=title.textContent+'. '+copy.textContent;status.classList.add('aisy-visually-hidden');status.textContent='';
     requestAnimationFrame(function(){if(status.isConnected&&gate.dataset.state===state)status.textContent=announcement})
   }}
   queueMicrotask(function(){document.getElementById('access_gate_retry')?.focus()})
@@ -377,7 +559,7 @@ function adoptServerSession(session,ownerGeneration){
   const authority=store.sync.ownerAuthSnapshot?.(sessionOwner)||{ownerGeneration:0,deleted:false};
   if(authority.deleted||authority.ownerGeneration!==ownerGeneration)return false;
   AUTH_SESSION_GENERATION+=1;
-  TOKEN='cookie';OFFLINE_EGE_MOCK_CONTINUATION=false;window.__sub=session;currentUser=sessionOwner;
+  TOKEN='cookie';OFFLINE_EGE_MOCK_CONTINUATION=false;OFFLINE_GRAMMAR_MISSION_ID=null;OFFLINE_GRAMMAR_MISSION_EXITED=false;window.__sub=session;currentUser=sessionOwner;
   currentDisplayName=String(session.displayName||'').trim()||null;ADOPTED_OWNER_GENERATION=ownerGeneration;
   rememberSessionOwnerGeneration(currentUser,ADOPTED_OWNER_GENERATION);
   return true
@@ -414,6 +596,56 @@ function exitOfflineEgeMockContinuation(){
   OFFLINE_EGE_MOCK_CONTINUATION=false;
   applyLearningAccess({state:LEARNING_ACCESS_STATES.NETWORK_UNKNOWN,session:null});return true
 }
+function grammarMissionContinuationBinding(){
+  if (!OFFLINE_GRAMMAR_MISSION_ID || TOKEN || document.body.dataset.learningAccess!=='grammar-only') return null;
+  const authority=currentUser&&store.sync.ownerAuthSnapshot?.(currentUser);
+  const marker=store.readCurrentOwner?.();
+  if(marker?.owner!==currentUser||marker?.ownerGeneration!==ADOPTED_OWNER_GENERATION){
+    AUTH_SESSION_GENERATION+=1;OFFLINE_GRAMMAR_MISSION_ID=null;currentUser=null;currentDisplayName=null;
+    S=null;window.__sub=null;ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);
+    store.sync.setOwner(null);
+    applyLearningAccess({state:LEARNING_ACCESS_STATES.NETWORK_UNKNOWN,session:null});return null
+  }
+  if(authority?.deleted||authority?.ownerGeneration!==ADOPTED_OWNER_GENERATION)
+    applyDeletedOwner({owner:currentUser,ownerGeneration:authority?.ownerGeneration,deleted:authority?.deleted});
+  else return Object.freeze({username:currentUser,generation:ADOPTED_OWNER_GENERATION,
+    missionId:OFFLINE_GRAMMAR_MISSION_ID});
+  return null
+}
+function exitOfflineGrammarMissionContinuation(){
+  if(!OFFLINE_GRAMMAR_MISSION_ID)return false;
+  OFFLINE_GRAMMAR_MISSION_ID=null;OFFLINE_GRAMMAR_MISSION_EXITED=true;store.sync.setOwner(null);
+  applyLearningAccess({state:LEARNING_ACCESS_STATES.NETWORK_UNKNOWN,session:null});
+  if(navigator.onLine!==false)void pwCheck();
+  return true
+}
+window.EasyBoostGrammarContinuation=Object.freeze({current:grammarMissionContinuationBinding,
+  exit:exitOfflineGrammarMissionContinuation});
+window.addEventListener('storage',function(event){
+  if(event.key==='eb_current'&&OFFLINE_GRAMMAR_MISSION_ID)grammarMissionContinuationBinding()
+});
+async function startOfflineGrammarMissionContinuation(){
+  const marker=store.readCurrentOwner?.();
+  if(OFFLINE_GRAMMAR_MISSION_EXITED||TOKEN||!currentUser||!Number.isSafeInteger(ADOPTED_OWNER_GENERATION)
+    ||INITIAL_OWNER_MARKER?.owner!==currentUser
+    ||INITIAL_OWNER_MARKER.ownerGeneration!==ADOPTED_OWNER_GENERATION
+    ||marker?.owner!==currentUser||marker?.ownerGeneration!==ADOPTED_OWNER_GENERATION)return false;
+  const generation=AUTH_SESSION_GENERATION;
+  try{
+    const {offlineGrammarMissionContinuation}=await import('./screens/grammar.js');
+    if(generation!==AUTH_SESSION_GENERATION||OFFLINE_GRAMMAR_MISSION_EXITED
+      ||store.readCurrentOwner?.()?.owner!==currentUser)return false;
+    const binding=offlineGrammarMissionContinuation(localStorage,
+    {username:currentUser,generation:ADOPTED_OWNER_GENERATION},store.sync.ownerAuthSnapshot?.(currentUser));
+    if(!binding)return false;
+    store.sync.setOwner(binding.username);
+    OFFLINE_GRAMMAR_MISSION_ID=binding.missionId;
+    hideLearningShell();document.body.dataset.learningAccess='grammar-only';
+    closeAccessGate();firstLaunch.release();
+    nav('scr3',null,{resetHistory:true,beforeCommit:()=>Boolean(grammarMissionContinuationBinding())});
+    return true
+  }catch(_){return false}
+}
 async function commitEgeMockOwnerMutation(owner,canCommit,commit){
   const changed=()=>Object.assign(new Error('EGE_MOCK_OWNER_AUTHORITY_CHANGED'),{code:'EGE_MOCK_OWNER_AUTHORITY_CHANGED'});
   if(!owner||typeof canCommit!=='function'||typeof commit!=='function')throw changed();
@@ -428,7 +660,7 @@ async function clearNoSessionAuthority(authGuard){
   const previousOwner=authGuard.owner,previousGeneration=authGuard.ownerGeneration;
   const previousAuthority=previousOwner&&Number.isSafeInteger(previousGeneration)
     ?{owner:previousOwner,ownerGeneration:previousGeneration}:null;
-  AUTH_SESSION_GENERATION+=1;TOKEN='';OFFLINE_EGE_MOCK_CONTINUATION=false;currentUser=null;currentDisplayName=null;S=null;window.__sub=null;
+  AUTH_SESSION_GENERATION+=1;TOKEN='';OFFLINE_EGE_MOCK_CONTINUATION=false;OFFLINE_GRAMMAR_MISSION_ID=null;currentUser=null;currentDisplayName=null;S=null;window.__sub=null;
   ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);store.sync.setOwner(null);
   hideLearningShell();
   if(previousAuthority)await notifyAuthorityReset(previousAuthority);
@@ -484,25 +716,260 @@ async function checkLearningAccess(session=null,{preserveActiveShell=false,defer
 async function verifyLearningAccessForLaunch({signal=null}={}){
   return runAuthTransition(async function(){
     const access=await checkLearningAccess(null,{preserveActiveShell:true,signal});
-    return signal?.aborted!==true&&access.state===LEARNING_ACCESS_STATES.ACTIVE;
+    if(signal?.aborted===true||access.state!==LEARNING_ACCESS_STATES.ACTIVE)return false;
+    const owner=currentOwnerBinding();
+    if(SRV&&owner&&S&&(store.readingWordEdits(owner).length
+      ||Object.hasOwn(store.sync.pendingModules(),'personalWords')))void queueReadingWordEdits(owner,AUTH_SESSION_GENERATION);
+    return true;
   });
 }
 
 /* save/load через сервер (или локально) */
 let _saveT=null;
 const START_HOOKS=[];
+const READING_WORD_MODULES=['personalWords','personalWordTombstones','wstatus'];
 function registerStartHook(hook){START_HOOKS.push(hook)}
+
+function readingWordFields(state){
+  return {personalWords:state.personalWords||[],personalWordTombstones:state.personalWordTombstones||[],wstatus:state.wstatus||{}};
+}
+
+function ordinaryProgress(state){
+  const progress={...state};
+  for(const key of [...READING_WORD_MODULES,'personalWordProjectionRevision','listeningRunner','listeningReviewHistory'])delete progress[key];
+  return progress;
+}
+
+function projectReadingWords(state,projection){
+  Object.assign(state,readingWordFields(projection));
+  state.personalWordProjectionRevision=projection.revision;
+}
+
+function readingCardEdits(entries){
+  return entries.filter(({edit})=>!edit?.failedSelfReport);
+}
+
+function currentReadingWordOwner(owner,sessionGeneration){
+  const current=currentOwnerBinding();
+  return sessionGeneration===AUTH_SESSION_GENERATION&&current?.username===owner.username&&current.generation===owner.generation;
+}
+
+function replayReadingWordEdits(state,entries){
+  if(!entries.length)return;
+  const cards=new Map(normalizePersonalVocabularyCards(state.personalWords).map((card)=>[card.id,card]));
+  const tombstones=new Set(state.personalWordTombstones||[]);
+  const statuses={...state.wstatus};
+  const editedAt=({edit})=>Number(edit?.removedAt??edit?.card?.updatedAt)||0;
+  for(const {edit} of entries.slice().sort((left,right)=>editedAt(left)-editedAt(right))){
+    const removedWord=normalizeVocabularyWord(edit?.word);
+    if(removedWord&&edit.removedId===personalVocabularyCardId(removedWord)&&Number.isSafeInteger(edit.removedAt)){
+      if((cards.get(edit.removedId)?.updatedAt||0)>edit.removedAt)continue;
+      cards.delete(edit.removedId);
+      tombstones.add(edit.removedId);
+      delete statuses[removedWord];
+      continue;
+    }
+    const [card]=normalizePersonalVocabularyCards([edit?.card]);
+    if(!card||(!cards.has(card.id)&&cards.size>=500))continue;
+    if(tombstones.has(card.id)&&(!edit.readded
+      ||(Number.isSafeInteger(edit.observedRevision)&&edit.observedRevision!==state.revision)))continue;
+    cards.set(card.id,mergePersonalVocabularyCard(cards.get(card.id),card,{now:card.updatedAt}));
+    tombstones.delete(card.id);
+    if(['learn','know'].includes(edit.status)&&statuses[card.word]!=='know')statuses[card.word]=edit.status;
+  }
+  state.personalWords=[...cards.values()].sort((left,right)=>left.id.localeCompare(right.id,'en'));
+  state.personalWordTombstones=[...tombstones].slice(-500);
+  state.wstatus=statuses;
+}
+
+function storeReadingWordProjection(owner,previous,projected){
+  if(previous&&JSON.stringify(readingWordFields(previous))===JSON.stringify(readingWordFields(projected)))return previous;
+  const next={revision:(previous?.revision||0)+1,...readingWordFields(projected)};
+  return store.saveReadingWordProjection(owner,next)?next:null;
+}
+
+async function queueReadingWordEdits(owner,sessionGeneration){
+  try{
+    const queued=await store.sync.withOwnerIncarnationLock({owner:owner.username,ownerGeneration:owner.generation},async(ownerLockToken)=>{
+      if(!currentReadingWordOwner(owner,sessionGeneration)||!S)return false;
+      const journal=store.readingWordEdits(owner),entries=readingCardEdits(journal);
+      const previous=store.readingWordProjection(owner);
+      if(!entries.length){
+        retryReadingSelfReports(owner,previous,journal);
+        return Object.hasOwn(store.sync.pendingModules(),'personalWords');
+      }
+      const latest=previous||{revision:0,...readingWordFields(store.loadLocal(owner.username,owner.generation))};
+      const projected={...latest};
+      replayReadingWordEdits(projected,entries);
+      const durable=storeReadingWordProjection(owner,previous,projected);
+      if(!durable)return false;
+      // Recording SRS can replace S after the personal edit is journaled.
+      projectReadingWords(S,durable);
+      const stored=await store.sync.queueProgress(readingWordFields(durable),{
+        forceModules:READING_WORD_MODULES,ownerBinding:owner,ownerLockToken,
+      });
+      if(stored!==true||!currentReadingWordOwner(owner,sessionGeneration))return false;
+      retryReadingSelfReports(owner,durable,store.readingWordEdits(owner,entries));
+      return true;
+    });
+    if(queued!==true||!currentReadingWordOwner(owner,sessionGeneration))return;
+    // A boot-time flush may already be sending an older snapshot.
+    await store.sync.flush();
+    if(currentReadingWordOwner(owner,sessionGeneration)
+      &&Object.hasOwn(store.sync.pendingModules(),'personalWords'))await store.sync.flush();
+  }catch(_){}
+}
+
+function saveReadingWordEdit(edit){
+  const owner=currentOwnerBinding(),state=S;
+  if(!owner||!state)return false;
+  const entries=SRV?store.readingWordEdits(owner):[];
+  const latest=SRV?store.readingWordProjection(owner):null;
+  const projected=latest?{...latest}:{revision:0,...readingWordFields(state)};
+  replayReadingWordEdits(projected,readingCardEdits(entries));
+  const before={...projected};
+  replayReadingWordEdits(projected,[{edit}]);
+  if(edit.card&&!projected.personalWords.some((card)=>card.id===edit.card.id)){
+    projectReadingWords(state,before);
+    return false;
+  }
+  if(SRV&&!store.appendReadingWordEdit(owner,edit))return false;
+  projectReadingWords(state,projected);
+  if(SRV){
+    void queueReadingWordEdits(owner,AUTH_SESSION_GENERATION);
+  }else if(!store.saveLocal(currentUser,state,ADOPTED_OWNER_GENERATION)){
+    projectReadingWords(state,before);
+    return false;
+  }
+  const selfReportedWord=edit.status==='know'?edit.card?.word:null;
+  if(selfReportedWord&&before.wstatus[selfReportedWord]!=='know'){
+    const now=Date.now();
+    if(!srsRecordVocabularyOutcome(selfReportedWord,{mode:'russian_reveal',outcome:'knew',now})&&SRV){
+      // The card remains publishable while the separate self-report waits for a durable write.
+      store.appendReadingWordEdit(owner,{failedSelfReport:{word:selfReportedWord,at:now}});
+    }
+  }
+  return true;
+}
+
+function retryReadingSelfReports(owner,projection,journal){
+  if(!projection)return;
+  const pending=new Map();
+  for(const entry of journal){
+    const report=entry.edit?.failedSelfReport,word=normalizeVocabularyWord(report?.word);
+    if(!word||!Number.isSafeInteger(report.at))continue;
+    if(!pending.has(word))pending.set(word,[]);
+    pending.get(word).push(entry);
+  }
+  if(!pending.size)return;
+  const projected={...projection};
+  replayReadingWordEdits(projected,readingCardEdits(journal));
+  const stored=store.loadLocal(owner.username,owner.generation).srs;
+  for(const [word,entries] of pending){
+    const id=personalVocabularyCardId(word);
+    if(projected.personalWordTombstones.includes(id)){
+      store.readingWordEdits(owner,entries);
+      continue;
+    }
+    if(projected.wstatus[word]!=='know'||!projected.personalWords.some((card)=>card.id===id))continue;
+    const now=entries[0].edit.failedSelfReport.at;
+    const outcome={mode:'russian_reveal',outcome:'knew',now};
+    const recorded=[S.srs?.[word],stored?.[word]].some((progress)=>progress?.dimensions?.meaning?.recent?.some(
+      (row)=>row.at===now&&row.mode===outcome.mode&&row.outcome===outcome.outcome));
+    if(recorded||srsRecordVocabularyOutcome(word,outcome))store.readingWordEdits(owner,entries);
+  }
+}
+
+async function restoreReadingWords(state,owner,sessionGeneration,beforeRevision,served){
+  return store.sync.withOwnerIncarnationLock({owner:owner.username,ownerGeneration:owner.generation},()=>{
+    if(state!==S||!currentReadingWordOwner(owner,sessionGeneration))return false;
+    const latest=store.readingWordProjection(owner);
+    const pending=store.sync.pendingModules();
+    const entries=readingCardEdits(store.readingWordEdits(owner));
+    // The local projection may already contain an edit whose queue write never
+    // completed. Its still-durable journal is evidence that the server can be stale.
+    const preferLocal=latest&&(!served||latest.revision!==beforeRevision||entries.length>0);
+    const projected=preferLocal
+      ?{...latest}:{revision:latest?.revision||0,...readingWordFields(state)};
+    if(!preferLocal){
+      for(const key of READING_WORD_MODULES)if(Object.hasOwn(pending,key))projected[key]=pending[key];
+    }
+    const durable=storeReadingWordProjection(owner,latest,projected);
+    projectReadingWords(state,durable||projected);
+    replayReadingWordEdits(state,entries);
+    return Boolean(durable);
+  });
+}
+
 function save(options={}){
   if(SRV&&(!TOKEN||!currentOwnerAuthorityCurrent())||!SRV&&store.sync.isOwnerDeleted?.(currentUser))return false;
+  if(options.readingWordEdit)return saveReadingWordEdit(options.readingWordEdit);
   /* локальный снимок держит слова, SRS, грамматику и прогресс доступными без сети */
-  const stored=store.saveLocal(currentUser,S,ADOPTED_OWNER_GENERATION);
-  if(SRV){clearTimeout(_saveT);if(options.queueNow)store.sync.queueProgress(S);_saveT=setTimeout(()=>{if(currentOwnerAuthorityCurrent())store.sync.saveProgress(S)},600)}
+  const stored=store.saveLocal(currentUser,S,ADOPTED_OWNER_GENERATION,{wordWorkflowWrite:options.wordWorkflowWrite===true});
+  if(SRV){
+    clearTimeout(_saveT);
+    if(options.queueNow)store.sync.queueProgress(ordinaryProgress(S));
+    _saveT=setTimeout(()=>{if(currentOwnerAuthorityCurrent())store.sync.saveProgress(ordinaryProgress(S))},600);
+  }
   return stored;
 }
+function recoverVocabularyCompletionHistory(state,localWorkflow,owner){
+  // Recover one proved completion, never replace server history with a stale local list.
+  const runner=localWorkflow?.vocabularyRunner,entry=Array.isArray(localWorkflow?.vocabularyHistory)?localWorkflow.vocabularyHistory.at(-1):null;
+  if(!runner||![1,2].includes(runner.schemaVersion)
+    ||(runner.schemaVersion===2&&!restoreVocabularySnapshot(runner,{owner}))
+    ||typeof runner.sessionId!=='string'||!runner.sessionId
+    ||runner.phase!=='summary'||runner.summarySaved!==true||runner.owner?.username!==owner.username
+    ||runner.owner?.generation!==owner.generation||!Number.isSafeInteger(runner.startedAt)||runner.startedAt<1
+    ||!Array.isArray(runner.queue)||!runner.queue.length||runner.queue.some(task=>!task||typeof task!=='object')||runner.index!==runner.queue.length
+    ||!Array.isArray(runner.events)||!Number.isSafeInteger(entry?.completedAt)||entry.completedAt<runner.startedAt)return false;
+  const tasks=runner.queue.filter(task=>!task.bridge),fields=['uniqueWords','attempts','independent','errors'];
+  if(tasks.length!==runner.events.length||tasks.some((task,index)=>{const event=runner.events[index];
+    return !event||event.word!==task.word||event.mode!==task.mode||event.introduced!==task.introduced;}))return false;
+  const summary=summarizeVocabularySession(runner.events);
+  if(fields.some(key=>entry[key]!==summary[key]))return false;
+  if((Array.isArray(state.vocabularyHistory)?state.vocabularyHistory:[]).some(row=>row?.completedAt===entry.completedAt&&fields.every(key=>row[key]===entry[key])))return false;
+  state.vocabularyHistory=appendVocabularySessionHistory(state.vocabularyHistory,summary,{completedAt:entry.completedAt});return true;
+}
+async function queueVocabularyCompletion(){
+  const state=S,owner=currentOwnerBinding(),runner=state?.vocabularyRunner;
+  if(!owner||runner?.phase!=='summary'||runner.summarySaved!==true
+    ||(SRV&&runner.moduleAttemptReported!==true)
+    ||runner.owner?.username!==owner.username||runner.owner?.generation!==owner.generation)return false;
+  try{if(SRV&&await store.sync.queueProgress(ordinaryProgress(state),{forceModules:['vocabularyHistory']})!==true)return false;}catch(_){return false;}
+  const current=currentOwnerBinding();
+  if(S!==state||!current||current.username!==owner.username||current.generation!==owner.generation)return false;
+  if(S.vocabularyRunner?.sessionId===runner.sessionId&&S.vocabularyRunner?.phase==='summary'){
+    S.vocabularyRunner=null;save({wordWorkflowWrite:true});
+  }
+  return true;
+}
+function acknowledgeAdaptiveVocabularyCompletion(detail){
+  const owner=currentOwnerBinding();
+  if(!owner||!S||detail?.owner!==owner.username||detail.ownerGeneration!==owner.generation)return false;
+  const local=store.loadLocal(owner.username,owner.generation);
+  const matches=(runner)=>runner?.phase==='summary'&&runner.summarySaved===true
+    &&runner.owner?.username===owner.username&&runner.owner?.generation===owner.generation
+    &&runner.sessionId===detail.attemptId&&runner.adaptiveActivity===detail.activityId
+    &&(!runner.planBlockKey||runner.planBlockKey===detail.planBlockKey);
+  const persisted=local.vocabularyRunner;
+  if(!matches(persisted))return true;
+  const state=matches(S.vocabularyRunner)?S:local,previous=state.vocabularyRunner;
+  state.vocabularyRunner={...persisted,moduleAttemptReported:true,adaptiveReported:true};
+  if(persisted.moduleAttemptReported===true&&persisted.adaptiveReported===true)return true;
+  const saved=state===S?save({wordWorkflowWrite:true})
+    :store.saveLocal(owner.username,state,owner.generation,{wordWorkflowWrite:true});
+  if(!saved)state.vocabularyRunner=previous;
+  return saved;
+}
+window.addEventListener('adaptive-vocabulary-completed',function(event){
+  if(!acknowledgeAdaptiveVocabularyCompletion(event.detail))event.preventDefault();
+});
+function canQueueVocabularyAttempt(){return !SRV||store.sync.pendingModuleAttempts().length<20}
 async function invalidateLearningAuthority(authority,{deferPresentation=false}={}){
   var owner=authority&&authority.owner,ownerGeneration=authority&&authority.ownerGeneration;
   if(currentUser!==owner||ADOPTED_OWNER_GENERATION!==ownerGeneration)return false;
-  AUTH_SESSION_GENERATION+=1;TOKEN='';OFFLINE_EGE_MOCK_CONTINUATION=false;currentUser=null;currentDisplayName=null;S=null;window.__sub=null;ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);store.sync.setOwner(null);
+  AUTH_SESSION_GENERATION+=1;TOKEN='';OFFLINE_EGE_MOCK_CONTINUATION=false;OFFLINE_GRAMMAR_MISSION_ID=null;currentUser=null;currentDisplayName=null;S=null;window.__sub=null;ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);store.sync.setOwner(null);
   hideLearningShell();if(!deferPresentation)try{firstLaunch.showLogin()}catch(_){show('scr5')}
   await notifyAuthorityReset(authority);
   await Promise.all([
@@ -526,8 +993,14 @@ async function startLearningWithVerifiedSession(session,{signal=null}={}){
   await loadTaskBank(signal);
   if(!startStillCurrent())return false;
   store.sync.setOwner(currentUser);
+  const startBinding={username:startOwner,generation:startOwnerGeneration};
   if(SRV){
-    var served=null,localWorkflow=store.loadLocal(currentUser,ADOPTED_OWNER_GENERATION);
+    var served=null,localWorkflow=store.loadLocal(currentUser,ADOPTED_OWNER_GENERATION,{restoreAndroidReadingDraft:true});
+    const readingWordRevision=store.readingWordProjection(startBinding)?.revision||0;
+    const previouslyQueued=store.sync.pendingModules();
+    const listeningAtRequest=store.readListeningWorkflow?.(startBinding);
+    const listeningWasPending=Boolean(listeningAtRequest?.pending.length)
+      ||['lis','lisExam','listeningPilotHistory'].some((key)=>Object.hasOwn(previouslyQueued,key));
     var progressOptions={headers:{'X-EasyBoost-Expected-Owner':startOwner}};if(signal)progressOptions.signal=signal;
     try{served=await apiGet('/api/v1/progress',progressOptions)}catch(e){
       if(signal?.aborted)return false;
@@ -535,15 +1008,57 @@ async function startLearningWithVerifiedSession(session,{signal=null}={}){
       if(!apiCanUseOfflineFallback(e))return false;served=null}
     if(!startStillCurrent())return false;
     if(served&&apiResponseOwner(served)!==startOwner){await invalidateLearningAuthority({owner:startOwner,ownerGeneration:startOwnerGeneration});return false}
-    S=store.restore(currentUser,served,store.sync.pendingModules(),ADOPTED_OWNER_GENERATION);
+    let currentlyQueued=store.sync.pendingModules(),refreshed=false;
+    const retiredWords=READING_WORD_MODULES.filter((key)=>Object.hasOwn(previouslyQueued,key)&&!Object.hasOwn(currentlyQueued,key));
+    if(served&&retiredWords.length){
+      // Another tab acknowledged word progress during the first GET. A captured
+      // pending snapshot can be older than both its receipt and the current server value.
+      try{
+        const latest=await apiGet('/api/v1/progress',progressOptions);
+        if(!startStillCurrent())return false;
+        if(apiResponseOwner(latest)!==startOwner){await invalidateLearningAuthority({owner:startOwner,ownerGeneration:startOwnerGeneration});return false}
+        served=latest;
+        currentlyQueued=store.sync.pendingModules();
+        refreshed=true;
+      }catch(e){
+        if(!startStillCurrent())return false;
+        if(apiIsAuthorityFailure(e))await invalidateLearningAuthority({owner:startOwner,ownerGeneration:startOwnerGeneration});
+        if(!apiCanUseOfflineFallback(e))return false;
+      }
+    }
+    if(!refreshed)for(const key of retiredWords)currentlyQueued[key]=previouslyQueued[key];
+    if(served&&listeningAtRequest?.revision&&!listeningWasPending){
+      await store.refreshListeningWorkflowProjection?.(startBinding,listeningAtRequest.revision,served,startStillCurrent);
+      if(!startStillCurrent())return false;
+    }
+    S=store.restore(currentUser,served,currentlyQueued,ADOPTED_OWNER_GENERATION);
+    await restoreReadingWords(S,startBinding,startGeneration,readingWordRevision,served);
+    if(!startStillCurrent())return false;
+    const mergedLookups=mergeWordLookupHistory(S.wordLookups,localWorkflow.wordLookups);
+    if(JSON.stringify(mergedLookups)!==JSON.stringify(S.wordLookups||[])){
+      S.wordLookups=mergedLookups;
+      void store.sync.queueProgress(ordinaryProgress(S),{forceModules:['wordLookups']}).catch(function(){});
+    }
     /* Active exercise queues are device-local workflow, not mastery authority. Keep the exact
        generation-bound value (including null) so an immediate reload cannot lose a committed
        answer or resurrect a completed queue while server-owned mastery still comes from served. */
-    if(Object.hasOwn(localWorkflow,'grammarRunner'))S.grammarRunner=localWorkflow.grammarRunner;
-    store.saveLocal(currentUser,S,ADOPTED_OWNER_GENERATION);
+    for(const key of ['grammarRunner','grammarLastResult','readingTrainingDraft','readingPilotDraft','listeningReviewHistory','vocabularyRunner','wordProgressOutbox','writingComparisons']){
+      if(Object.hasOwn(localWorkflow,key))S[key]=localWorkflow[key];
+    }
+    // restore() already projected a current Listening workflow read after the network round trip.
+    if(!store.readListeningWorkflow?.(startBinding)?.revision&&Object.hasOwn(localWorkflow,'listeningRunner'))S.listeningRunner=localWorkflow.listeningRunner;
+    S=recoverWordProgress(S,localWorkflow.wordProgressOutbox,{owner:startOwner,ownerGeneration:startOwnerGeneration}).state;
+    if(recoverVocabularyCompletionHistory(S,localWorkflow,{username:startOwner,generation:startOwnerGeneration})){
+      await store.sync.queueProgress(ordinaryProgress(S),{forceModules:['vocabularyHistory']});
+      if(!startStillCurrent())return false;
+    }
+    store.saveLocal(currentUser,S,ADOPTED_OWNER_GENERATION,{
+      readingWorkflowWrite:Boolean(window.EasyBoostAndroidRuntime),durableReadingDraft:false,
+    });
     if(!served)try{toast('Нет сети — показан сохранённый прогресс')}catch(e){}}
   if(!startStillCurrent())return false;
   store.sync.setBaseline(S);
+  if(SRV)void queueReadingWordEdits(startBinding,startGeneration);
   authorizeLearningShell();
   tab('scr1',function(){closeAccessGate();firstLaunch.release();focusTodayHeading()});
   void (async function(){for(const hook of START_HOOKS){if(!startStillCurrent())return;try{await hook()}catch(e){}if(!startStillCurrent())return}})();
@@ -572,7 +1087,7 @@ async function logout(expectedAuthority=null){
        must not erase local authority only to let the same cookie silently sign back in later. */
     if(SRV){const result=await auth.logout({'X-EasyBoost-Expected-Owner':logoutOwner});if(apiResponseOwner(result)!==logoutOwner)throw Object.assign(new Error('Аккаунт изменился. Действие отменено.'),{code:'OWNER_CHANGED',status:409})}
     hideLearningShell();try{firstLaunch.showLogin()}catch(_){show('scr5')}
-    AUTH_SESSION_GENERATION+=1;OFFLINE_EGE_MOCK_CONTINUATION=false;
+    AUTH_SESSION_GENERATION+=1;OFFLINE_EGE_MOCK_CONTINUATION=false;OFFLINE_GRAMMAR_MISSION_ID=null;
     TOKEN='';currentUser=null;currentDisplayName=null;S=null;window.__sub=null;
     ADOPTED_OWNER_GENERATION=null;rememberSessionOwnerGeneration(null,null);store.sync.setOwner(null);
     await Promise.all([
@@ -609,6 +1124,7 @@ async function pwCheck(){
       {timeoutMs:FIRST_LAUNCH_SESSION_TIMEOUT_MS},
     ).catch(function(){return{state:LEARNING_ACCESS_STATES.NETWORK_UNKNOWN,session:null,timedOut:true}});
     if(access.state===LEARNING_ACCESS_STATES.ACTIVE)return startLearningWithDeadline(access.session);
+    if(access.state===LEARNING_ACCESS_STATES.NETWORK_UNKNOWN&&await startOfflineGrammarMissionContinuation())return true;
     applyLearningAccess(access);return false;
   })}finally{
     const currentRetry=document.getElementById('access_gate_retry');
@@ -618,11 +1134,65 @@ async function pwCheck(){
 async function recheckLearningAccess(){return pwCheck()}
 window.checkSub=pwCheck;
 
+function observeAndroidAuthority(){
+  if(!androidRuntime)return;
+  let observed=null,eventSeen=false;
+  function accept(state,initial){
+    if(!Number.isSafeInteger(state?.revision)||state.revision<0
+      ||!['signed-out','pending','signed-in','cancelled','expired','failed'].includes(state.status))return;
+    const previous=observed;
+    if(previous&&(state.revision<previous.revision
+      ||state.revision===previous.revision&&state.status===previous.status))return;
+    observed=state;
+    firstLaunch.setAndroidAuthStatus(state.status,state.sessionLost===true);
+    if(state.status==='signed-in'){
+      if(initial)return; // Cold launch confirms any saved credential through the ordinary /me check.
+      hideLearningShell();
+      void runAuthTransition(async function(){
+        if(observed!==state)return;
+        const access=await runWithAbortDeadline(async function(signal){
+          const result=await checkLearningAccess(null,{deferPresentation:true,signal});
+          if(result.stale&&!currentUser&&observed===state&&!signal.aborted){
+            return checkLearningAccess(null,{deferPresentation:true,signal});
+          }
+          return result;
+        },{timeoutMs:FIRST_LAUNCH_SESSION_TIMEOUT_MS}).catch(function(){
+          return{state:LEARNING_ACCESS_STATES.NETWORK_UNKNOWN,session:null,timedOut:true};
+        });
+        if(observed!==state)return;
+        if(access.state===LEARNING_ACCESS_STATES.ACTIVE)return startLearningWithDeadline(access.session);
+        applyLearningAccess(access);
+      }).catch(function(){});
+    }else if(state.sessionLost===true){
+      hideLearningShell();
+      const retire=function(){
+        if(observed!==state)return;
+        const cleanup=clearNoSessionAuthority({sessionGeneration:AUTH_SESSION_GENERATION,
+          owner:currentUser,ownerGeneration:ADOPTED_OWNER_GENERATION,deferPresentation:true});
+        applyLearningAccess({state:LEARNING_ACCESS_STATES.NO_SESSION,session:null});
+        return cleanup;
+      };
+      // During explicit logout the existing serialized transition owns cleanup.
+      if(state.status==='signed-out')void runAuthTransition(function(){
+        if(currentUser)return retire();
+      }).catch(function(){});
+      // Native expiry/failure fences in-flight owner work before any async cleanup.
+      else void retire()?.catch(function(){});
+    }
+  }
+  void Promise.resolve().then(async function(){
+    await androidRuntime.subscribe(function(state){eventSeen=true;accept(state,false)});
+    const state=await androidRuntime.getState();
+    if(!eventSeen)accept(state,true);
+  }).catch(function(){});
+}
+
 /* legacy block 4 */
 /* ===== SESSION v2: постоянный вход, восстановление сессии, подписка ===== */
 (function(){
   async function me(options={}){return runAuthTransition(function(){return auth.currentSession(options)})}
   window.ebMe=me;
+  observeAndroidAuthority();
   /* Один coordinator держит private gate, а minimum splash/onboarding и /me идут параллельно.
      Auth transition stays owned through the eventual shell launch: otherwise a delayed initial
      progress read can reopen Today after a newer offline access check has already locked it. */
@@ -639,7 +1209,9 @@ window.checkSub=pwCheck;
       await opening;
       const access=await accessCheck;
       if(access.state===LEARNING_ACCESS_STATES.ACTIVE)return startLearningWithDeadline(access.session);
-      if(access.state===LEARNING_ACCESS_STATES.NETWORK_UNKNOWN&&startOfflineEgeMockContinuation())return;
+      if(access.state===LEARNING_ACCESS_STATES.NETWORK_UNKNOWN&&await startOfflineGrammarMissionContinuation())return;
+      if(access.state===LEARNING_ACCESS_STATES.NETWORK_UNKNOWN&&!window.EasyBoostAndroidRuntime
+        &&startOfflineEgeMockContinuation())return;
       applyLearningAccess(access);
     });
   })();
@@ -966,24 +1538,88 @@ const EGE_WORDS=[
 {w:'window shopping',t:10,p:'n',tr:'разглядывание витрин',ex:'We went window shopping in the mall.'}
 ];
 decorateCoreVocabulary(EGE_WORDS);
-var W_SYNC=new Map(),W_SYNC_T=new Map();
+var W_SYNC=new Map(),W_SYNC_T=new Map(),W_SYNC_FLUSHING=new Set(),W_SYNC_RETRY=new Map();
 function wAuthority(){return TOKEN&&currentOwnerAuthorityCurrent()?Object.freeze({owner:currentUser,ownerGeneration:ADOPTED_OWNER_GENERATION}):null}
 function wAuthorityKey(authority){return authority.owner+'\u0000'+authority.ownerGeneration}
 function wAuthorityCurrent(authority){return Boolean(authority&&currentUser===authority.owner&&ADOPTED_OWNER_GENERATION===authority.ownerGeneration&&currentOwnerAuthorityCurrent(authority.owner))}
+function wScheduleFlush(authority,delay=900){
+  const key=wAuthorityKey(authority);
+  clearTimeout(W_SYNC_T.get(key));
+  W_SYNC_T.set(key,setTimeout(function(){void wFlushServer(authority)},delay));
+}
 async function wFlushServer(authority){
   var key=wAuthorityKey(authority),pending=W_SYNC.get(key);W_SYNC_T.delete(key);
-  if(!pending||!pending.size||!wAuthorityCurrent(authority))return false;
-  var entries=Array.from(pending.entries()),result;
-  try{result=await apiPut('/api/v1/word-progress',{words:entries.map(function(entry){return entry[1]})},{'X-EasyBoost-Expected-Owner':authority.owner})}
-  catch(error){if(apiIsAuthorityFailure(error))await invalidateLearningAuthority(authority);return false}
-  if(!wAuthorityCurrent(authority))return false;
-  if(apiResponseOwner(result)!==authority.owner){await invalidateLearningAuthority(authority);return false}
-  entries.forEach(function(entry){if(pending.get(entry[0])===entry[1])pending.delete(entry[0])});if(!pending.size)W_SYNC.delete(key);return true
+  if(!wAuthorityCurrent(authority)||W_SYNC_FLUSHING.has(key)||navigator.onLine===false)return false;
+  var queued=mergeWordProgressOutboxes(authority,store.loadLocal(authority.owner,authority.ownerGeneration).wordProgressOutbox);
+  if(!queued)return false;
+  var rewardChecks=readWordRewardChecks(queued,authority).slice(0,500);
+  var entries=readWordProgressOutbox(queued,authority).slice(0,500).map(entry=>[entry.storageKey,entry.record]);
+  if(!entries.length&&!rewardChecks.length)return false;
+  S=recoverWordProgress(S,queued,authority).state;
+  var result;W_SYNC_FLUSHING.add(key);
+  try{
+    // Even if the ordinary progress baseline already includes recovered SRS,
+    // persist its generic write before a word-progress acknowledgement can clear
+    // the local outbox. The two endpoints store independent representations.
+    if(entries.length){
+      if(await store.sync.queueProgress(ordinaryProgress(S),{forceModules:['srs']})!==true||!wAuthorityCurrent(authority))return false;
+      void store.sync.flush();
+    }
+    result=await apiPut('/api/v1/word-progress',{words:entries.map(function(entry){return entry[1]}),rewardChecks},{'X-EasyBoost-Expected-Owner':authority.owner});
+    if(!wAuthorityCurrent(authority))return false;
+    if(apiResponseOwner(result)!==authority.owner){await invalidateLearningAuthority(authority);return false}
+    W_SYNC_RETRY.delete(key);
+    var latest=store.loadLocal(authority.owner,authority.ownerGeneration);
+    var merged=mergeWordProgressOutboxes(authority,latest.wordProgressOutbox);
+    if(!merged)return false;
+    S=recoverWordProgress(S,merged,authority).state;
+    S.wordProgressOutbox=acknowledgeWordRewardChecks(
+      acknowledgeWordProgress(merged,authority,entries.map(function(entry){return{storageKey:entry[0],record:entry[1]}})),authority,rewardChecks);
+    if(!store.saveLocal(authority.owner,S,authority.ownerGeneration,{wordProgressAcknowledgement:{
+      entries:entries.map(entry=>({storageKey:entry[0],record:entry[1]})),rewardChecks}}))return false;
+    pending ||= new Map();pending.clear();readWordProgressOutbox(S.wordProgressOutbox,authority).forEach(function(entry){pending.set(entry.storageKey,entry.record)});
+    if(!pending.size&&!readWordRewardChecks(S.wordProgressOutbox,authority).length)W_SYNC.delete(key);
+    else wScheduleFlush(authority);
+    return true
+  }catch(error){
+    if(!wAuthorityCurrent(authority))return false;
+    if(apiIsAuthorityFailure(error))await invalidateLearningAuthority(authority);
+    else if(apiCanUseOfflineFallback(error)&&navigator.onLine!==false){
+      const delay=Math.min((W_SYNC_RETRY.get(key)||450)*2,30_000);
+      W_SYNC_RETRY.set(key,delay);
+      wScheduleFlush(authority,delay);
+    }
+    return false;
+  }
+  finally{W_SYNC_FLUSHING.delete(key)}
 }
-function wQueueServer(w){if(typeof SRV==='undefined'||!SRV)return;var authority=wAuthority(),r=wRec(w);if(!authority||!r)return;
+function wQueueServer(w,previous=null){if(typeof SRV==='undefined'||!SRV)return true;var authority=wAuthority(),r=wRec(w);if(!authority||!r)return false;
+  var latest=store.loadLocal(authority.owner,authority.ownerGeneration);
+  var merged=mergeWordProgressOutboxes(authority,latest.wordProgressOutbox);
+  if(!merged)return false;
+  var queued=enqueueWordProgress(merged,authority,w,r,previous);if(!queued)return false;
+  var oldState=S;
+  S=recoverWordProgress(S,queued,authority).state;
+  // This synchronous snapshot is the reload boundary; neither debounce nor the
+  // generic queue's asynchronous owner lock is a durability guarantee by itself.
+  const wordProgressWrite=enqueueWordProgress(null,authority,w,r,previous);
+  if(!store.saveLocal(authority.owner,S,authority.ownerGeneration,{wordProgressEnqueue:queued,wordProgressWrite})){S=oldState;return false}
   var key=wAuthorityKey(authority),pending=W_SYNC.get(key);if(!pending){pending=new Map();W_SYNC.set(key,pending)}
-  pending.set(w,migrateVocabularyProgress({...r,word:w}));clearTimeout(W_SYNC_T.get(key));
-  W_SYNC_T.set(key,setTimeout(function(){void wFlushServer(authority)},900))}
+  var record=migrateVocabularyProgress({...wRec(w),word:w});
+  pending.forEach(function(value,storageKey){if(value.word===record.word)pending.delete(storageKey)});
+  pending.set(w,record);wScheduleFlush(authority);return true}
+function wResumeServerQueue(){var authority=wAuthority();if(!authority||!S)return false;
+  var latest=store.loadLocal(authority.owner,authority.ownerGeneration);
+  S=recoverWordProgress(S,latest.wordProgressOutbox,authority).state;
+  if(Object.hasOwn(latest,'wordProgressOutbox'))S.wordProgressOutbox=latest.wordProgressOutbox;
+  var entries=readWordProgressOutbox(S.wordProgressOutbox,authority);
+  if(!entries.length&&!readWordRewardChecks(S.wordProgressOutbox,authority).length)return false;
+  var key=wAuthorityKey(authority),pending=W_SYNC.get(key)||new Map();
+  entries.forEach(function(entry){if(JSON.stringify(pending.get(entry.storageKey))!==JSON.stringify(entry.record))pending.set(entry.storageKey,entry.record)});W_SYNC.set(key,pending);
+  clearTimeout(W_SYNC_T.get(key));void wFlushServer(authority);return true}
+window.addEventListener('online',wResumeServerQueue);
+registerAuthorityReset(function(authority){if(!authority)return;var key=wAuthorityKey(authority);
+  clearTimeout(W_SYNC_T.get(key));W_SYNC_T.delete(key);W_SYNC.delete(key);W_SYNC_FLUSHING.delete(key);W_SYNC_RETRY.delete(key)});
 function wToday0(){var d=new Date();d.setHours(0,0,0,0);return d.getTime()}
 function wRec(w){S.srs=S.srs||{};return S.srs[w]}
 function wSet(w){S.srs=S.srs||{};return S.srs[w]||(S.srs[w]=localVocabularyProgress(w,{s:0,e:0,n:0,due:0}))}
@@ -993,9 +1629,12 @@ function srsApply(w,ok){S.srs=S.srs||{};var current=wSet(w),legacy=EasyBoostLear
 function srsOk(w){srsApply(w,true)}
 function srsFail(w){srsApply(w,false)}
 function srsRecordVocabularyOutcome(w,attempt){S.srs=S.srs||{};var current=wSet(w);
+  var previous=S.srs[w];
   var next=applyVocabularyOutcome({...current,word:w},attempt);
-  S.srs[w]=localVocabularyProgress(w,next);wQueueServer(w);return S.srs[w]}
-function wStats(){return wordModule.calculateStats(EGE_WORDS,S.srs)}
+  S.srs[w]=localVocabularyProgress(w,next);
+  if(!wQueueServer(w,current)){S.srs[w]=previous;return null}
+  return S.srs[w]}
+function wStats(){return wordModule.calculateStats(EGE_WORDS,S.srs,{stateFor:deriveVocabularyState})}
 function wSync(){var st=wStats();S.learned=st.learned;S.prog=S.prog||{};S.prog.words=EasyBoostLearning.calculateProgress(st.learned,st.total);
   setTxt('w_know_n','Знаю '+st.learned);setTxt('pf_known_n',String(st.learned));setTxt('w_sumline','Выучено '+st.learned+' из '+st.total+' слов');
   var percentage=st.total?Math.round(st.learned/st.total*100):0,bar=document.getElementById('w_bar');
@@ -1027,7 +1666,7 @@ const WBTN='width:100%;min-height:52px;border:1px solid #F0EAE2;background:#fff;
 function wMergeAi(){return S&&Array.isArray(S.aiWords)?S.aiWords.slice():[]}
 /* домашняя плитка при загрузке */
 try{if(S)wSync()}catch(e){}
-registerStartHook(function(){wMigrate();wMergeAi();return wSync()});
+registerStartHook(function(){wMigrate();wMergeAi();wSync();return wResumeServerQueue()});
 registerRouteHook(function(id){if(id==='scr2'){var f=document.getElementById('genfab');if(f)f.style.display='none'}});
 
 /* legacy block 6 */
@@ -1062,7 +1701,7 @@ function rWordsHtml(text){var sentences=String(text||'').match(/[^.!?]+(?:[.!?]+
       var st=S.wstatus&&S.wstatus[clean],stateClass='',stateLabel='';
       if(st==='learn'){stateClass=' reading-word--learning';stateLabel=', в изучении'}
       else if(st==='know'){stateClass=' reading-word--known';stateLabel=', знакомое слово'}
-      return '<button type="button" class="clk iconbtn reading-word'+stateClass+'" data-w="'+clean+'" data-context="'+encoded+'" data-word-state="'+(st||'new')+'"'+(stateLabel?' aria-label="'+rEsc(m[0]+stateLabel)+'"':'')+' onclick="trWord(this.dataset.w,this.dataset.context)">'+rEsc(tok)+'</button>'}).join('')
+      return '<button type="button" class="clk iconbtn reading-word'+stateClass+'" data-w="'+clean+'" data-context="'+encoded+'" data-word-state="'+(st||'new')+'"'+(stateLabel?' aria-label="'+rEsc(m[0]+stateLabel)+'"':'')+' onclick="trWord(this.dataset.w,this.dataset.context,this)">'+rEsc(tok)+'</button>'}).join('')
   }).join('')}
 /* FAB прячем и на чтении; синк при старте */
 registerRouteHook(function(id){if(id==='scr7'){var f=document.getElementById('genfab');if(f)f.style.display='none'}});
@@ -1079,7 +1718,7 @@ function lSync(){if(!S)return;var r=lSt(),sum=listeningModule.summary(r),acc=sum
   setTxt('l_sumline',r.done?('Пройдено '+r.done+' · точность '+acc+'%'):'Три формата — как на экзамене');
   var bar=document.getElementById('l_bar');if(bar)bar.style.width=Math.max(2,acc)+'%';
   var progress=bar&&bar.parentElement;if(progress)progress.setAttribute('aria-valuenow',String(acc))}
-function lStopFallback(){if(L_FALLBACK_FINISH){var finish=L_FALLBACK_FINISH;L_FALLBACK_FINISH=null;finish(false)}try{speechSynthesis.cancel()}catch(e){}}
+function lStopFallback(){if(L_FALLBACK_FINISH){var finish=L_FALLBACK_FINISH;L_FALLBACK_FINISH=null;finish(false)}try{speechSynthesis.cancel();if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}}
 function lPauseFallback(){try{if(!('speechSynthesis'in window)||!speechSynthesis.speaking||speechSynthesis.paused)return false;speechSynthesis.pause();return true}catch(e){return false}}
 function lResumeFallback(){try{if(!('speechSynthesis'in window)||!speechSynthesis.paused)return false;speechSynthesis.resume();return true}catch(e){return false}}
 function lVoice(i){try{var vs=(speechSynthesis.getVoices()||[]).filter(function(v){return /^en[-_]/i.test(v.lang)});
@@ -1087,20 +1726,53 @@ function lVoice(i){try{var vs=(speechSynthesis.getVoices()||[]).filter(function(
   var gb=vs.filter(function(v){return /GB/i.test(v.lang)});
   var pool=gb.length>1?gb:vs;
   return pool[i%pool.length]}catch(e){return null}}
-function lPlayRawFallback(lines){
+function lPlayRawFallback(lines,options={}){
   lStopFallback();
   return new Promise(function(resolve){
-    function finish(result){if(L_FALLBACK_FINISH===finish)L_FALLBACK_FINISH=null;resolve(Boolean(result))}
+    var recordStart,settleStart;
+    function finish(result){if(L_FALLBACK_FINISH===finish)L_FALLBACK_FINISH=null;settleStart?.(false);resolve(Boolean(result))}
     L_FALLBACK_FINISH=finish;
     if(!('speechSynthesis'in window)){try{toast('Озвучка недоступна в этом браузере')}catch(e){}finish(false);return}
-    var us=lines.map(function(ln){var u=new SpeechSynthesisUtterance(ln.t);
+    function utterance(ln){var u=new SpeechSynthesisUtterance(ln.t);
       u.lang='en-GB';u.rate=LSLOW?0.68:0.85;u.pitch=ln.s?1.15:0.92;
-      var v=lVoice(ln.s);if(v)u.voice=v;return u});
+      var v=lVoice(ln.s);if(v)u.voice=v;return u}
+    var us=lines.map(utterance);
     if(!us.length){finish(true);return}
-    us[us.length-1].onend=function(){try{lPlayBtn('')}catch(e){}finish(true)};
-    us[us.length-1].onerror=function(){try{lPlayBtn('')}catch(e){}finish(false)};
-    try{lPlayBtn('play')}catch(e){}
-    try{us.forEach(function(u){speechSynthesis.speak(u)})}catch(e){finish(false)}
+    var started=false;
+    function onStart(){if(started||L_FALLBACK_FINISH!==finish)return;started=true;
+      try{
+        if(recordStart){
+          if(!options.isCurrent()||recordStart()!==true){if(L_FALLBACK_FINISH===finish)lStopFallback();return}
+          settleStart(true);lPlayBtn('play');return;
+        }
+        var approval=options.onStarted?.();
+        if(approval?.then){
+          speechSynthesis.pause();
+          void approval.then(function(accepted){
+            if(L_FALLBACK_FINISH!==finish)return;
+            if(accepted!==true){lStopFallback();return}
+            speechSynthesis.resume();lPlayBtn('play');
+          },function(){if(L_FALLBACK_FINISH===finish)lStopFallback()});
+        }else{lPlayBtn('play')}
+      }catch(e){lStopFallback()}
+    }
+    function ended(result){if(L_FALLBACK_FINISH!==finish)return;try{lPlayBtn('')}catch(e){}finish(result)}
+    us[us.length-1].onend=function(){ended(true)};
+    us[us.length-1].onerror=function(){ended(false)};
+    function speak(){if(L_FALLBACK_FINISH!==finish)return;
+      try{us.forEach(function(u){if(u.volume>0)u.onstart=onStart;speechSynthesis.speak(u)})}catch(e){if(L_FALLBACK_FINISH===finish)lStopFallback()}}
+    if(!options.startNative){speak();return}
+    function cancelStart(){if(L_FALLBACK_FINISH===finish)lStopFallback()}
+    // Keep storage available for the native start event. A queued utterance
+    // supplies no evidence yet, and Web Speech cannot unmute a live utterance.
+    void Promise.resolve().then(function(){return options.startNative(function(record){
+      if(L_FALLBACK_FINISH!==finish||!options.isCurrent())return false;
+      return new Promise(function(started){
+        var deadline=setTimeout(cancelStart,15000);
+        settleStart=function(result){clearTimeout(deadline);settleStart=null;started(result)};
+        recordStart=record;speak();
+      });
+    })}).then(function(accepted){if(accepted!==true)cancelStart()},cancelStart);
   })}
 var L_PLAYSVG='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>';
 function lPlayBtn(st){var b=document.getElementById('l_playbtn'),ic=document.getElementById('l_playic'),tx=document.getElementById('l_playtx'),status=document.getElementById('l_audio_status'),pause=document.getElementById('l_pausebtn');
@@ -1129,7 +1801,11 @@ var W37=[],W38=[];
 function applyTaskBank(bank){
   var b=bank||{};
   W37=(b.writing_task_37||[]).map(function(t){return {id:t.id,from:t.from,stim:t.stim,ask:t.ask}});
-  W38=(b.writing_task_38||[]).map(function(t){return {id:t.id,topic:t.topic,rows:t.rows}});
+  W38=(b.writing_task_38||[]).flatMap(function(t){
+    var hasPlan=Object.hasOwn(t,'plan');
+    if(hasPlan&&(!Array.isArray(t.plan)||t.plan.length!==5||!t.plan.every(function(point){return typeof point==='string'&&point.trim()&&point.trim().length<=500})))return [];
+    return [{id:t.id,topic:t.topic,rows:t.rows,...(typeof t.surveyQuestion==='string'&&t.surveyQuestion.trim()&&t.surveyQuestion.length<=500?{surveyQuestion:t.surveyQuestion.trim()}:{}),...(hasPlan?{plan:t.plan.map(function(point){return point.trim()})}:{})}];
+  });
   return W37.length+W38.length;
 }
 function loadTaskBank(signal=null){
@@ -1196,7 +1872,7 @@ configureTts({
 export {
   lastWord,lastWordContext,
   closeLearn,closeReadingWordPopover,learnGo,logout,lToggleSlow,openLearn,pwCheck,rSync,save,startApp,
-  trWord,
+  trWord,wAddLookedUpWord,
 };
 
 /* Зависимости privacy.js и pwa.js, которые раньше находились через глобальную область. */
@@ -1210,10 +1886,10 @@ export {SRV,registerProfileHook,registerStartHook,toast};
  * когда ни один чанк ещё не загружен.
  */
 export {
-  EGE_WORDS,LSLOW,L_PLAYSVG,S,TOKEN,W37,W38,WBTN,
+  EGE_WORDS,LSLOW,L_PLAYSVG,S,TOKEN,W37,W38,WBTN,canQueueVocabularyAttempt,
   apiCanUseOfflineFallback,apiGet,apiIsAuthorityFailure,apiMessage,apiPost,apiPostBinary,apiPostIdempotent,apiPut,apiResponseOwner,apiResponseServerTime,commitEgeMockOwnerMutation,currentDisplayName,currentEgeMockOwnerBinding,currentOwnerBinding,currentUser,examModule,exitOfflineEgeMockContinuation,gExamFmt,gSync,generateAiContent,invalidateLearningAuthority,readingDictionarySelection,recheckLearningAccess,registerAuthorityReset,
   grammarModule,lSetSlow,lSt,lSync,listeningModule,profileModule,progressModule,readingModule,
   rEsc,rSt,rWordsHtml,registerScreenGenerator,ringOff,runProfileHooks,setTxt,spSt,spSync,
   speakingModule,srsFail,srsOk,srsRecordVocabularyOutcome,syncModuleAttempt,todayStr,ui,wBase,wDeco,wMergeAi,wMigrate,wRec,wStats,wSync,
-  verifyLearningAccessForLaunch,wordModule,writingModule,wrSyncTile,
+  queueVocabularyCompletion,saveDictionaryWordEdit,verifyLearningAccessForLaunch,wordModule,writingModule,wrSyncTile,
 };

@@ -9,6 +9,7 @@ import {
   availablePort,
   chromeExecutable,
   createActiveSubscriptionPage,
+  openEgeHub,
   stopProcess,
   waitForReady,
 } from './browser-server-harness.js';
@@ -36,8 +37,10 @@ const surfaceModes=[
 
 const indexSource=await fs.readFile(new URL('../public/index.html',import.meta.url),'utf8');
 const todayCss=await fs.readFile(new URL('../public/today.css',import.meta.url),'utf8');
-assert.match(indexSource,/id="today-hero"[^>]*aria-busy="true"[^>]*data-skeleton/u,'Today must expose its initial no-CLS skeleton');
-assert.match(todayCss,/\.today-hero\[data-skeleton\][^{]*\{[^}]*min-block-size\s*:/su,'Today skeleton must reserve block size');
+assert.match(indexSource,/id="today-hero"[^>]*aria-busy="true"[^>]*data-skeleton/u,'Today must expose its initial loading state to assistive technology');
+assert.match(todayCss,/\.today-ready\s*\{[^}]*display:\s*grid[^}]*min-block-size:\s*360px/su,'the desktop Today grid reserves loading space');
+assert.match(todayCss,/\.today-state\s*\{[^}]*min-height:\s*168px/su,'loading and recovery copy retain a minimum readable block');
+assert.match(todayCss,/\.today-content\s*\{[^}]*overflow:\s*visible/su,'the route grows with content instead of clipping its recommendation');
 
 let browser;
 let child;
@@ -123,15 +126,27 @@ try{
         requestAnimationFrame(()=>requestAnimationFrame(resolve));
       }),surfaceMode.theme);
       for(const destination of destinations){
-        await navigation.getByRole('button',{name:destination.name,exact:true}).click();
+        if(destination.screen==='#aisy-ege.on'){
+          await openEgeHub(page);
+          // Result history becomes visible once both owner-scoped online reads have settled.
+          await page.locator('#aisy-ege.on #ege-hub-history:not([hidden])').waitFor({state:'visible'});
+        }
+        else if(destination.screen==='#scr11.on')await page.locator('#aisy-shell-profile').click();
+        else await navigation.getByRole('button',{name:destination.name,exact:true}).click();
         await page.locator(destination.screen).waitFor({state:'visible',timeout:8_000});
+        if(destination.screen==='#scr1.on'){
+          // Leaving Today aborts its current-attempt read while the hero is loading.
+          await settledToday.waitFor({state:'visible'});
+        }
         const layout=await page.evaluate(screenSelector=>{
           const active=document.querySelector(screenSelector);
           const frame=document.getElementById('frame').getBoundingClientRect();
           const nav=document.getElementById('aisy-shell-nav').getBoundingClientRect();
+          const header=document.getElementById('aisy-shell-header').getBoundingClientRect();
+          const screen=active.getBoundingClientRect();
           const navList=document.querySelector('.aisy-shell-nav__list');
           const controls=[...active.querySelectorAll('button,input,select,textarea,a[href]'),
-            ...document.querySelectorAll('#aisy-shell-nav button,#asya-launcher')]
+            ...document.querySelectorAll('#aisy-shell-header button,#aisy-shell-nav button,#asya-launcher')]
             .filter(control=>control.getClientRects().length&&!control.disabled).map(control=>{
               const rect=control.getBoundingClientRect();return{label:control.getAttribute('aria-label')||control.textContent?.trim()||control.id,width:rect.width,height:rect.height};
             });
@@ -143,8 +158,10 @@ try{
           return{
             viewport:document.documentElement.clientWidth,documentWidth:document.documentElement.scrollWidth,
             frameLeft:frame.left,frameRight:frame.right,frameBottom:frame.bottom,frameWidth:frame.width,
-            navLeft:nav.left,navRight:nav.right,navBottom:nav.bottom,navWidth:nav.width,navHeight:nav.height,
+            navLeft:nav.left,navRight:nav.right,navTop:nav.top,navBottom:nav.bottom,navWidth:nav.width,navHeight:nav.height,
             navColumns:getComputedStyle(navList).gridTemplateColumns.split(' ').filter(Boolean).length,
+            navDirection:getComputedStyle(navList).flexDirection,navItems:navList.querySelectorAll('button').length,
+            headerBottom:header.bottom,screenLeft:screen.left,screenTop:screen.top,screenBottom:screen.bottom,
             controls,motion,colorScheme:rootStyle.colorScheme,theme:document.documentElement.dataset.theme||null,
             systemDark:matchMedia('(prefers-color-scheme: dark)').matches,
             reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -156,20 +173,36 @@ try{
         const evidenceLabel=`${viewport.label}/${surfaceMode.label}`;
         assert.ok(layout.documentWidth<=layout.viewport,`${destination.name} horizontal overflow at ${evidenceLabel}`);
         assert.ok(layout.frameLeft>=-0.5&&layout.frameRight<=layout.viewport+0.5,`${destination.name} frame overflow at ${evidenceLabel}`);
-        assert.ok(layout.frameWidth<=390.5,`${destination.name} learner canvas exceeds the approved phone width at ${evidenceLabel}`);
-        assert.ok(Math.abs(layout.navLeft-layout.frameLeft)<=1&&Math.abs(layout.navRight-layout.frameRight)<=1,
-          `${destination.name} bottom navigation must stay inside the phone at ${evidenceLabel}`);
-        assert.equal(layout.navColumns,5,`${destination.name} navigation became a side rail at ${evidenceLabel}`);
-        assert.ok(layout.navWidth>layout.navHeight,`${destination.name} navigation became a side rail at ${evidenceLabel}`);
+        assert.ok(Math.abs(layout.frameWidth-Math.min(layout.viewport,1280))<=1,
+          `${destination.name} learner canvas must use the viewport up to 1280px at ${evidenceLabel}`);
+        assert.ok(Math.abs(layout.navLeft-layout.frameLeft)<=1&&layout.navRight<=layout.frameRight+1,
+          `${destination.name} navigation must stay inside the canvas at ${evidenceLabel}`);
+        assert.equal(layout.navItems,3,`${destination.name} must show three navigation destinations at ${evidenceLabel}`);
+        if(layout.viewport>=1100){
+          assert.equal(layout.navDirection,'column',`${destination.name} side rail must stack its destinations at ${evidenceLabel}`);
+          assert.ok(Math.abs(layout.navWidth-104)<=1&&layout.navHeight>layout.navWidth,
+            `${destination.name} must use a 104px side rail at ${evidenceLabel}`);
+          assert.ok(Math.abs(layout.navTop-layout.headerBottom)<=1&&layout.screenLeft>=layout.navRight-1&&layout.screenBottom<=layout.frameBottom+1,
+            `${destination.name} screen overlaps the side rail or leaves the canvas at ${evidenceLabel}`);
+        }else{
+          assert.ok(Math.abs(layout.navRight-layout.frameRight)<=1,`${destination.name} bottom navigation must span the canvas at ${evidenceLabel}`);
+          assert.equal(layout.navColumns,3,`${destination.name} must show three bottom columns at ${evidenceLabel}`);
+          assert.ok(layout.navWidth>layout.navHeight,`${destination.name} navigation became a side rail at ${evidenceLabel}`);
+          assert.ok(layout.screenBottom<=layout.navTop+1,`${destination.name} screen overlaps bottom navigation at ${evidenceLabel}`);
+        }
+        assert.ok(layout.headerBottom<=layout.screenTop+1,`${destination.name} screen overlaps the header at ${evidenceLabel}`);
         assert.ok(Math.abs(layout.navBottom-layout.frameBottom)<=1,`${destination.name} navigation left the bottom edge at ${evidenceLabel}`);
         assert.ok(Math.abs(layout.frameLeft-(layout.viewport-layout.frameWidth)/2)<=1,
-          `${destination.name} phone is not centered at ${evidenceLabel}`);
+          `${destination.name} canvas is not centered at ${evidenceLabel}`);
         assert.deepEqual(layout.controls.filter(control=>control.width<44||control.height<44),[],`${destination.name} touch target below 44px at ${evidenceLabel}`);
         if(destination.heading)assert.match(layout.headingText,new RegExp(destination.heading,'u'));
         else assert.ok(layout.headingText.trim(),`${destination.name} must expose a non-empty h1`);
         assert.equal(layout.mainLabel,layout.headingId,`${destination.name} main must reference its h1 at ${evidenceLabel}`);
         assert.ok(layout.liveStates>=1,`${destination.name} must expose an assistive live state at ${evidenceLabel}`);
-        assert.equal(await navigation.locator('[aria-current="page"]').count(),1);
+        assert.equal(await navigation.locator('[aria-current="page"]').count(),destination.screen==='#scr11.on'?0:1,
+          'Profile has its own header entry; the other root hubs select one bottom destination');
+        if(destination.screen==='#aisy-ege.on')assert.equal(await navigation.locator('[aria-current="page"]').getAttribute('data-destination'),'practice');
+        if(destination.screen==='#scr11.on')assert.equal(await page.locator('#aisy-shell-profile-back').isVisible(),true);
         if(surfaceMode.reducedMotion==='reduce'){
           assert.ok(layout.motion==='0s'||Number.parseFloat(layout.motion)<=0.01,`${destination.name} reduced motion ${layout.motion} exceeds the existing 10ms accessibility contract at ${evidenceLabel}`);
           assert.equal(layout.reducedMotion,true,`reduced-motion media query did not apply at ${evidenceLabel}`);
@@ -217,7 +250,7 @@ try{
     await privacyDialog.getByRole('button',{name:'Позже',exact:true}).click();
   }
 
-  await navigation.getByRole('button',{name:'Профиль',exact:true}).click();
+  await page.locator('#aisy-shell-profile').click();
   await page.locator('#scr11.on').waitFor({state:'visible',timeout:8_000});
   await page.locator('#privacyProfileButton').click();
   await privacyDialog.waitFor({state:'visible',timeout:5_000});
@@ -258,7 +291,7 @@ try{
     visibleLearnerScreens:['scr1','aisy-practice','aisy-ege','scr10','scr11'].filter(id=>{
       const screen=document.getElementById(id);return screen?.classList.contains('on')&&screen.getClientRects().length>0;
     }),
-    controls:['aisy-shell-nav','aisy-shell-back','asya-launcher'].map(id=>{
+    controls:['aisy-shell-header','aisy-shell-nav','aisy-shell-back','asya-launcher'].map(id=>{
       const control=document.getElementById(id);
       return{id,exists:Boolean(control),hidden:control?.hidden,inert:control?.inert,rendered:Boolean(control?.getClientRects().length)};
     }),
@@ -266,6 +299,7 @@ try{
   assert.equal(lockedShell.access,'locked','unverified access must lock the learner shell');
   assert.deepEqual(lockedShell.visibleLearnerScreens,[],'offline gate must not reveal a learner destination');
   assert.deepEqual(lockedShell.controls,[
+    {id:'aisy-shell-header',exists:true,hidden:true,inert:true,rendered:false},
     {id:'aisy-shell-nav',exists:true,hidden:true,inert:true,rendered:false},
     {id:'aisy-shell-back',exists:true,hidden:true,inert:true,rendered:false},
     {id:'asya-launcher',exists:true,hidden:true,inert:true,rendered:false},

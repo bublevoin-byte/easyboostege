@@ -6,28 +6,45 @@ async function consumeDescriptor(launch, contentRef, options = {}) {
   switch (launch.kind) {
     case 'vocabulary_practice':
       return typeof window.launchVocabularyPractice === 'function'
-        && window.launchVocabularyPractice(launch.mode, launch.topicId) === true;
+        && await window.launchVocabularyPractice(launch.mode, launch.topicId, options) === true;
     case 'grammar_practice':
-      if (typeof window.gStart !== 'function') return false;
-      window.gStart(launch.topicId);
+      return typeof window.launchGrammarPractice === 'function'
+        && await window.launchGrammarPractice(launch.topicId, contentRef, options) === true;
+    case 'grammar_mission': {
+      const screen = await import('./screens/grammar.js');
+      const mission = await import('./grammar-mission-view.js');
+      if (typeof screen.gMap !== 'function' || launch.topicId !== 3) return false;
+      screen.gMap();
+      // The adaptive runtime holds the owner lock until this launch returns. The mission
+      // journal uses that same lock, so issue work must begin on the next task.
+      setTimeout(async () => {
+        const originalVisit = () => (typeof options.navigationCurrent !== 'function'
+          || options.navigationCurrent() === true)
+          && (typeof options.ownerAuthorized !== 'function' || options.ownerAuthorized() === true);
+        try {
+          if (!originalVisit()) return;
+          await mission.refreshEntry({ fromPlan: true });
+          if (!originalVisit()) return;
+          document.querySelector('#scr3 [data-gm-entry] .gm-entry-button')?.click();
+        } catch (_) { /* The grammar entry remains available for an explicit retry. */ }
+      }, 0);
       return true;
+    }
     case 'exam_workflow':
       return typeof window.launchGrammarExam === 'function'
-        && window.launchGrammarExam(contentRef) === true;
+        && await window.launchGrammarExam(contentRef, options) === true;
     case 'reading_mode':
       return typeof window.launchReadingPractice === 'function'
         && await window.launchReadingPractice(launch.mode, launch.cefr, contentRef, options) === true;
     case 'listening_mode':
-      if (launch.mode === 'matching' && typeof window.lMt === 'function') window.lMt();
-      else if (launch.mode === 'interview' && typeof window.lIq === 'function') window.lIq();
-      else return false;
-      return true;
+      return typeof window.launchListeningPractice === 'function'
+        && await window.launchListeningPractice(launch.mode, contentRef, options) === true;
     case 'writing_task':
       return typeof window.launchWritingTask === 'function'
-        && window.launchWritingTask(launch.taskType, launch.taskId) === true;
+        && window.launchWritingTask(launch.taskType, launch.taskId, options) === true;
     case 'speaking_task':
       return typeof window.launchSpeakingTask === 'function'
-        && window.launchSpeakingTask(launch.taskNumber, contentRef) === true;
+        && await window.launchSpeakingTask(launch.taskNumber, contentRef, options) === true;
     case 'voice_tutor_recovery': {
       const screen = document.getElementById(launch.screenId);
       if (!screen) return false;
@@ -44,10 +61,11 @@ async function consumeDescriptor(launch, contentRef, options = {}) {
   }
 }
 
-export function launchAdaptiveActivity(launch, contentRef, authorityCurrent = null) {
+export function launchAdaptiveActivity(launch, contentRef, authorityCurrent = null, { adaptiveBinding = null } = {}) {
   if (!isAdaptiveLaunchDescriptor(launch) || typeof contentRef !== 'string') {
     return Promise.resolve(false);
   }
+  const grammarMission = launch.kind === 'grammar_mission';
   const ownerAuthorized = () => {
     try { return typeof authorityCurrent !== 'function' || authorityCurrent() === true; } catch { return false; }
   };
@@ -64,7 +82,7 @@ export function launchAdaptiveActivity(launch, contentRef, authorityCurrent = nu
         if (navigation && typeof navigation.cancel === 'function') navigation.cancel();
         resolve(false);
       }
-    }, 8_000);
+    }, grammarMission ? 20_000 : 8_000);
     const cancel = () => {
       controller.abort();
       clearTimeout(timeout);
@@ -80,7 +98,7 @@ export function launchAdaptiveActivity(launch, contentRef, authorityCurrent = nu
         return;
       }
       let launched = false;
-      try { launched = await consumeDescriptor(launch, contentRef, { signal: controller.signal, authorityCurrent: commitAllowed }); } catch { launched = false; }
+      try { launched = await consumeDescriptor(launch, contentRef, { signal: controller.signal, authorityCurrent: commitAllowed, ownerAuthorized, navigationCurrent, adaptiveBinding }); } catch { launched = false; }
       if (!commitAllowed()) launched = false;
       if (launched) {
         const screen = document.getElementById(launch.screenId);
@@ -94,6 +112,6 @@ export function launchAdaptiveActivity(launch, contentRef, authorityCurrent = nu
         settled = true;
         resolve(launched);
       }
-    }, { beforeCommit: authorized, onCancel: cancel, signal: controller.signal });
+    }, { beforeCommit: grammarMission ? ownerAuthorized : authorized, onCancel: cancel, signal: controller.signal });
   });
 }

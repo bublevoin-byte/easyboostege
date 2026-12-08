@@ -1,0 +1,112 @@
+/* Approved Aisy light direction. Existing feature controllers consume the same tokens. */
+@font-face {
+  font-family: "Onest";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/assets/aisy/onest.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Source Sans 3";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/assets/aisy/source-sans-3.ttf") format("truetype");
+}
+:root {
+  --aisy-primitive-font-interface: "Source Sans 3", Arial, sans-serif;
+  --aisy-primitive-font-display: "Onest", Arial, sans-serif;
+  --aisy-font-interface: var(--aisy-primitive-font-interface);
+  --aisy-font-friendly: var(--aisy-primitive-font-display);
+  --aisy-font-size-body: 16px;
+  --aisy-font-size-label: 14px;
+  --aisy-line-height-body: 1.5;
+  --aisy-weight-regular: 400;
+  --aisy-weight-strong: 600;
+  --aisy-color-stage: light-dark(#f5efeb, #171219);
+  --aisy-color-background: light-dark(#fffcfa, #171219);
+  --aisy-color-surface: light-dark(#fffcfa, #211a22);
+  --aisy-color-surface-raised: light-dark(#fff, #2a212b);
+  --aisy-color-surface-muted: light-dark(#faeee7, #302631);
+  --aisy-color-text: light-dark(#342723, #fff9f3);
+  --aisy-color-text-strong: var(--aisy-color-text);
+  --aisy-color-text-muted: light-dark(#745e56, #dac9d4);
+  --aisy-color-primary: light-dark(#b9462f, #ffad97);
+  --aisy-color-primary-hover: light-dark(#a43a27, #ffbfaf);
+  --aisy-color-primary-active: light-dark(#893023, #f19b87);
+  --aisy-color-action-text: var(--aisy-color-primary);
+  --aisy-color-on-primary: light-dark(#fff, #342723);
+  --aisy-color-border: light-dark(#ab897b, #9d7e72);
+  --aisy-color-focus: light-dark(#b9462f, #ffad97);
+  --aisy-color-selection: var(--aisy-color-focus);
+  --aisy-color-selection-soft: light-dark(#ffede5, #49312a);
+  --aisy-color-accent-soft: light-dark(#faeee7, #302631);
+  --aisy-depth-control: none;
+  --aisy-depth-sheet: none;
+  --aisy-depth-action: 0 3px 0 light-dark(#d86c54, #8b4435);
+  --aisy-depth-pressed: none;
+  --aisy-radius-control: 12px;
+  --aisy-radius-card: 20px;
+  --aisy-button-radius: 15px;
+  --aisy-button-background: light-dark(#ff896f, #ffad97);
+  --aisy-button-hover-background: light-dark(#ff9d85, #ffbfaf);
+  --aisy-button-active-background: light-dark(#ef795f, #f19b87);
+  --aisy-button-foreground: #342723;
+  --aisy-button-padding-start: 20px;
+  --aisy-button-padding-end: 20px;
+}
+body, button, input, textarea, select { font-family: var(--aisy-font-interface); }
+.aisy-button { justify-content: center; padding-block: 12px; font-weight: 600; text-align: center; }
+.aisy-button::before, .aisy-button::after { display: none; }
+.ege-mock__action--primary { justify-content: center; text-align: center; }
+.ege-mock__action--primary::before, .ege-mock__action--primary::after { display: none; }
+.aisy-button--secondary { box-shadow: none; }
+.aisy-button:disabled { box-shadow: none; }
+.aisy-route-title, .paper-page-header h1 { font-family: var(--aisy-font-friendly); font-weight: 650; letter-spacing: -.6px; }
+.paper-page-header__copy { font-weight: 400; }
+body.aisy-shell-top-level .today,
+body.aisy-shell-top-level .practice,
+body.aisy-shell-top-level .progress-page,
+body.aisy-shell-top-level .profile-page { padding-bottom: 28px; }
+.today.aisy-reading-canvas, .practice.aisy-reading-canvas { inline-size: min(100%, 720px); }
+.asya-launcher { box-shadow: none; }
+.asya-launcher > img { display: block; flex: none; inline-size: 34px; block-size: 34px; object-fit: cover; object-position: 50% 8%; border-radius: 50%; }
+.plan-page .adaptive-plan { margin-top: 20px; }
+.plan-page > .paper-page-header { padding-inline-end: 0; }
+.profile-theme { margin-block-start: var(--aisy-space-5); }
+.writing-text-action, .writing-asya-hint strong { color: var(--aisy-color-action-text); }
+.writing-route .aisy-button.writing-primary { background: var(--aisy-button-background); color: var(--aisy-button-foreground); }
+.writing-route[data-task="37"] .writing-stimulus { background: var(--aisy-color-surface-muted); border: 1px solid var(--aisy-color-border); border-radius: 14px; }
+.writing-route[data-task="37"] .writing-editor { border-radius: 14px; }
+.writing-route[data-task="37"] .writing-route__eyebrow,
+.writing-route[data-task="37"] #writing_task_card > .writing-card__eyebrow,
+.writing-route[data-task="37"] #w_task_disclosure:not([open]) + #w_start_writing { display: none; }
+.writing-route[data-task="37"] .writing-tool { border: 0; background: transparent; color: var(--aisy-color-action-text); font-weight: 500; text-align: start; }
+.writing-route[data-task="37"] .writing-tools { border-bottom: 1px solid var(--aisy-color-border); }
+/* Prevent focus scrolling the fixed route itself when the keyboard reduces usable height. */
+.writing-route { overflow: clip; }
+@media (max-height: 540px) {
+  .writing-route__header { display: block; margin: 4px 16px; padding: 4px 0; }
+  .writing-route__title { font-size: 21px; line-height: 1.25; }
+  .writing-route__eyebrow, .writing-route__summary, .writing-route__status { display: none; }
+  .writing-task-tabs { margin-block: 2px 4px; }
+  .writing-task-tab { min-block-size: 44px; }
+}
+@media (min-width: 640px) {
+  .today, .practice { padding-inline: 40px; }
+  .progress-page, .profile-page { padding-inline: 40px; }
+  .writing-route__header, .writing-task-tabs { margin-inline: 32px; }
+  #scr8 #w8_area, #scr12 #rv_content { padding-inline: 32px; }
+  .writing-action-dock { padding-inline: 32px; }
+}
+/* English help: one keyboard entry per passage, with a comfortable word picker. */
+.aisy-help-text { cursor: pointer; text-decoration: underline dotted var(--aisy-color-action-text); text-underline-offset: 3px; line-height: 2.75; }
+.aisy-help-toggle { display: inline-flex; align-items: center; min-block-size: 44px; margin-inline-start: 8px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--aisy-color-action-text); font: 600 14px/1.3 var(--aisy-font-interface); text-decoration: underline; cursor: pointer; }
+.aisy-help-choices:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; max-block-size: 180px; overflow: auto; padding-block: 6px; scrollbar-width: thin; }
+.aisy-help-choices[hidden] { display: none; }
+.aisy-help-choice { min-block-size: 44px; min-inline-size: 44px; padding: 6px 10px; border: 1px solid var(--aisy-color-border); border-radius: 8px; background: var(--aisy-color-surface); color: var(--aisy-color-text); font: 500 16px/1.3 var(--aisy-font-interface); cursor: pointer; }
+.aisy-help-toggle:focus-visible, .aisy-help-choice:focus-visible { outline: 3px solid var(--aisy-color-action-text); outline-offset: 3px; }
+.aisy-dictionary-sources { max-inline-size: 740px; margin: 0 auto; padding: 32px 20px 64px; color: var(--aisy-color-text); font: 400 17px/1.6 var(--aisy-font-interface); }
+.aisy-dictionary-sources h1, .aisy-dictionary-sources h2 { color: var(--aisy-color-text-strong); font-family: var(--aisy-font-friendly); line-height: 1.2; }
+.aisy-dictionary-sources a { color: var(--aisy-color-action-text); }
+.writing-english-help { margin-block: 8px 12px; }

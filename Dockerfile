@@ -60,6 +60,8 @@ COPY --chown=node:node speaking ./speaking
 COPY --chown=node:node storage ./storage
 COPY --chown=node:node validation ./validation
 COPY --chown=node:node voice-tutor ./voice-tutor
+COPY --chown=node:node writing-deferred ./writing-deferred
+COPY --chown=node:node writing-learning ./writing-learning
 COPY --chown=node:node scripts/bounded-child-lifecycle.js scripts/database-operation-lock.js scripts/host-operation-lock.js scripts/import-json.js scripts/migrate.js scripts/posix-session-supervisor.js scripts/production-import-local-child-authority.js scripts/release-command-supervisor.js ./scripts/
 COPY --from=frontend-build --chown=node:node /app/dist/public ./dist/public
 RUN mkdir -p /app/tts-cache && chown node:node /app/tts-cache

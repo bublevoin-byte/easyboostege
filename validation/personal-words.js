@@ -4,7 +4,7 @@ import { normalizeVocabularyWord, personalVocabularyCardId } from '../public/voc
 
 const timestamp = z.number().int().min(0).max(8_640_000_000_000);
 const optionalText = (maximum) => z.string().trim().min(1).max(maximum).nullable();
-const context = z.object({
+const readingContext = z.object({
   text: z.string().trim().min(1).max(600),
   source: z.literal('reading'),
   readingProvenance: z.enum(['canonical', 'technical']).optional(),
@@ -22,6 +22,23 @@ const context = z.object({
     issue.addIssue({ code: 'custom', path: ['readingSetId'], message: 'canonical Reading set id is invalid' });
   }
 });
+
+const practiceContext = z.object({
+  text: z.string().trim().min(1).max(600),
+  source: z.literal('practice'),
+  catalogWord: z.string().trim().min(1).max(120),
+  catalogProvenance: z.enum(['core', 'generated']),
+}).strict().superRefine((value, issue) => {
+  if (value.catalogWord !== normalizeVocabularyWord(value.catalogWord)) {
+    issue.addIssue({ code: 'custom', path: ['catalogWord'], message: 'practice word is not canonical' });
+  }
+});
+const lookupContext = z.object({
+  text: z.string().trim().min(1).max(600),
+  source: z.literal('lookup'),
+  origin: z.enum(['vocabulary', 'listening', 'grammar', 'writing', 'speaking', 'reading', 'other']),
+}).strict();
+const context = z.union([readingContext, practiceContext, lookupContext]);
 
 const personalVocabularyCard = z.object({
   cardVersion: z.literal(1),
@@ -44,6 +61,9 @@ const personalVocabularyCard = z.object({
   }
   if (value.createdAt > value.updatedAt) {
     issue.addIssue({ code: 'custom', message: 'personal word timestamps are out of order', path: ['updatedAt'] });
+  }
+  if (value.contexts.some((item) => item.source === 'practice' && item.catalogWord !== value.word)) {
+    issue.addIssue({ code: 'custom', path: ['contexts'], message: 'practice context belongs to a different word' });
   }
   const contexts = new Set(value.contexts.map((item) => item.text.toLocaleLowerCase('en')));
   if (contexts.size !== value.contexts.length) {

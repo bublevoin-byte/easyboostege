@@ -1,3 +1,6 @@
+import {setIllustration} from './aisy-illustrations.js';
+import {createAsyaLiveConversation} from './asya-conversation.js';
+
 const ASYA_WAKE_NAME = 'Ася';
 const DEFAULT_TIMEOUT_MS = 60_000;
 const ASYA_SESSION_STATES = Object.freeze(['off', 'listening', 'transmitting', 'paused', 'error']);
@@ -6,6 +9,7 @@ const PRACTICE_SCREENS = new Set([
   'aisy-practice', 'scr2', 'scr3', 'scr4', 'scr7', 'scr8', 'scr9',
   'scr12', 'scr13', 'scr14', 'scr15',
 ]);
+const DIAGNOSTIC_SCREENS = new Set(['scr10', 'aisy-plan']);
 const STRICT_HELP_REFUSAL = 'В диагностике и полном пробнике Ася не подсказывает ответы. Могу помочь с таймером, навигацией или технической ошибкой.';
 
 function boundedTimeout(value) {
@@ -19,13 +23,13 @@ function exactWakeName(value) {
 }
 
 function projectAsyaContext({ screenId = '', diagnosticActive = false, mockActive = false } = {}) {
-  if (screenId === 'scr5' || screenId === 'scr6' || !screenId) {
+  if (screenId === 'scr5' || screenId === 'scr6' || screenId === 'aisy-workshop' || !screenId) {
     return Object.freeze({ id: 'unavailable', available: false, answerHelpAllowed: false, voiceBridgeAllowed: false });
   }
   if (screenId === 'scr16' || mockActive) {
     return Object.freeze({ id: 'mock', available: true, answerHelpAllowed: false, voiceBridgeAllowed: false });
   }
-  if (screenId === 'scr10' && diagnosticActive) {
+  if (DIAGNOSTIC_SCREENS.has(screenId) && diagnosticActive) {
     return Object.freeze({ id: 'diagnostic', available: true, answerHelpAllowed: false, voiceBridgeAllowed: false });
   }
   if (PRACTICE_SCREENS.has(screenId)) {
@@ -139,7 +143,8 @@ function diagnosticIsActive(document) {
   if (!section || section.hidden) return false;
   const form = document.getElementById('adaptive_diagnostic_form');
   const complete = document.getElementById('adaptive_diagnostic_complete');
-  return Boolean(section.dataset.diagnosticId || form?.hidden === false || complete?.hidden === false);
+  if (form && complete) return form.hidden === false || complete.hidden === false;
+  return Boolean(section.dataset.diagnosticId);
 }
 
 function contextualReply(document, context, request, authorization) {
@@ -162,272 +167,164 @@ function contextualReply(document, context, request, authorization) {
     : 'Ася помогает с планом, навигацией и объяснением после проверки. Ответ за ученика не выбирается.';
 }
 
-function defaultVoiceTutorBridge(document) {
-  function trigger() {
-    return [...document.querySelectorAll('.screen.on .voiceTutorTrigger:not([disabled])')]
-      .find((control) => control.offsetParent !== null) || null;
-  }
-  return Object.freeze({
-    available: (context) => Boolean(context?.voiceBridgeAllowed && trigger()),
-    start: () => {
-      const control = trigger();
-      if (!control) return false;
-      control.click();
-      return true;
-    },
-  });
-}
-
 function installAsyaAssistant({
-  document,
-  currentScreen,
-  registerRouteHook,
-  voiceTutorBridge = defaultVoiceTutorBridge(document),
-  now = () => Date.now(),
-  schedule = (callback, delay) => globalThis.setTimeout(callback, delay),
-  cancelSchedule = (timer) => globalThis.clearTimeout(timer),
+  document, currentScreen, registerRouteHook, getOwner = () => '', registerAuthorityReset = () => {},
+  liveFactory = createAsyaLiveConversation,
 } = {}) {
   const frame = document?.getElementById('frame');
-  if (!frame || typeof currentScreen !== 'function' || typeof registerRouteHook !== 'function') {
-    throw new Error('Asya assistant requires the learner shell');
-  }
+  if (!frame || typeof currentScreen !== 'function' || typeof registerRouteHook !== 'function') throw new Error('Asya assistant requires the learner shell');
   if (document.getElementById('asya-assistant')) return null;
-
   const launcher = document.getElementById('asya-launcher') || document.createElement('button');
   if (!launcher.id) {
-    launcher.id = 'asya-launcher';
-    launcher.className = 'asya-launcher';
-    launcher.type = 'button';
-    launcher.setAttribute('aria-label', 'Открыть Асю');
-    launcher.setAttribute('aria-haspopup', 'dialog');
-    launcher.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 17c3-8 6-8 9 0s6 8 9 0 6-8 8 0"/><path d="M4 12c3-5 6-5 9 0s6 5 9 0 6-5 8 0"/></svg><span>Ася</span>';
+    launcher.id = 'asya-launcher'; launcher.type = 'button'; launcher.className = 'asya-launcher';
+    launcher.setAttribute('aria-label', 'Открыть Асю'); launcher.setAttribute('aria-haspopup', 'dialog');
+    launcher.innerHTML = '<img src="/assets/asya/listen-portrait-320.webp" alt="" width="34" height="34"><span>Ася</span>';
   }
-
   const root = document.createElement('div');
-  root.id = 'asya-assistant';
-  root.className = 'asya-assistant';
-  root.hidden = true;
-  root.dataset.state = 'off';
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-labelledby', 'asya-title');
-  root.setAttribute('aria-busy', 'false');
+  root.id = 'asya-assistant'; root.className = 'asya-assistant'; root.hidden = true;
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'asya-title');
   root.innerHTML = `<button class="asya-assistant__backdrop" type="button" tabindex="-1" aria-label="Закрыть Асю"></button>
-    <section class="asya-assistant__panel aisy-surface" aria-busy="false">
-      <header class="asya-assistant__header">
-        <span class="asya-assistant__mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M4 26c5-13 10-13 15 0s10 13 15 0 8-13 10 0"/><path d="M4 18c5-8 10-8 15 0s10 8 15 0 8-8 10 0"/></svg></span>
-        <div><p class="asya-assistant__eyebrow">Aisy.space</p><h2 id="asya-title">Ася</h2></div>
-        <button id="asya-close" class="asya-assistant__close" type="button" aria-label="Завершить разговор с Асей"><span aria-hidden="true">×</span></button>
-      </header>
-      <p id="asya-context" class="asya-assistant__context"></p>
-      <div id="asya-state" class="asya-assistant__state" data-state="off" role="status" aria-live="polite" aria-atomic="true"></div>
-      <p class="asya-assistant__disclosure">Ася работает только в открытом приложении и не слушает устройство в фоне. До включения голосового разбора аудио никуда не передаётся. После включения голос передаётся внешнему AI-провайдеру в реальном времени. Исходное аудио и полный transcript не сохраняются.</p>
-      <label class="asya-assistant__consent"><input id="asya-disclosure" type="checkbox"><span>Я понимаю, когда голос начнёт передаваться</span></label>
-      <button id="asya-microphone" class="aisy-button asya-assistant__microphone" type="button" disabled>Открыть голосовой разбор</button>
-      <form id="asya-keyboard" class="asya-assistant__keyboard">
-        <label for="asya-input">Написать Асе</label>
-        <div><input id="asya-input" maxlength="200" autocomplete="off"><button type="submit" class="aisy-button aisy-button--secondary">Отправить</button></div>
-        <p>Начните первую реплику с «Ася». Затем имя повторять не нужно. Клавиатурная команда: Alt+A.</p>
-      </form>
+    <section class="asya-assistant__panel aisy-surface">
+      <header class="asya-assistant__header"><div><h2 id="asya-title">Поговорим с Асей</h2></div><button id="asya-close" class="asya-assistant__close" type="button" aria-label="Завершить разговор с Асей"><span aria-hidden="true">×</span></button></header>
+      <div class="asya-assistant__presence"><div id="asya-illustration" class="asya-assistant__art"></div><div class="asya-assistant__note"><p id="asya-context" class="asya-assistant__context"></p><div id="asya-state" class="asya-assistant__state" data-state="off" role="status" aria-live="polite" aria-atomic="true"></div></div></div>
+      <p id="asya-transmission" class="asya-assistant__disclosure">После начала разговора голос передаётся xAI. Aisy не сохраняет исходное аудио или полный текст разговора. Микрофон выключается при закрытии панели или уходе из приложения.</p>
+      <p id="asya-capability" class="asya-assistant__disclosure"></p>
+      <div id="asya-consent" class="asya-assistant__consent-panel" hidden>
+        <p class="asya-assistant__disclosure">Во время разговора голос и введённые реплики передаются внешнему AI-провайдеру xAI. Aisy не сохраняет исходное аудио и полный текст разговора. Микрофон включится отдельной кнопкой и не работает в фоне. <a href="/privacy.html" target="_blank" rel="noopener">Политика приватности</a></p>
+        <label class="asya-assistant__consent"><input id="asya-disclosure" type="checkbox"><span>Разрешаю обработку моего голоса по текущей политике</span></label>
+        <button id="asya-save-consent" class="aisy-button aisy-button--secondary" type="button" disabled>Сохранить согласие</button>
+      </div>
+      <div class="asya-assistant__voice-actions"><button id="asya-microphone" class="aisy-button asya-assistant__microphone" type="button" disabled>Начать разговор</button><button id="asya-refresh" class="aisy-button aisy-button--secondary" type="button">Обновить доступность</button></div>
+      <div id="asya-transcript" class="asya-assistant__transcript" role="log" aria-label="Реплики текущего разговора" aria-live="polite"></div>
+      <form id="asya-keyboard" class="asya-assistant__keyboard"><label for="asya-input">Реплика в разговоре или помощь с приложением</label><div><input id="asya-input" maxlength="1000" autocomplete="off"><button type="submit" class="aisy-button aisy-button--secondary">Отправить</button></div><p id="asya-keyboard-hint">До подключения здесь доступны только навигация, таймер и техническая помощь. Alt+A — открыть Асю.</p></form>
       <p id="asya-reply" class="asya-assistant__reply" role="status" aria-live="polite"></p>
       <button id="asya-finish" class="aisy-button aisy-button--secondary asya-assistant__finish" type="button">Завершить разговор</button>
     </section>`;
   if (!launcher.isConnected) frame.append(launcher);
   frame.append(root);
-
-  const stateNode = root.querySelector('#asya-state');
-  const contextNode = root.querySelector('#asya-context');
-  const replyNode = root.querySelector('#asya-reply');
-  const disclosure = root.querySelector('#asya-disclosure');
-  const microphone = root.querySelector('#asya-microphone');
-  const input = root.querySelector('#asya-input');
-  let conversation = createAsyaConversation({ now: now() });
-  let context = projectAsyaContext({ screenId: currentScreen() });
-  let timer = null;
-  let returnFocus = null;
-  let bridgePending = false;
-  let bridgeOperation = 0;
-
+  const node = selector => root.querySelector(selector);
+  const microphone = node('#asya-microphone'), disclosure = node('#asya-disclosure'), input = node('#asya-input');
+  let returnFocus = null, state = { phase: 'off', capability: null, error: '', session: null, captions: [] };
+  const motionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const presenceAnimations = new Set();
+  function stopPresenceMotion() { presenceAnimations.forEach(animation => animation.cancel()); presenceAnimations.clear(); }
+  function revealPresence() {
+    stopPresenceMotion();
+    if (root.hidden || document.hidden || motionPreference?.matches) return;
+    const sheet = node('.asya-assistant__note');
+    if (!sheet?.animate) return;
+    const animation = sheet.animate([{clipPath:'inset(8px 0 0 0 round 12px)',transform:'translateY(10px)',boxShadow:'2px 3px 8px rgb(91 49 35 / 4%)'}, {clipPath:'inset(0 0 0 0 round 12px)',transform:'translateY(0)',boxShadow:'6px 10px 22px rgb(91 49 35 / 12%)'}], {duration:360,easing:'cubic-bezier(.16,1,.3,1)'});
+    presenceAnimations.add(animation);
+    animation.finished.then(() => presenceAnimations.delete(animation), () => presenceAnimations.delete(animation));
+  }
   function contextNow() {
     const screenId = currentScreen();
-    return projectAsyaContext({
-      screenId,
-      diagnosticActive: screenId === 'scr10' && diagnosticIsActive(document),
-      mockActive: screenId === 'scr16',
-    });
+    return projectAsyaContext({ screenId, diagnosticActive: diagnosticIsActive(document), mockActive: screenId === 'scr16' });
   }
-
-  function stateLabel() {
-    if (conversation.state === 'off') return 'Микрофон выключен.';
-    if (conversation.state === 'paused') return 'Разговор приостановлен.';
-    if (conversation.state === 'transmitting' && bridgePending) {
-      return 'Открываю голосовой разбор. Передача начнётся только в его явной микрофонной сессии.';
-    }
-    if (conversation.state === 'transmitting') return conversation.microphoneEnabled
-      ? 'Голос передаётся внешнему AI-провайдеру.'
-      : 'Обрабатываю текст на устройстве. Голос никуда не передаётся.';
-    if (conversation.state === 'error') return conversation.error === 'VOICE_BRIDGE_UNAVAILABLE'
-      ? 'Голосовой разбор доступен после проверенной ошибки в практике.'
-      : 'Не удалось открыть голосовую сессию.';
-    if (conversation.microphoneEnabled && !conversation.active) return 'Слушаю имя «Ася» в этой открытой сессии.';
-    return 'Ася ждёт продолжение. Имя повторять не нужно.';
-  }
-
-  function contextLabel() {
-    if (!context.answerHelpAllowed) return 'Строгий режим: только таймер, навигация и техническая помощь. Подсказок к ответам нет.';
-    if (context.id === 'practice') return 'В практике Ася может объяснить правило и разобрать уже проверенную ошибку.';
-    return 'Спросите о плане, навигации или технической помощи.';
-  }
-
-  function stopTimer() {
-    if (timer != null) cancelSchedule(timer);
-    timer = null;
-  }
-
-  function armTimer() {
-    stopTimer();
-    if (conversation.timeoutAt == null) return;
-    timer = schedule(() => {
-      conversation = reduceAsyaConversation(conversation, { type: 'timeout' }, now());
-      render();
-    }, Math.max(0, conversation.timeoutAt - now()));
-  }
-
+  const live = liveFactory({ getOwner, onChange: next => { state = next; render(); } });
   function render() {
-    context = contextNow();
-    const visualState = bridgePending ? 'connecting' : conversation.state;
-    root.dataset.state = visualState;
-    root.setAttribute('aria-busy', String(bridgePending));
-    root.querySelector('.asya-assistant__panel')?.setAttribute('aria-busy', String(bridgePending));
-    stateNode.dataset.state = visualState;
-    stateNode.setAttribute('aria-busy', String(bridgePending));
-    stateNode.textContent = stateLabel();
-    contextNode.textContent = contextLabel();
-    disclosure.checked = conversation.disclosureAccepted;
-    microphone.disabled = bridgePending || !conversation.disclosureAccepted;
-    microphone.setAttribute('aria-busy', String(bridgePending));
-    microphone.setAttribute('aria-pressed', String(conversation.microphoneEnabled));
-    microphone.textContent = conversation.microphoneEnabled ? 'Выключить микрофон' : 'Открыть голосовой разбор';
-    armTimer();
+    const context = contextNow(), phase = state.phase;
+    const active = Boolean(state.session), busy = ['checking', 'connecting', 'microphone-permission', 'saving-consent'].includes(phase);
+    const visualState = {checking:'connecting','saving-consent':'connecting','microphone-permission':'connecting','audio-blocked':'paused',thinking:'transmitting'}[phase] || phase;
+    const changed = root.dataset.state !== visualState;
+    root.dataset.state = visualState; root.dataset.conversationActive = String(active); root.setAttribute('aria-busy', String(busy));
+    node('.asya-assistant__panel').setAttribute('aria-busy', String(busy));
+    const labels = {
+      off: 'Микрофон выключен.', checking: 'Проверяю доступность голоса…', connecting: 'Подключаю голосовой сервис…',
+      'saving-consent': 'Сохраняю ваш выбор…', 'microphone-permission': 'Разрешите микрофон в запросе браузера.',
+      listening: 'Слушаю. Можно говорить по-английски или задать вопрос о подготовке.', thinking: 'Думаю над вашей репликой…',
+      speaking: 'Ася говорит.', paused: 'Разговор завершён. Микрофон выключен.', 'audio-blocked': 'Браузер приостановил звук. Нажмите «Включить звук».',
+      error: state.error || 'Не удалось подключить голос.',
+    };
+    node('#asya-state').textContent = labels[phase] || labels.off;
+    node('#asya-state').dataset.state = visualState; node('#asya-state').setAttribute('aria-busy', String(busy));
+    node('#asya-context').textContent = context.answerHelpAllowed
+      ? 'Практикуем английский и обсуждаем подготовку. Разбор конкретной ошибки — рядом с её результатом.'
+      : STRICT_HELP_REFUSAL;
+    node('#asya-transmission').textContent = active ? 'Голос передаётся xAI только в этом разговоре.' : 'После начала разговора голос передаётся xAI. Aisy не сохраняет исходное аудио или полный текст разговора. Микрофон выключается при закрытии панели или уходе из приложения.';
+    node('#asya-capability').textContent = !context.answerHelpAllowed ? 'Разговор недоступен во время диагностики или пробника.'
+      : state.capability?.reasons?.length ? state.capability.reasons.map(reason => reason.message).join(' ')
+        : state.capability ? `Доступно до ${Math.ceil(state.capability.session_seconds / 60)} мин за разговор. Микрофон включится только после нажатия. После закрытия Ася не помнит этот разговор; оценки в прогресс не добавляются.` : '';
+    node('#asya-consent').hidden = !context.answerHelpAllowed || !state.capability?.consent_required || active;
+    node('#asya-save-consent').disabled = busy || !disclosure.checked;
+    disclosure.disabled = busy;
+    microphone.disabled = busy || (!active && (!state.capability?.available || !context.answerHelpAllowed));
+    microphone.textContent = phase === 'audio-blocked' ? 'Включить звук' : active ? 'Остановить разговор' : 'Начать разговор';
+    microphone.setAttribute('aria-pressed', String(active)); microphone.setAttribute('aria-busy', String(busy));
+    node('#asya-refresh').hidden = active; node('#asya-refresh').disabled = busy;
+    input.disabled = active && ['thinking', 'speaking', 'connecting', 'microphone-permission'].includes(phase);
+    node('#asya-keyboard-hint').textContent = active && !state.capability?.text_allowed ? 'Для реплик с клавиатуры нужно отдельное согласие на обработку текста в настройках приватности профиля. Голосовой разговор доступен.' : active ? 'Можно ответить голосом или написать. Реплики передаются xAI в этой сессии; имя «Ася» повторять не нужно.' : 'До подключения здесь доступны только навигация, таймер и техническая помощь. Alt+A — открыть Асю.';
+    const transcript = node('#asya-transcript');
+    const followLatest = transcript.hidden || !transcript.textContent
+      || transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 40;
+    const captionText = state.captions.map(item => `${item.role === 'user' ? 'Вы' : 'Ася'}: ${item.text}`).join('\n\n');
+    const captionsChanged = transcript.textContent !== captionText;
+    if (captionsChanged) transcript.textContent = captionText;
+    transcript.hidden = !state.captions.length;
+    if (captionsChanged && followLatest) transcript.scrollTop = transcript.scrollHeight;
+    const scene = {off:'access',listening:'listen-portrait',transmitting:'thinking',connecting:'thinking',speaking:'explain',paused:'pause',error:'recovery'}[visualState] || 'access';
+    setIllustration(node('#asya-illustration'), scene, {size:'section'});
+    if (changed) revealPresence();
   }
-
   function open() {
+    const EventClass = document.defaultView?.CustomEvent || globalThis.CustomEvent;
+    if (typeof document.dispatchEvent === 'function' && typeof EventClass === 'function'
+      && !document.dispatchEvent(new EventClass('asya:before-open', { cancelable: true }))) return;
+    if (document.body?.dataset.writingLearningControl === 'true'
+      && document.body.dataset.writingLearningAssisted !== 'true') return;
     const privacySheet = document.getElementById('privacySheet');
-    if (privacySheet?.classList.contains('open')) {
-      privacySheet.querySelector('button:not([disabled]), input:not([disabled])')?.focus();
-      return;
-    }
-    returnFocus = document.activeElement;
-    context = contextNow();
-    if (!context.available) return;
-    root.hidden = false;
-    launcher.setAttribute('aria-expanded', 'true');
-    conversation = reduceAsyaConversation(conversation, { type: 'open' }, now());
-    replyNode.textContent = '';
-    render();
-    root.querySelector('#asya-close').focus();
+    if (privacySheet?.classList.contains('open')) { privacySheet.querySelector('button:not([disabled]), input:not([disabled])')?.focus(); return; }
+    if (!contextNow().available) return;
+    returnFocus = document.activeElement; root.hidden = false; launcher.setAttribute('aria-expanded', 'true');
+    node('#asya-reply').textContent = ''; disclosure.checked = false;
+    render(); revealPresence(); node('#asya-close').focus();
+    if (contextNow().answerHelpAllowed) void live.refresh();
   }
-
-  function close(type = 'finish', { restoreFocus = true } = {}) {
-    bridgeOperation += 1;
-    bridgePending = false;
-    conversation = reduceAsyaConversation(conversation, { type }, now());
-    stopTimer();
-    root.hidden = true;
-    launcher.setAttribute('aria-expanded', 'false');
-    replyNode.textContent = '';
-    input.value = '';
-    const target = restoreFocus ? returnFocus : null;
-    returnFocus = null;
-    target?.focus?.();
+  function close(_type = 'finish', { restoreFocus = true } = {}) {
+    void live.stop(); stopPresenceMotion(); root.hidden = true; launcher.setAttribute('aria-expanded', 'false');
+    node('#asya-reply').textContent = ''; input.value = ''; disclosure.checked = false;
+    const target = restoreFocus ? returnFocus : null; returnFocus = null; target?.focus?.();
   }
-
-  disclosure.addEventListener('change', () => {
-    if (disclosure.checked) conversation = reduceAsyaConversation(conversation, { type: 'accept-disclosure' }, now());
-    else conversation = createAsyaConversation({ now: now() });
-    render();
+  document.addEventListener('writing-learning:control', event => {
+    if (event.detail?.active === true && event.detail?.assisted !== true && !root.hidden)
+      close('pause', { restoreFocus: false });
   });
-  microphone.addEventListener('click', async () => {
-    context = contextNow();
-    if (conversation.microphoneEnabled) {
-      conversation = reduceAsyaConversation(conversation, { type: 'microphone-off' }, now());
-      render();
-      return;
-    }
-    conversation = reduceAsyaConversation(conversation, { type: 'microphone-on' }, now());
-    render();
-    if (!voiceTutorBridge?.available?.(context)) {
-      conversation = reduceAsyaConversation(conversation, { type: 'error', code: 'VOICE_BRIDGE_UNAVAILABLE' }, now());
-      render();
-      return;
-    }
-    conversation = reduceAsyaConversation(conversation, { type: 'speech', text: ASYA_WAKE_NAME }, now());
-    const operation = ++bridgeOperation;
-    bridgePending = true;
-    render();
-    let started = false;
-    try { started = await voiceTutorBridge.start(); } catch {}
-    if (operation !== bridgeOperation || root.hidden) return;
-    bridgePending = false;
-    if (started) close('finish', { restoreFocus: false });
-    else {
-      conversation = reduceAsyaConversation(conversation, { type: 'error', code: 'VOICE_BRIDGE_UNAVAILABLE' }, now());
-      render();
-    }
+  disclosure.addEventListener('change', render);
+  node('#asya-save-consent').addEventListener('click', () => { if (disclosure.checked) void live.consent(); });
+  node('#asya-refresh').addEventListener('click', () => { if (contextNow().answerHelpAllowed) void live.refresh(); });
+  microphone.addEventListener('click', () => {
+    if (!contextNow().answerHelpAllowed) return;
+    if (state.phase === 'audio-blocked') void live.resumeAudio();
+    else if (state.session) void live.stop({ phase: 'paused' });
+    else void live.start();
   });
-  root.querySelector('#asya-keyboard').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = input.value.trim();
-    if (!value) return;
-    const before = conversation;
-    conversation = reduceAsyaConversation(conversation, { type: 'keyboard-speech', text: value }, now());
-    input.value = '';
-    if (!before.active && !conversation.active) {
-      replyNode.textContent = 'Чтобы начать или возобновить разговор, первое сообщение должно начинаться с «Ася».';
-      render();
-      return;
-    }
-    context = contextNow();
-    const request = classifyAsyaRequest(value);
-    const authorization = authorizeAsyaRequest(context, request);
-    replyNode.textContent = contextualReply(document, context, request, authorization);
-    conversation = reduceAsyaConversation(conversation, { type: 'ready' }, now());
-    render();
+  node('#asya-keyboard').addEventListener('submit', event => {
+    event.preventDefault(); const value = input.value.trim(); if (!value) return;
+    const context = contextNow(), request = classifyAsyaRequest(value), authorization = authorizeAsyaRequest(context, request);
+    if (!authorization.allowed) node('#asya-reply').textContent = authorization.reason;
+    else if (state.session && live.sendText(value)) { input.value = ''; node('#asya-reply').textContent = ''; }
+    else if (request.kind !== 'answer') { node('#asya-reply').textContent = contextualReply(document, context, request, authorization); input.value = ''; }
+    else node('#asya-reply').textContent = state.session && !state.capability?.text_allowed ? 'Обработка текста не разрешена. Разрешите её в настройках приватности профиля, затем обновите доступность.' : state.session ? 'Дождитесь ответа Аси и отправьте реплику снова.' : 'Чтобы обсуждать английский с Асей, подключите разговор выше. Здесь без подключения доступна только помощь с приложением.';
   });
-
   function trapFocus(event) {
-    if (event.key === 'Escape') { event.preventDefault(); close('finish'); return; }
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
     if (event.key !== 'Tab') return;
     const panel = root.querySelector('.asya-assistant__panel');
-    const controls = [...(panel?.querySelectorAll('button,input,select,a[href],textarea') || [])]
-      .filter((control) => !control.disabled && control.offsetParent !== null);
-    if (!controls.length) return;
-    const first = controls[0];
-    const last = controls.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    const controls = [...(panel?.querySelectorAll('button,input,select,a[href],textarea') || [])].filter(control => !control.disabled && control.offsetParent !== null);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   }
-
   launcher.addEventListener('click', open);
-  root.querySelector('.asya-assistant__backdrop').addEventListener('click', () => close('finish'));
-  root.querySelector('#asya-close').addEventListener('click', () => close('finish'));
-  root.querySelector('#asya-finish').addEventListener('click', () => close('finish'));
+  for (const selector of ['.asya-assistant__backdrop', '#asya-close', '#asya-finish']) node(selector).addEventListener('click', () => close());
   root.addEventListener('keydown', trapFocus);
-  document.addEventListener('keydown', (event) => {
-    if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLocaleLowerCase('en-US') === 'a') {
-      event.preventDefault();
-      if (root.hidden) open(); else input.focus();
-    }
-  });
+  document.addEventListener('keydown', event => { if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLocaleLowerCase('en-US') === 'a') { event.preventDefault(); if (root.hidden) open(); else input.focus(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && !root.hidden) close('leave'); });
-  registerRouteHook((screenId, previousScreenId) => {
-    context = contextNow();
-    launcher.hidden = !context.available;
-    if (screenId !== previousScreenId && !root.hidden) close('leave');
-  });
-  launcher.hidden = !context.available;
-  render();
-  return Object.freeze({ launcher, root, open, close, conversation: () => conversation, context: () => contextNow() });
+  motionPreference?.addEventListener?.('change', () => { if (motionPreference.matches) stopPresenceMotion(); });
+  registerRouteHook((screenId, previousScreenId) => { launcher.hidden = !contextNow().available; if (screenId !== previousScreenId && !root.hidden) close('leave'); });
+  registerAuthorityReset(() => close('leave', { restoreFocus: false }));
+  launcher.hidden = !contextNow().available; render();
+  return Object.freeze({launcher,root,open,close,conversation:()=>state,context:contextNow});
 }
 
 export {

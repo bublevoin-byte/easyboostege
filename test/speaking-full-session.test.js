@@ -16,6 +16,7 @@ import { SPEAKING_TASK2_CATALOG } from '../public/content/speaking/task2-v1.js';
 import { SPEAKING_TASK3_CATALOG } from '../public/content/speaking/task3-v1.js';
 import { SPEAKING_TASK4_CATALOG } from '../public/content/speaking/task4-v1.js';
 import { AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT } from '../shared/automatic-assessment-contract.js';
+import { publicSpeakingTranscriptFeedback } from '../ai/speaking-transcript.js';
 
 const catalogs = [
   SPEAKING_TASK1_CATALOG, SPEAKING_TASK2_CATALOG,
@@ -221,6 +222,41 @@ test('full Speaking scores skipped and technical tasks as zero without provider 
     applyFullSpeakingEvaluation(session, [], new Date('2026-08-06T10:25:00.000Z')),
     result,
   );
+});
+
+test('four completed transcript-only tasks produce feedback, never an EGE total, and survive a repeated submission', () => {
+  const now = new Date('2026-09-20T12:00:00Z');
+  const session = createFullSpeakingSession({ username: 'full-owner', catalogs, variantIndex: 0, selectionReason: 'unseen', now });
+  session.responses.forEach((task) => task.entries.forEach((entry) => {
+    Object.assign(entry, { status: 'completed', recordingDurationSeconds: 10, micCheck: 'passed', localPlayback: false, completedAt: now.toISOString() });
+  }));
+  session.phase = 'ready_to_submit';
+  submitFullSpeakingSession(session, '75500000-0000-4000-8000-000000000031', now);
+  const attempts = session.assignments.map((assignment, index) => ({
+    id: 701 + index, username: session.username, task_type: assignment.task_type,
+    source_session_id: session.id, source_task_ref: assignment.task_id,
+    source_task_revision: assignment.task_revision, source_catalog_id: assignment.catalog_id,
+    source_catalog_revision: assignment.catalog_revision, status: 'completed',
+    review: publicSpeakingTranscriptFeedback({ taskType: assignment.task_type, transcript: 'A recorded answer.' }, {
+      verdict: 'Текст ответа разобран.', good: [], fix: [{ wrong: '', right: '', note: 'Добавьте пример по теме.' }],
+    }),
+  }));
+  const result = applyFullSpeakingEvaluation(session, attempts, now);
+  assert.equal(result.earnedScore, null);
+  assert.equal(result.assessment.status, 'feedback_only');
+  assert.equal(result.assessment.available, true);
+  assert.equal(result.assessment.mode, 'transcript_only');
+  assert.equal(result.assessment.scoreKind, 'none');
+  assert.equal(result.assessment.pronunciationAssessed, false);
+  assert.equal(result.improvementPlan.available, true);
+  for (const task of result.taskResults) {
+    assert.equal(task.earnedScore, null);
+    assert.equal(task.assessmentStatus, 'feedback_only');
+    assert.equal(task.review.transcript, 'A recorded answer.');
+    assert.equal(task.review.pronunciationAssessed, false);
+    assert.equal(task.review.got, null);
+  }
+  assert.deepEqual(applyFullSpeakingEvaluation(session, attempts, now), result);
 });
 
 test('EGE Speaking keeps incomplete evidence retryable and never invents a zero score', () => {

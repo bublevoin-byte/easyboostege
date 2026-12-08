@@ -89,7 +89,7 @@ export function createSpeakingAssessmentService({ db, provider, now = () => new 
   async function status(username) {
     const [providerStatus, quota] = await Promise.all([
       provider.status().catch(() => ({
-        available: false, provider: 'azure-speech', reason: 'provider_unavailable',
+        available: false, provider: 'unknown', reason: 'provider_unavailable',
       })),
       db.getSpeakingAssessmentQuota(username, { now: now() }),
     ]);
@@ -132,7 +132,7 @@ export function createSpeakingAssessmentService({ db, provider, now = () => new 
     const replayed = await findReplay(username, trustedInput, requestHash);
     if (replayed) return replayed;
     const providerStatus = await provider.status().catch(() => ({
-      available: false, provider: 'azure-speech', reason: 'provider_unavailable',
+      available: false, provider: 'unknown', reason: 'provider_unavailable',
     }));
     if (!providerStatus.available) {
       return {

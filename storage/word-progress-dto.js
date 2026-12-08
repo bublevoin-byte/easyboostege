@@ -2,6 +2,7 @@ import {
   mergeLegacyVocabularyProgress,
   migrateVocabularyProgress,
 } from '../public/vocabulary-domain.js';
+import { isWordProgressDominated } from '../shared/word-progress-order.js';
 
 function timestamp(value) {
   if (value == null || value === '') return null;
@@ -16,9 +17,11 @@ export function wordProgressApiDto(input) {
 export function wordProgressPersistenceCandidate(existing, input) {
   const legacyInput = input?.legacyInput === true
     || Number(input?.masteryVersion ?? input?.mastery_version) !== 1;
-  return legacyInput && existing
-    ? mergeLegacyVocabularyProgress(existing, input)
-    : migrateVocabularyProgress(input);
+  if (legacyInput && existing) return mergeLegacyVocabularyProgress(existing, input);
+  const candidate = migrateVocabularyProgress(input);
+  if (!existing) return candidate;
+  const current = migrateVocabularyProgress(existing);
+  return isWordProgressDominated(candidate, current) ? current : candidate;
 }
 
 export function wordProgressStorageDto(input, updatedAt = input?.updated_at ?? input?.updatedAt ?? null) {

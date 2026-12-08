@@ -1,0 +1,15 @@
+# Reproducible bulky copies of the built-in bank; keep compact counters and probes.
+evidence/01/bank.json
+evidence/01/sample.json
+evidence/01/sample.txt
+evidence/01/all-active.txt
+evidence/01/probe-results.json
+evidence/02/head-grammar-screen.js
+evidence/02/head-service-worker.js
+evidence/02/head-openapi.yaml
+evidence/02/head-grammar-screen.snapshot
+evidence/02/head-service-worker.snapshot
+
+# Raw logs are local diagnostics. Store concise command results in baseline.md.
+evidence/01/*.log
+evidence/01/screens/*.log

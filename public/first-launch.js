@@ -1,3 +1,5 @@
+import { dismissAisyPasswordSignIn, openAisyPasswordSignIn } from './aisy-password-auth.js';
+
 export const ONBOARDING_VERSION = 1;
 export const ONBOARDING_STORAGE_KEY = 'aisy.onboarding.completion';
 export const FIRST_LAUNCH_REQUEST_TIMEOUT_MS = 6_000;
@@ -142,6 +144,8 @@ export function createFirstLaunchController({
   clearTimeoutImpl = clearTimeout,
   AbortControllerImpl = AbortController,
   providerTimeoutMs = FIRST_LAUNCH_REQUEST_TIMEOUT_MS,
+  vkUnavailableMessage = 'VK ID ещё не настроен на этом сервере. Войти сейчас не получится.',
+  androidLogin = null,
   now = () => new Date(),
 } = {}) {
   let wired = false;
@@ -151,6 +155,16 @@ export function createFirstLaunchController({
   let providerRequest = 0;
   let providerAbortController = null;
   let loginAbortController = null;
+  let passwordProviderEnabled = false;
+  let passwordIntent = false;
+  let androidStatus = 'signed-out';
+  let androidSessionLost = false;
+  let androidCancel = null;
+  const androidMessages = {
+    cancelled: 'Вход отменён. Можно начать заново.',
+    expired: 'Время входа истекло. Начните вход заново.',
+    failed: 'Не удалось завершить вход. Попробуйте ещё раз.',
+  };
 
   const elements = () => ({
     splash: document.getElementById('scr0'),
@@ -160,6 +174,7 @@ export function createFirstLaunchController({
     next: document.querySelector('[data-first-launch-next]'),
     loginActions: document.querySelector('[data-first-launch-login-actions]'),
     login: document.querySelector('[data-first-launch-login]'),
+    passwordLogin: document.querySelector('[data-first-launch-password]'),
     retry: document.querySelector('[data-first-launch-retry]'),
     skip: document.querySelector('[data-first-launch-skip]'),
     progress: document.querySelector('.first-launch__progress'),
@@ -268,13 +283,41 @@ export function createFirstLaunchController({
     button?.setAttribute('aria-label', label);
   }
 
+  function syncPasswordEntry(ui) {
+    if (!ui.passwordLogin) return;
+    ui.passwordLogin.hidden = !passwordProviderEnabled || androidStatus === 'pending';
+    ui.passwordLogin.disabled = Boolean(loginAbortController);
+  }
+
+  function showAndroidPending(ui) {
+    dismissAisyPasswordSignIn();
+    syncPasswordEntry(ui);
+    ui.login.disabled = true;
+    ui.login.removeAttribute('aria-busy');
+    setLoginButtonLabel(ui.login, 'Ждём возврата из VK ID');
+    ui.retry.hidden = true;
+    ui.retry.inert = true;
+    if (androidCancel) {
+      androidCancel.hidden = false;
+      androidCancel.inert = false;
+    }
+    setStatus('Завершите вход в браузере и нажмите «Вернуться в Aisy».');
+  }
+
   async function refreshProvider() {
     const ui = elements();
     if (!ui.login || !ui.retry) return false;
+    if (androidLogin && androidStatus === 'pending') {
+      showAndroidPending(ui);
+      return false;
+    }
+    if (loginAbortController || passwordIntent) return false;
     const revision = ++providerRequest;
     providerAbortController?.abort();
     const controller = new AbortControllerImpl();
     providerAbortController = controller;
+    passwordProviderEnabled = false;
+    syncPasswordEntry(ui);
     ui.login.disabled = true;
     setLoginButtonLabel(ui.login, 'Проверяем VK ID…');
     ui.login.setAttribute('aria-busy', 'true');
@@ -290,12 +333,17 @@ export function createFirstLaunchController({
         controller,
       });
       if (revision !== providerRequest) return false;
-      if (payload?.vk?.enabled !== true) {
+      const passwordAvailable = androidLogin
+        ? payload?.aisy?.androidEnabled === true && typeof androidLogin.passwordAuth === 'function'
+        : payload?.aisy?.enabled === true;
+      passwordProviderEnabled = passwordAvailable;
+      syncPasswordEntry(ui);
+      if ((androidLogin ? payload?.android?.enabled : payload?.vk?.enabled) !== true) {
         setLoginButtonLabel(ui.login, 'VK ID пока не подключён');
-        setStatus('VK ID ещё не настроен на этом сервере. Войти сейчас не получится.', 'unavailable');
-        ui.retry.hidden = false;
-        ui.retry.inert = false;
-        return false;
+        setStatus(passwordAvailable ? 'Вход через VK ID сейчас недоступен.' : vkUnavailableMessage, passwordAvailable ? '' : 'unavailable');
+        ui.retry.hidden = passwordAvailable;
+        ui.retry.inert = passwordAvailable;
+        return passwordAvailable;
       }
       ui.login.disabled = false;
       setLoginButtonLabel(ui.login, LOGIN_LABEL);
@@ -319,10 +367,11 @@ export function createFirstLaunchController({
   async function beginLogin() {
     const ui = elements();
     const button = ui.login;
-    if (!button || button.disabled) return;
-    loginAbortController?.abort();
+    if (!button || button.disabled || loginAbortController || passwordIntent) return;
     const controller = new AbortControllerImpl();
     loginAbortController = controller;
+    syncPasswordEntry(ui);
+    let navigating = false;
     button.setAttribute('aria-busy', 'true');
     button.disabled = true;
     setLoginButtonLabel(button, 'Открываем VK ID…');
@@ -332,6 +381,10 @@ export function createFirstLaunchController({
     }
     setStatus('Открываем VK ID…');
     try {
+      if (androidLogin) {
+        await androidLogin.beginLogin();
+        return;
+      }
       const authorizationUrl = await requestVkLoginStart(fetchImpl, location.href, {
         timeoutMs: providerTimeoutMs,
         setTimeoutImpl,
@@ -339,8 +392,11 @@ export function createFirstLaunchController({
         AbortControllerImpl,
         controller,
       });
+      if (loginAbortController !== controller) return;
       location.assign(authorizationUrl);
+      navigating = true;
     } catch (error) {
+      if (loginAbortController !== controller) return;
       button.disabled = false;
       setLoginButtonLabel(button, LOGIN_LABEL);
       button.removeAttribute('aria-busy');
@@ -351,8 +407,21 @@ export function createFirstLaunchController({
         ui.retry.inert = false;
       }
     } finally {
-      if (loginAbortController === controller) loginAbortController = null;
+      if (!navigating && loginAbortController === controller) {
+        loginAbortController = null;
+        syncPasswordEntry(ui);
+      }
     }
+  }
+
+  function beginPasswordLogin(ui) {
+    if (ui.passwordLogin.hidden || ui.passwordLogin.disabled || loginAbortController || passwordIntent) return;
+    const vkAvailable = !ui.login.disabled;
+    passwordIntent = openAisyPasswordSignIn(ui.passwordLogin, androidLogin, () => {
+      passwordIntent = false;
+      ui.login.disabled = !vkAvailable || androidStatus === 'pending';
+    });
+    if (passwordIntent) ui.login.disabled = true;
   }
 
   function wire() {
@@ -362,7 +431,30 @@ export function createFirstLaunchController({
     ui.next?.addEventListener('click', nextStep);
     ui.skip?.addEventListener('click', finishOnboarding);
     ui.login?.addEventListener('click', () => { void beginLogin(); });
+    ui.passwordLogin?.addEventListener('click', () => beginPasswordLogin(ui));
     ui.retry?.addEventListener('click', refreshProvider);
+    document.defaultView?.addEventListener('pageshow', (event) => {
+      if (!event.persisted || !loginAbortController) return;
+      loginAbortController.abort();
+      loginAbortController = null;
+      if (currentStep === 3) void refreshProvider();
+    });
+    if (androidLogin && ui.loginActions && ui.retry) {
+      androidCancel = document.createElement('button');
+      androidCancel.type = 'button';
+      androidCancel.className = ui.retry.className;
+      androidCancel.dataset.androidCancel = '';
+      androidCancel.hidden = true;
+      androidCancel.inert = true;
+      androidCancel.textContent = 'Отменить вход';
+      androidCancel.addEventListener('click', async () => {
+        androidCancel.disabled = true;
+        try { await androidLogin.cancelLogin(); }
+        catch { setStatus('Не удалось отменить вход. Попробуйте ещё раз.', 'error'); }
+        finally { androidCancel.disabled = false; }
+      });
+      ui.loginActions.append(androidCancel);
+    }
     document.getElementById('profile_onboarding_restart')?.addEventListener('click', restart);
   }
 
@@ -370,6 +462,15 @@ export function createFirstLaunchController({
     wire();
     showStep(3);
     const authError = consumeAuthError();
+    if (androidLogin && androidStatus === 'pending') {
+      void refreshProvider();
+      return;
+    }
+    if (androidLogin && !message) {
+      message = androidSessionLost && (androidStatus === 'expired' || androidStatus === 'failed')
+        ? 'Сессия завершилась. Войди снова.'
+        : androidMessages[androidStatus] || '';
+    }
     if (message || authError) setStatus(message || authError, authError ? 'error' : '');
     void refreshProvider().then((ready) => {
       if (!ready) {
@@ -378,6 +479,23 @@ export function createFirstLaunchController({
       }
       if (message || authError) setStatus(message || authError, authError ? 'error' : '');
     });
+  }
+
+  function setAndroidAuthStatus(status, sessionLost = false) {
+    androidStatus = status;
+    androidSessionLost = sessionLost;
+    if (!androidLogin || currentStep !== 3 || !elements().flow?.classList.contains('on')) return;
+    if (status === 'pending') {
+      providerRequest += 1;
+      providerAbortController?.abort();
+      showAndroidPending(elements());
+      return;
+    }
+    if (androidCancel) {
+      androidCancel.hidden = true;
+      androidCancel.inert = true;
+    }
+    if (status !== 'signed-in') showLogin();
   }
 
   async function start() {
@@ -402,6 +520,7 @@ export function createFirstLaunchController({
   }
 
   function release() {
+    dismissAisyPasswordSignIn();
     providerRequest += 1;
     providerAbortController?.abort();
     providerAbortController = null;
@@ -415,5 +534,5 @@ export function createFirstLaunchController({
     }
   }
 
-  return Object.freeze({ start, showLogin, restart, refreshProvider, release, hasCompleted: () => hasCompletedOnboarding(storage) });
+  return Object.freeze({ start, showLogin, restart, refreshProvider, release, setAndroidAuthStatus, hasCompleted: () => hasCompletedOnboarding(storage) });
 }

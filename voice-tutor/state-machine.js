@@ -43,8 +43,12 @@ export function transitionPedagogicalState(current, event, capsule) {
     return { ...snapshot, state: 'explain' };
   }
   if (snapshot.state === 'explain' && type === 'explanation_complete') {
+    if (capsule?.learning_mode === 'revision_required') {
+      return { ...snapshot, state: 'ended', outcome: 'ended', micro_check_passed: null, transfer_passed: null };
+    }
     return { ...snapshot, state: 'micro_check' };
   }
+  if (capsule?.learning_mode === 'revision_required') throw new VoiceTutorTransitionError();
   if (snapshot.state === 'micro_check' && type === 'check_answer') {
     const passed = answerMatches(event.answer, capsule.checks.micro_check.answers);
     return { ...snapshot, state: passed ? 'transfer_task' : 'explain', micro_check_passed: passed };

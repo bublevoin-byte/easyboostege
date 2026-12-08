@@ -1,0 +1,716 @@
+{
+  "version": 1,
+  "source": ".scratch/aisy-illustration-atlas/asset-catalog.json",
+  "reference": ".scratch/aisy-red-panda/03-heroine.png",
+  "transform": "Proportional LANCZOS resize and WebP encoding only; no crop, background removal, recolor or image generation.",
+  "encoding": {
+    "format": "WebP",
+    "quality": 84,
+    "method": 6
+  },
+  "assets": {
+    "welcome": {
+      "id": "welcome",
+      "title": "Знакомство",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/welcome.png",
+        "masterSha256": "3043a17670368221bee6feab8045fb28808cf99b74bae531642741b4596575b9",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/welcome-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15808,
+          "sha256": "fa14eb6a151a247ccf7b1166b99acb3699e0df66ac3572d37642f8715f78fc9a",
+          "provenance": "/assets/asya/welcome-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/welcome-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 44970,
+          "sha256": "5de659b7785cb080545850042090b6d106f8322c033ce8ff66700076b8c6a55d",
+          "provenance": "/assets/asya/welcome-640.webp.json"
+        }
+      ]
+    },
+    "route-guide": {
+      "id": "route-guide",
+      "title": "Маршрут",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/route-guide.png",
+        "masterSha256": "5cee34055c82c4d7b1a8e7b204680bd6fdc14220923f792340e8a990a31719a9",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/route-guide-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 14578,
+          "sha256": "de542e2d250bb018ff94bf34a5ba959ec851f8d084d23e4a2fa9d66735bf3dd7",
+          "provenance": "/assets/asya/route-guide-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/route-guide-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 42258,
+          "sha256": "9ddc69483ec809c32a07e7dde68db4edbdd4c7a311006b7edf346d0e8dbefaf8",
+          "provenance": "/assets/asya/route-guide-640.webp.json"
+        }
+      ]
+    },
+    "choose": {
+      "id": "choose",
+      "title": "Выбор раздела",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/choose.png",
+        "masterSha256": "c9bec501c7daee75b2516c7097d0965048d1a82bf79324ee9dbcf58f8dc2a405",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/choose-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15714,
+          "sha256": "41ebb52bc214eeecd964efd46d73f1ba70910ef04a4465fb09de297d53cea5d6",
+          "provenance": "/assets/asya/choose-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/choose-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 47542,
+          "sha256": "3deddcca9db6a0fa2b0db1a65785a680204f604d4c5007eb5cdf4f5731a5e8f5",
+          "provenance": "/assets/asya/choose-640.webp.json"
+        }
+      ]
+    },
+    "return-book": {
+      "id": "return-book",
+      "title": "Возвращение",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/return-book.png",
+        "masterSha256": "dab845feee9ce89d2561fce4988fd9b94a1c1f68cfc563148862b6e758a9c3aa",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/return-book-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 13966,
+          "sha256": "5e1f105976b46d3f8bef1e44cd59003a3a52ce7e65cb0a5df9c3a8e30303642c",
+          "provenance": "/assets/asya/return-book-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/return-book-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 38792,
+          "sha256": "36c22ebcbed8573e23dec9fdb804f3651c739235c7ad50e442213dde92a8eacb",
+          "provenance": "/assets/asya/return-book-640.webp.json"
+        }
+      ]
+    },
+    "words": {
+      "id": "words",
+      "title": "Слова",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/words.png",
+        "masterSha256": "a97e6d676ca3d8202098d1d15cb214d2660a07fa1b88c14c51c70544c7118f5e",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/words-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 16150,
+          "sha256": "fa4e42722c0922189eee1b8a225e9e7f7caaecf9d6fbed8228320e05458ea549",
+          "provenance": "/assets/asya/words-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/words-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 52206,
+          "sha256": "14ed0a75b313508c922a93ccf7e5e3440776c1770ce38374a71a833ad2de63e7",
+          "provenance": "/assets/asya/words-640.webp.json"
+        }
+      ]
+    },
+    "grammar": {
+      "id": "grammar",
+      "title": "Грамматика",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/grammar.png",
+        "masterSha256": "45f7c04c795f9200f5f638052a5743601023a6aa7ece5e177b6198134cd55b4f",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/grammar-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 13388,
+          "sha256": "08aaa101e91857295fd0c628e72c936611f7722b0e002cc520dadfa41a756bd4",
+          "provenance": "/assets/asya/grammar-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/grammar-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 39952,
+          "sha256": "cf356c0a3e250bdd5b6e9a0d2582914868481314953e39e9e44b9c128a85c3b1",
+          "provenance": "/assets/asya/grammar-640.webp.json"
+        }
+      ]
+    },
+    "reading": {
+      "id": "reading",
+      "title": "Чтение",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/reading.png",
+        "masterSha256": "1e69e709b84e01fb9b78e69ec7bc8934a997190d2a0d9b60ef4d9b94aca0cd7a",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/reading-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 16048,
+          "sha256": "e4a6ca8e4ee91373ca4f5e3ad84a33f32ba741e636d86fe42895883989eed930",
+          "provenance": "/assets/asya/reading-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/reading-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 47734,
+          "sha256": "b326e241d69d06c16c8d98d6eed3ff84684d0015d8b05c04beaf97a7c78bcd37",
+          "provenance": "/assets/asya/reading-640.webp.json"
+        }
+      ]
+    },
+    "listening": {
+      "id": "listening",
+      "title": "Аудирование",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/listening.png",
+        "masterSha256": "e46287b3cf79a92ca1aa87720c5dbf5af23047092c0129969d77202920a3e967",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/listening-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15160,
+          "sha256": "b8af6216f803e24d5a700eeb2e48d9568af76ae404d3ef4986951379fa64b38e",
+          "provenance": "/assets/asya/listening-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/listening-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 44428,
+          "sha256": "b5f901d52e8e4edde85b41bf3f508f897cb19fc74b9480b8d368fd7b6026e2a7",
+          "provenance": "/assets/asya/listening-640.webp.json"
+        }
+      ]
+    },
+    "writing": {
+      "id": "writing",
+      "title": "Письмо",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/writing.png",
+        "masterSha256": "59a2bc08fbabc5b96f8f5cb5d02411b6a0214b998cd5165098852298ba9841ea",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/writing-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15456,
+          "sha256": "06842e244335b26fae91dbda4d807603c30a2b7512ba4662f4e969a23282b49d",
+          "provenance": "/assets/asya/writing-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/writing-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 45378,
+          "sha256": "316b5b9900cf50446ce02ce5b32be8a6dfb8164c6b8dea7fbe2eb57a2fca0e22",
+          "provenance": "/assets/asya/writing-640.webp.json"
+        }
+      ]
+    },
+    "speaking": {
+      "id": "speaking",
+      "title": "Говорение",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/speaking.png",
+        "masterSha256": "27672721134488520ff2adcaa0c3ad8cde202571f4d52092348cb1101bfbc35c",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/speaking-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15782,
+          "sha256": "983846962e8f049d33b202e916f48c89e67241ddad539fb516b833af73b4d2f9",
+          "provenance": "/assets/asya/speaking-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/speaking-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 47518,
+          "sha256": "7130e80c24ed38fd789884a812a494405f7c408626457b7f50efa0ebc2d1312d",
+          "provenance": "/assets/asya/speaking-640.webp.json"
+        }
+      ]
+    },
+    "exam-ready": {
+      "id": "exam-ready",
+      "title": "Пробный ЕГЭ",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/exam-ready.png",
+        "masterSha256": "1348bb1740d7857eaf5a8b22d776eda3c810a703c013b096f82cca1e91495bfe",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/exam-ready-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15376,
+          "sha256": "9edc13ddc17593ef1d3c91b8041b9c6dfe0425a92317a773e5c5081abec24809",
+          "provenance": "/assets/asya/exam-ready-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/exam-ready-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 45038,
+          "sha256": "ba79d4f30266796d59f0eb3541220e3c151ad34f8f3acda6992439058a5eb58f",
+          "provenance": "/assets/asya/exam-ready-640.webp.json"
+        }
+      ]
+    },
+    "progress-folder": {
+      "id": "progress-folder",
+      "title": "Прогресс",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/progress-folder.png",
+        "masterSha256": "29849e0f8fa07d25c27593b0a0f2fede36d1a3f86ce4e5e9c4bfccb99aad1947",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/progress-folder-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 16334,
+          "sha256": "6f48c4ffa50b9dac31fa04d5e02ba18e6b766e8f647e4b035931b4229fddc93a",
+          "provenance": "/assets/asya/progress-folder-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/progress-folder-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 48168,
+          "sha256": "81b1a576d58f23d5229e9a638e7895ff65014e98b69c12df94f259cc02bbde72",
+          "provenance": "/assets/asya/progress-folder-640.webp.json"
+        }
+      ]
+    },
+    "explain": {
+      "id": "explain",
+      "title": "Подсказка",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/explain.png",
+        "masterSha256": "76b2cb9e55525e1edef7bac7caf9212cd4bcf700a2c40efaf5f560f799a5939f",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/explain-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 14070,
+          "sha256": "1d9b8f7e46045195fc6d17ee011763b5841d25956b7915d234e055d6426978db",
+          "provenance": "/assets/asya/explain-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/explain-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 40646,
+          "sha256": "4b1e77f2173098ea74afd9b3e8824c0aa43938b88576cc6edfdf8aee6c2ef56d",
+          "provenance": "/assets/asya/explain-640.webp.json"
+        }
+      ]
+    },
+    "thinking": {
+      "id": "thinking",
+      "title": "Ожидание",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/thinking.png",
+        "masterSha256": "1eecca0d8aebc6ed558abdea35a14bd7b718ecd214a56d308b52fd867da01f1e",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/thinking-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 16874,
+          "sha256": "0791b01567f166eee29d8cbc404e228ef7599af4f305cd1b1c61e8b32a6bcd8e",
+          "provenance": "/assets/asya/thinking-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/thinking-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 53834,
+          "sha256": "af8c89691eb68b7e66af55f8d974a5f05fa8951dbf6f2b80e5e35e7858c7e137",
+          "provenance": "/assets/asya/thinking-640.webp.json"
+        }
+      ]
+    },
+    "success": {
+      "id": "success",
+      "title": "Получилось",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/success.png",
+        "masterSha256": "9f08d72eca2455effce4852a00d6fc802c6550927cbfa6da68d05b3c61d7483e",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/success-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 17240,
+          "sha256": "9bd77d24e38fe5d917f628a9f44c9d709e81ce669528bc06af19e356e6f6b2c8",
+          "provenance": "/assets/asya/success-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/success-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 55090,
+          "sha256": "6967e25ead5fff28e34815c2b7a58340a177f01b0bfb488bd503dd7c4c4023c9",
+          "provenance": "/assets/asya/success-640.webp.json"
+        }
+      ]
+    },
+    "empty": {
+      "id": "empty",
+      "title": "Первое действие",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/empty.png",
+        "masterSha256": "7c4424ce51a47ba45cc7d3fc66833c91d5cef0c7a7696b3434a5fce233ffc39c",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/empty-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 14016,
+          "sha256": "b54a66d893a5a7abed7df0db1272e1f1513fb97f9d9f6c3a81609820324400b4",
+          "provenance": "/assets/asya/empty-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/empty-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 40500,
+          "sha256": "dc21833bb765fa69531fd56ff332950a237f6400d818f277f8358b9cef60670a",
+          "provenance": "/assets/asya/empty-640.webp.json"
+        }
+      ]
+    },
+    "recovery": {
+      "id": "recovery",
+      "title": "Техническая помощь",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/recovery.png",
+        "masterSha256": "d4d1ca3bfde3860274836ee3d78ebf7397238fb94742935231be59972b26efb7",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/recovery-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 14242,
+          "sha256": "62cb74cf6cc1be96ff1d7bfc8fc970b631562cff59158052189973baf3531a17",
+          "provenance": "/assets/asya/recovery-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/recovery-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 40480,
+          "sha256": "7fe84306e85468933f45c95b673c281a156d4bc8a641b387eecf74460b4d173b",
+          "provenance": "/assets/asya/recovery-640.webp.json"
+        }
+      ]
+    },
+    "access": {
+      "id": "access",
+      "title": "Доступ и настройки",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/access.png",
+        "masterSha256": "baa4285730d1bc848862b9d3a852376fdacb6f579d9159afe20fab7b109a5db2",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/access-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 16610,
+          "sha256": "930f803d90cb09bf37bfcc519cfa00b6a6c9bbbbe3d074014f2a6572c1d59719",
+          "provenance": "/assets/asya/access-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/access-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 48584,
+          "sha256": "45c19a2e43f68a36290291a22be45791d942446b865a70914c0e148b9f25e0c7",
+          "provenance": "/assets/asya/access-640.webp.json"
+        }
+      ]
+    },
+    "pause": {
+      "id": "pause",
+      "title": "Пауза",
+      "width": 1254,
+      "height": 1254,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/pause.png",
+        "masterSha256": "14594e829113fe2f0c1a2dbbcf8a2ba46513c5bb8cd6ab0cc0dac6851da5717e",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "generated",
+        "generationTool": "built-in image_gen; exact model not exposed"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/pause-320.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 15084,
+          "sha256": "fde1af9de67941602f2ebb8678efad386ab16d44110758a5ddd09a551e598935",
+          "provenance": "/assets/asya/pause-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/pause-640.webp",
+          "width": 640,
+          "height": 640,
+          "bytes": 47670,
+          "sha256": "b40e2b2097a740329169858d493d4928040d98672115de56a9573747d0a3045f",
+          "provenance": "/assets/asya/pause-640.webp.json"
+        }
+      ]
+    },
+    "neutral": {
+      "id": "neutral",
+      "title": "Ася рядом",
+      "width": 1024,
+      "height": 1536,
+      "hasAlpha": true,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/neutral.png",
+        "masterSha256": "a7bd640b8760662787f02560a8ff81e6fe7c5e5cc40849255350ec2a91cd9c56",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "reused",
+        "generationTool": "built-in image_gen; exact model not exposed",
+        "reusedFrom": ".scratch/aisy-panda-design/prototype/assets/asya-main.png"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/neutral-320.webp",
+          "width": 320,
+          "height": 480,
+          "bytes": 34736,
+          "sha256": "ace4ef9df082dfacf63bf45aa75b9d3aed4ac106a3dc3c750b3c03e23e5b9ffe",
+          "provenance": "/assets/asya/neutral-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/neutral-640.webp",
+          "width": 640,
+          "height": 960,
+          "bytes": 97646,
+          "sha256": "c65c8d76962ad44cae49e22025092e99b691bec42ab494edd527e82fa4877b94",
+          "provenance": "/assets/asya/neutral-640.webp.json"
+        },
+        {
+          "src": "/assets/asya/neutral-960.webp",
+          "width": 960,
+          "height": 1440,
+          "bytes": 179168,
+          "sha256": "6af6f89a2e6170f1721ebee6703acbe6e3817f3e00e2c30d7ee74d19ebd569a7",
+          "provenance": "/assets/asya/neutral-960.webp.json"
+        }
+      ]
+    },
+    "listen-portrait": {
+      "id": "listen-portrait",
+      "title": "Ася слушает",
+      "width": 1297,
+      "height": 1212,
+      "hasAlpha": false,
+      "origin": {
+        "type": "approved-generated-illustration",
+        "master": ".scratch/aisy-illustration-atlas/images/listen-portrait.png",
+        "masterSha256": "33e219471535ea1755634a12433a4855b334edba3eb4f0b5e031614d074f8ddf",
+        "reference": ".scratch/aisy-red-panda/03-heroine.png",
+        "catalogStatus": "reused",
+        "generationTool": "built-in image_gen; exact model not exposed",
+        "reusedFrom": ".scratch/aisy-panda-design/prototype/assets/asya-listening.png"
+      },
+      "variants": [
+        {
+          "src": "/assets/asya/listen-portrait-320.webp",
+          "width": 320,
+          "height": 299,
+          "bytes": 13950,
+          "sha256": "3500e9a75c8eb2bb461a664346d7ee8af76a12df83b343e7fdf3c9f15067e3c0",
+          "provenance": "/assets/asya/listen-portrait-320.webp.json"
+        },
+        {
+          "src": "/assets/asya/listen-portrait-640.webp",
+          "width": 640,
+          "height": 598,
+          "bytes": 39256,
+          "sha256": "56c94f3cd271783735dd58fd524cd0738342fd1e3fdb404cc150500af83d2a87",
+          "provenance": "/assets/asya/listen-portrait-640.webp.json"
+        }
+      ]
+    }
+  }
+}

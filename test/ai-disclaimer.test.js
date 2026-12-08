@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
+import vm from 'node:vm';
+import { parse } from 'acorn';
 import {
   AUTOMATIC_ASSESSMENT_WARNING,
   EGE_MOCK_WRITING_AMBIGUOUS_RETRY_WARNING,
@@ -8,6 +10,7 @@ import {
   validEgeMockWritingAssessmentState,
 } from '../public/automatic-assessment-contract.js';
 import { AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT as SHARED_AUTOMATIC_ASSESSMENT_PUBLIC_CONTRACT } from '../shared/automatic-assessment-contract.js';
+import { isSpeakingTextEstimateReview } from '../shared/speaking-estimate-contract.js';
 
 const REQUIRED = 'Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.';
 
@@ -30,6 +33,43 @@ const [html, app, openapi] = await Promise.all([
   readApplicationSource(),
   fs.readFile(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'),
 ]);
+
+const [speakingSource, speakingModuleSource, componentsSource] = await Promise.all([
+  fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8'),
+  fs.readFile(new URL('../public/modules/speaking.js', import.meta.url), 'utf8'),
+  fs.readFile(new URL('../public/components.js', import.meta.url), 'utf8'),
+]);
+const speakingRender = parse(speakingSource, { ecmaVersion: 'latest', sourceType: 'module' })
+  .body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'spShowEval');
+const speakingEstimateGuard = parse(speakingSource, { ecmaVersion: 'latest', sourceType: 'module' })
+  .body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'spIsTextEstimate');
+assert.ok(speakingRender, 'Speaking must expose its actual review renderer');
+
+function renderSpeakingReview(taskType, review) {
+  const window = {};
+  vm.runInNewContext(componentsSource.replace(/^import[^;]+;\s*/u, ''), {
+    window, AUTOMATIC_ASSESSMENT_WARNING,
+  });
+  vm.runInNewContext(speakingModuleSource.replace(/^import[^;]+;\s*/u, ''), { window });
+  const box = { innerHTML: '', scrollIntoView() {} };
+  vm.runInNewContext(`${speakingSource.slice(speakingEstimateGuard.start, speakingEstimateGuard.end)}\n${speakingSource.slice(speakingRender.start, speakingRender.end)}\nspShowEval(review, 'Recorded answer');`, {
+    document: { getElementById: id => id === 'sp_evalbox' ? box : null },
+    SP: { t: taskType }, review,
+    isSpeakingTextEstimateReview,
+    ui: window.EasyBoostComponents, speakingModule: window.EasyBoostSpeaking,
+    spArt: () => '',
+  });
+  return box.innerHTML;
+}
+
+function renderedSpeakingWarning(markup) {
+  // Check the rendered header, not an arbitrary distance in the bundled source.
+  const headerStart = markup.indexOf('class="speaking-evaluation-card__header"');
+  const verdictStart = markup.indexOf('class="speaking-evaluation-card__verdict"');
+  assert.ok(headerStart >= 0 && verdictStart > headerStart);
+  const header = markup.slice(headerStart, verdictStart);
+  return header.match(/<div class="[^"]*\bai-disclaimer\b[^"]*">([^<]+)<\/div>/u)?.[1];
+}
 
 function normalize(value) {
   return value.replace(/\s+/gu, ' ');
@@ -108,20 +148,32 @@ test('the written review screen shows the disclaimer', () => {
 test('the written review screen shows the server evaluation scope without replacing the disclaimer', () => {
   assert.match(html, /id="rv_scope_notice" hidden/u);
   assert.match(app, /writingModule\.evaluationNotice\(evaluationScope\)/u);
-  assert.match(app, /renderReview\(d,response\.evaluationScope,response\.voiceTutor,\{progressStored\}\)/u);
+  assert.match(app, /const options=\{progressStored,detail,archive:Boolean\(recoveryRecord\)\};[\s\S]{0,180}renderReview\(response\.review,response\.evaluationScope,response\.voiceTutor,options\)/u);
+  assert.match(app, /renderReview\(detail\.evaluation\.review,detail\.evaluation\.evaluationScope,detail\.evaluation\.voiceTutor,\{detail,archive:true\}\)/u);
   assert.match(app, /getElementById\('ai_disclaimer'\)\.textContent=ui\.AI_DISCLAIMER/u);
 });
 
-test('the speaking review shows the same disclaimer from the shared constant', () => {
-  assert.match(app, /ui\.escapeHtml\(ui\.AI_DISCLAIMER\)/u);
-  assert.match(app, /class="[^"]*\bai-disclaimer\b[^"]*"/u,
-    'the shared disclaimer class may coexist with a screen-specific presentation class');
-  assert.match(app, /speakingModule\.isExperimentalTask\(SP\.t\)/u, 'only free-response speaking tasks 3–4 carry the experimental warning');
-  assert.match(
-    normalize(app),
-    /d\.got\+' из '\+d\.max[\s\S]{0,1200}class="[^"]*\bai-disclaimer\b[^"]*"/u,
-    'the warning must be rendered immediately with the speaking score',
-  );
+test('every numeric Speaking review renders the shared warning beside its score', () => {
+  for (const taskType of [1, 2, 3, 4]) {
+    const markup = renderSpeakingReview(taskType, { status: 'scored', got: 1, max: 4 });
+    assert.match(markup, /class="speaking-evaluation-score"[^>]*>1 из 4<\/div>/u);
+    assert.equal(renderedSpeakingWarning(markup), AUTOMATIC_ASSESSMENT_WARNING);
+  }
   // Nobody may paste a second, drifting copy of the sentence into the application code.
   assert.doesNotMatch(app, /Экспериментальная ИИ-оценка/u);
+});
+
+test('transcript-only Speaking reviews render their limitations without a numerical score', () => {
+  for (const taskType of [1, 2, 3, 4]) {
+    const markup = renderSpeakingReview(taskType, {
+      status: 'feedback_only', assessmentMode: 'transcript_only', pronunciationAssessed: false,
+      got: null, max: null,
+    });
+    assert.match(markup, /Разбор по расшифровке/u);
+    assert.equal(renderedSpeakingWarning(markup),
+      'Ася разбирает распознанный текст. В расшифровке и рекомендациях возможны ошибки.');
+    assert.doesNotMatch(markup, /class="speaking-evaluation-score"|Балл ориентировочный/u);
+    assert.match(markup, /Произношение, интонация и беглость не оцениваются/u);
+    assert.match(markup, /балл ЕГЭ не выставляется/u);
+  }
 });

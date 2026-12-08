@@ -128,7 +128,13 @@ function iso(value) {
   return date.toISOString();
 }
 
+function requiresOwnRevision(capsule) {
+  return capsule?.learning_mode === 'revision_required'
+    || ['writing_criterion_loss', 'speaking_criterion_loss'].includes(capsule?.error?.type);
+}
+
 export function recoveryPotentialPoints(capsule) {
+  if (requiresOwnRevision(capsule)) return 0;
   const cap = POINT_CAPS[capsule?.module] || 0;
   const loss = Number(capsule?.error?.lost_points);
   return Math.max(0, Math.min(cap, Number.isFinite(loss) ? Math.ceil(loss) : cap));
@@ -152,7 +158,7 @@ function recoveryRepeatTask(check, skillId, excludedPrompts) {
 }
 
 export function createRecoveryOutcome({ sessionId, capsule, pedagogicalState, observedAt }) {
-  if (!capsule || !pedagogicalState || pedagogicalState.transfer_passed == null) {
+  if (!capsule || requiresOwnRevision(capsule) || !pedagogicalState || pedagogicalState.transfer_passed == null) {
     throw new VoiceTutorRecoveryError('VOICE_TUTOR_RECOVERY_EVENT_INVALID');
   }
   const skillId = bounded(capsule.skill?.id, 120);
@@ -255,7 +261,7 @@ export function createRecoveryLedger({ recoveries = [], repeats = [], attempts =
 }
 
 export function planRecoveryFromTransfer({ ledger, username, sessionId, capsule, pedagogicalState, observedAt }) {
-  if (ledger.recoveryForSession(sessionId)) return null;
+  if (requiresOwnRevision(capsule) || ledger.recoveryForSession(sessionId)) return null;
   const recovery = { username, ...createRecoveryOutcome({ sessionId, capsule, pedagogicalState, observedAt }) };
   const supersededRepeatIds = ledger.recoveries
     .filter((entry) => entry.username === username && entry.skill_id === recovery.skill_id)

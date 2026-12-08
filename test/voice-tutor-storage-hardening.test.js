@@ -117,7 +117,7 @@ test('file repository reissues and atomically consumes one-use proxy tickets wit
     ]);
     assert.equal(consumed.filter((result) => result.status === 'fulfilled').length, 1);
     const accepted = consumed.find((result) => result.status === 'fulfilled').value;
-    assert.deepEqual(accepted.session, { id: sessionId, reserved_seconds: 300, expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
+    assert.deepEqual(accepted.session, { id: sessionId, session_kind: 'error_tutor', reserved_seconds: 300, expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
     assert.equal(accepted.capsule.id, `voice-capsule:${sessionId}`);
     assert.match(consumed.find((result) => result.status === 'rejected').reason.message, /VOICE_TUTOR_PROXY_TICKET_REPLAYED/u);
     const activated = await repository.activateVoiceTutorProxySession(username, sessionId, { now: NOW });

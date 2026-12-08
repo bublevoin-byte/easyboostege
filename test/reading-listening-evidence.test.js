@@ -30,6 +30,7 @@ import {
   parseReadingAdaptiveContentRef,
   readingAdaptiveContentRef,
   readingLearningActivityContract,
+  readingSavedWorkMetadata,
   readingSourceContext,
   readingSourceContextFromSets,
   readingSetForLegacyScreen,
@@ -81,7 +82,7 @@ const recorderSource = recorderFile
   .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/adaptive-session-runtime\.js';\r?\n/mu, '')
   .replace(/^import .*;\r?\n/gmu, '')
   .replace(/^export /gmu, '')
-  .concat('\nwindow.__learningActivityRecorderTest={createLearningActivityEvidence,recordCompletedLearningActivity,recordLearningActivityEvidence};');
+  .concat('\nwindow.__learningActivityRecorderTest={captureListeningDelivery,createLearningActivityEvidence,recordCompletedLearningActivity,recordLearningActivityEvidence,handoffListeningEvidence,stageReadingSection,flushStagedReadingSection,ackStagedReadingSection};');
 const readingModuleSource = readingModuleFile.replace(/^import[\s\S]*?from ['"][^'"]+['"];\r?\n/gmu, '');
 const listeningModuleSource = listeningModuleFile.replace(/^import .*;\r?\n/mu, '');
 const readingPilotCatalog = await loadReadingPilotCatalog();
@@ -96,11 +97,29 @@ function executableScreen(source, exposed) {
 function elementStore() {
   const elements = new Map();
   let created = 0;
+  function radioGroups(markup) {
+    const groups = [...markup.matchAll(/<div\b(?=[^>]*\brole="radiogroup")[^>]*>[\s\S]*?<\/div>/gu)];
+    return groups.map(([group]) => ({
+      children: [...group.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gu)].map(([, attributes, innerHTML]) => {
+        const values = new Map([...attributes.matchAll(/\b(aria-checked|tabindex|class)="([^"]*)"/gu)]
+          .map(([, name, value]) => [name, value]));
+        return {
+          innerHTML,
+          getAttribute(name) { return values.get(name) ?? null; },
+          setAttribute(name, value) { values.set(name, value); },
+        };
+      }),
+    }));
+  }
   function element(id) {
     if (!elements.has(id)) {
+      let markup = '';
+      let groups = [];
       elements.set(id, {
         id,
-        innerHTML: '',
+        get innerHTML() { return markup; },
+        set innerHTML(value) { markup = value; groups = radioGroups(value); this.fullRenders += 1; },
+        fullRenders: 0,
         textContent: '',
         value: '',
         style: {},
@@ -115,7 +134,9 @@ function elementStore() {
         insertBefore(child) { this.children.unshift(child); },
         scrollIntoView() {},
         querySelector() { return element(`${id}:child`); },
-        querySelectorAll() { return []; },
+        querySelectorAll(selector) {
+          return selector === '[role="radiogroup"]' ? groups : [];
+        },
       });
     }
     return elements.get(id);
@@ -123,9 +144,15 @@ function elementStore() {
   return {
     element,
     document: {
+      addEventListener() {},
       getElementById: element,
       querySelector() { return element('query'); },
-      createElement() { created += 1; return element(`created:${created}`); },
+      createElement(tag) {
+        created += 1;
+        const node = element('created:' + created);
+        if (tag === 'template') node.content = { querySelectorAll: (selector) => node.querySelectorAll(selector) };
+        return node;
+      },
     },
   };
 }
@@ -134,6 +161,7 @@ function createSubjectHarness(subject, {
   offline = false,
   slow = false,
   listeningAudioStatus = 'static',
+  listeningStartGate = null,
   generateAiContentImpl = null,
   apiGetImpl = null,
   readingCatalogLoader = null,
@@ -142,11 +170,17 @@ function createSubjectHarness(subject, {
   preinstallCatalogs = true,
   server = false,
   deferTimers = false,
+  listeningArchiveAvailable = true,
 } = {}) {
   let now = 10_000;
   let intervalSequence = 0;
+  let timeoutSequence = 0;
   let stopCalls = 0;
+  let listeningPlaying = false;
+  let canWriteListeningArchive = listeningArchiveAvailable;
+  let nextListeningLock = null;
   const intervals = new Map();
+  const delayedTimeouts = new Map();
   let active = null;
   let activeOwner = { username: 'learner-a', generation: 0 };
   let uuid = 100;
@@ -159,6 +193,20 @@ function createSubjectHarness(subject, {
   const routeHooks = [];
   const authorityResetHooks = [];
   const values = new Map();
+  const localSnapshots = new Map();
+  const localReadingDrafts = new Map();
+  const localListeningWorkflows = new Map();
+  const localListeningReviews = new Map();
+  const fullReceipts = new Map();
+  const fullReadingTotals = { task10: { correct: 0, total: 0 }, task11: { correct: 0, total: 0 }, task12_18: { correct: 0, total: 0 } };
+  let completedSections = 0;
+  const snapshot = (value) => JSON.parse(JSON.stringify(value));
+  const localKey = (username, generation) => JSON.stringify([username, generation]);
+  const listeningKey = (authority) => localKey(authority.username, authority.generation);
+  const ownsListeningWorkflow = (authority) => authority?.username === activeOwner.username
+    && authority.generation === activeOwner.generation;
+  const readingKey = (authority, kind) => JSON.stringify([authority.username, authority.generation, kind]);
+  const readingFields = { full: 'readingPilotDraft', short: 'readingTrainingDraft' };
   const navigator = { onLine: !offline, locks: {
     request(_name, _options, callback) { return Promise.resolve(callback({ name: 'owner-incarnation' })); },
   } };
@@ -174,18 +222,131 @@ function createSubjectHarness(subject, {
   const window = {
     localStorage,
     navigator,
-    __sub: { authenticated: true, active: true, username: activeOwner.username },
+    __sub: { authenticated: true, active: true, username: activeOwner.username, capabilities: { readingFullCommit: true } },
     addEventListener() {},
     EasyBoostApi: {
       async post(path, body) {
         posts.push({ path, body: JSON.parse(JSON.stringify(body)) });
+        if (path === '/api/v1/reading/full-submissions') return confirmReadingRows(body.attempts);
         return { ok: true };
       },
+      responseOwner: (payload) => payload?.__owner || '',
     },
   };
   const S = subject === 'reading'
     ? { read: { h: { ok: 0, tot: 0 }, q: { ok: 0, tot: 0 }, g: { ok: 0, tot: 0 }, texts: 0 } }
     : { lis: { m: { ok: 0, tot: 0 }, tf: { ok: 0, tot: 0 }, iq: { ok: 0, tot: 0 }, done: 0 } };
+  window.EasyBoostStore = {
+    loadLocal(username, generation) {
+      const state = snapshot(localSnapshots.get(localKey(username, generation)) ?? S);
+      for (const [kind, field] of Object.entries(readingFields)) {
+        const current = localReadingDrafts.get(readingKey({ username, generation }, kind));
+        if (current) state[field] = snapshot(current.draft);
+      }
+      const reviews = localListeningReviews.get(localKey(username, generation));
+      if (reviews) state.listeningReviewHistory = snapshot([...reviews.values()]);
+      return state;
+    },
+    saveLocal(username, state, generation) { localSnapshots.set(localKey(username, generation), snapshot(state)); return true; },
+    readReadingDraft(authority, kind, fallback) {
+      const current = localReadingDrafts.get(readingKey(authority, kind));
+      if (current) return snapshot(current);
+      const state = window.EasyBoostStore.loadLocal(authority.username, authority.generation);
+      const field = readingFields[kind];
+      return { revision: 0, draft: Object.hasOwn(state, field) ? state[field] : fallback };
+    },
+    writeReadingDraft(authority, kind, revision, draft, options = {}) {
+      if (authority.username !== activeOwner.username || authority.generation !== activeOwner.generation) {
+        return { ok: false, reason: 'owner_changed' };
+      }
+      const current = window.EasyBoostStore.readReadingDraft(authority, kind);
+      if (current.revision !== revision) return { ok: false, reason: 'stale', current };
+      const next = options.clockOnly
+        ? { revision, draft: { ...current.draft, durationMs: Math.max(current.draft?.durationMs ?? 0, draft.durationMs) } }
+        : { revision: revision + 1, draft: snapshot(draft) };
+      localReadingDrafts.set(readingKey(authority, kind), next);
+      return { ok: true, ...snapshot(next) };
+    },
+    readListeningWorkflow(authority) {
+      if (!ownsListeningWorkflow(authority)) return null;
+      const record = localListeningWorkflows.get(listeningKey(authority));
+      return snapshot(record ?? { revision: 0, runner: null, progress: {}, pending: [] });
+    },
+    checkpointListeningClock(authority, revision, id, elapsedMs) {
+      const record = this.readListeningWorkflow(authority);
+      const runner = record?.runner;
+      if (record?.revision !== revision || runner?.kind !== 'exam' || runner.phase !== 'question'
+        || runner.evidence.gist.id !== id) return false;
+      runner.elapsedMs = Math.max(runner.elapsedMs, elapsedMs);
+      localListeningWorkflows.set(listeningKey(authority), record);
+      return true;
+    },
+    withListeningWorkflow(authority, callback) {
+      const run = () => {
+        const record = this.readListeningWorkflow(authority);
+        if (!record) return { status: 'owner_changed', record: null };
+        return callback(record, authority);
+      };
+      if (!nextListeningLock) return run();
+      const lock = nextListeningLock;
+      nextListeningLock = null;
+      return lock.promise.then(run);
+    },
+    commitListeningWorkflow(authority, expectedRevision, next, lockToken) {
+      const record = this.readListeningWorkflow(authority);
+      if (!record) return { status: 'owner_changed', record: null };
+      assert.equal(lockToken, authority, 'a Listening mutation must run under the workflow lock');
+      if (record.revision !== expectedRevision) return { status: 'stale', record };
+      const pending = new Map(record.pending.map((entry) => [entry.id, entry]));
+      for (const entry of next.pending) if (!pending.has(entry.id)) pending.set(entry.id, entry);
+      const saved = snapshot({ ...next, revision: expectedRevision + 1, pending: [...pending.values()] });
+      localListeningWorkflows.set(listeningKey(authority), saved);
+      return { status: 'saved', record: snapshot(saved) };
+    },
+    ackListeningEvidence(authority, ids) {
+      const record = this.readListeningWorkflow(authority);
+      if (!record) return false;
+      record.pending = record.pending.filter(({ id }) => !ids.includes(id));
+      localListeningWorkflows.set(listeningKey(authority), record);
+      return true;
+    },
+    saveListeningReview(authority, review) {
+      if (!ownsListeningWorkflow(authority) || !canWriteListeningArchive) return false;
+      const key = listeningKey(authority);
+      const reviews = localListeningReviews.get(key) || new Map();
+      const id = review.kind === 'exam' ? review.evidence.gist.id : review.evidence.id;
+      if (!reviews.has(id)) reviews.set(id, snapshot(review));
+      localListeningReviews.set(key, reviews);
+      return true;
+    },
+  };
+  function confirmReadingRows(attempts) {
+    const [gist, detail] = attempts;
+    const attemptId = gist.metadata.readingAttemptId;
+    const accepted = fullReceipts.get(attemptId);
+    if (accepted) return { ...snapshot(accepted), duplicate: true };
+    const refs = [gist.metadata.readingSetId, ...detail.metadata.readingSetRefs.split('|').map((ref) => ref.split('@')[0])];
+    const vectors = [gist.metadata.readingAnswers, detail.metadata.readingAnswers.slice(0, 6), detail.metadata.readingAnswers.slice(6)];
+    const sets = refs.map((id, index) => {
+      const { kind, revision } = readingPilotCatalog.sets.find((set) => set.id === id);
+      return { id, kind, revision, answers: [...vectors[index]].map((digit) => digit === '-' ? null : Number(digit)) };
+    });
+    const incomplete = vectors.some((vector) => vector.includes('-'));
+    if (!incomplete) {
+      completedSections += 1;
+      for (const { id, kind, answers } of sets) {
+        const { task } = readingPilotCatalog.sets.find((set) => set.id === id);
+        const expected = task.answers || task.questions.map(({ answer }) => answer);
+        fullReadingTotals[kind].correct += answers.filter((answer, index) => answer === expected[index]).length;
+        fullReadingTotals[kind].total += answers.length;
+      }
+    }
+    const receipt = { __owner: activeOwner.username, incomplete, duplicate: false, conflict: false,
+      work: { attemptId, catalogRevision: gist.metadata.readingCatalogRevision, durationMs: gist.durationMs + detail.durationMs, sets },
+      readingFullProgress: { version: 1, completedSections, totals: snapshot(fullReadingTotals), sets: [] } };
+    fullReceipts.set(attemptId, snapshot(receipt));
+    return receipt;
+  }
   const context = vm.createContext({
     window,
     localStorage,
@@ -244,7 +405,8 @@ function createSubjectHarness(subject, {
     LSLOW: slow,
     L_PLAYSVG: '',
     document,
-    crypto: { randomUUID: () => `10000000-0000-4000-8000-${String(++uuid).padStart(12, '0')}` },
+    TextEncoder,
+    crypto: { subtle: crypto.subtle, randomUUID: () => `10000000-0000-4000-8000-${String(++uuid).padStart(12, '0')}` },
     Date: TestDate,
     Math,
     JSON,
@@ -261,14 +423,21 @@ function createSubjectHarness(subject, {
     console,
     setInterval: (callback) => { const id = ++intervalSequence; intervals.set(id, callback); return id; },
     clearInterval: (id) => { intervals.delete(id); },
-    setTimeout: (callback) => { if (!deferTimers) callback(); return 1; },
-    clearTimeout() {},
+    setTimeout: (callback, milliseconds = 0) => {
+      const id = ++timeoutSequence;
+      if (!deferTimers && milliseconds < 15_000) callback();
+      else delayedTimeouts.set(id, { callback, at: now + milliseconds });
+      return id;
+    },
+    clearTimeout(id) { delayedTimeouts.delete(id); },
     queueMicrotask: (callback) => callback(),
     matchMedia: () => ({ matches: false }),
     registerRouteHook(callback) { routeHooks.push(callback); },
+    registerReadingDictionaryHistory() {},
     registerAuthorityReset(callback) { authorityResetHooks.push(callback); },
     registerScreenGenerator() {},
     currentOwnerBinding: () => ({ ...activeOwner }),
+    closeReadingWordPopover() {},
     apiGet: (...args) => (apiGetImpl ? apiGetImpl(...args) : Promise.reject(new Error('Unexpected Reading report request'))),
     apiResponseOwner: (payload) => payload?.__owner || '',
     apiIsAuthorityFailure: () => false,
@@ -285,7 +454,7 @@ function createSubjectHarness(subject, {
     }),
     registerVoiceTutorContextResult: async (result) => { voiceResults.push(result); return result; },
     generateAiContent: (...args) => (generateAiContentImpl ? generateAiContentImpl(...args) : Promise.resolve(null)),
-    save() {},
+    save() { return window.EasyBoostStore.saveLocal(activeOwner.username, S, activeOwner.generation); },
     setTxt() {},
     toast() {},
     ui: { animate() {}, markAnswer() {} },
@@ -301,18 +470,28 @@ function createSubjectHarness(subject, {
     GRAMMAR_PRACTICE_MODES,
     isGrammarErrorCode,
     parseGrammarConfusionPair,
+    readingSavedWorkMetadata,
     srsRecordVocabularyOutcome() {},
     lSync() {},
     lSetSlow() {},
     lPlayRaw() {},
-    lPlayListeningSet(set, lines, onStatus) {
+    lPlayListeningSet(set, lines, onStatus, lifecycle) {
       staticPlays.push({ setId: set?.id || null, lines: lines.length });
-      if (typeof onStatus === 'function') onStatus(listeningAudioStatus);
-      return Promise.resolve(listeningAudioStatus === 'static');
+      const source = slow ? 'assisted-slow' : listeningAudioStatus;
+      const start = async () => {
+        if (lifecycle?.isCurrent?.() === false) return false;
+        if (typeof onStatus === 'function') onStatus(source);
+        const approved = source === 'static' ? await lifecycle?.onStarted?.() : await lifecycle?.authorizeAssistance?.(source);
+        if (approved === false || lifecycle?.isCurrent?.() === false) return false;
+        // This fixture represents audio that actually started, including assisted fallback.
+        listeningPlaying = true;
+        return source === 'static';
+      };
+      return listeningStartGate ? listeningStartGate.then(start) : Promise.resolve(start());
     },
     lPause() { return true; },
     lResume() { return Promise.resolve(true); },
-    lStop() { stopCalls += 1; },
+    lStop() { stopCalls += 1; listeningPlaying = false; },
     examModule: {
       elapsedSeconds: (startedAt, endedAt) => Math.floor((endedAt - startedAt) / 1_000),
       record: (record, score) => ({
@@ -334,18 +513,47 @@ function createSubjectHarness(subject, {
     vm.runInContext(syncFile, context);
     window.EasyBoostSync.setOwner('learner-a');
   } else {
+    const stagedReading = new Map();
     window.EasyBoostSync = {
       currentOwnerBinding() { return { ...activeOwner }; },
       async saveModuleAttempt(attempt) {
         ordinary.push(JSON.parse(JSON.stringify(attempt)));
         return true;
       },
+      async queueReadingFullSubmission(attempts) {
+        const id = attempts[0].metadata.readingAttemptId;
+        if (!stagedReading.has(id)) stagedReading.set(id, snapshot(attempts));
+        return { queued: true };
+      },
+      async queueProgress() { return true; },
+      async flushReadingFullSubmission(id) {
+        const rows = stagedReading.get(id);
+        if (!rows) return { status: 'not_staged' };
+        if (!fullReceipts.has(id)) ordinary.push(...snapshot(rows));
+        return { status: 'confirmed', receipt: confirmReadingRows(rows) };
+      },
+      async ackReadingFullSubmission(id) { return stagedReading.delete(id); },
     };
   }
   vm.runInContext(recorderSource, context);
+  context.captureListeningDelivery = window.__learningActivityRecorderTest.captureListeningDelivery;
   context.recordCompletedLearningActivity = window.__learningActivityRecorderTest.recordCompletedLearningActivity;
   context.createLearningActivityEvidence = window.__learningActivityRecorderTest.createLearningActivityEvidence;
   context.recordLearningActivityEvidence = window.__learningActivityRecorderTest.recordLearningActivityEvidence;
+  context.stageReadingSection = window.__learningActivityRecorderTest.stageReadingSection;
+  context.flushStagedReadingSection = window.__learningActivityRecorderTest.flushStagedReadingSection;
+  context.ackStagedReadingSection = window.__learningActivityRecorderTest.ackStagedReadingSection;
+
+  if (subject === 'listening') {
+    const sync = window.EasyBoostStore.sync = window.EasyBoostSync;
+    const { handoffListeningEvidence } = window.__learningActivityRecorderTest;
+    if (offline) sync.configureListeningHandoff(handoffListeningEvidence);
+    else {
+      let handoff;
+      sync.flush = () => handoff ??= handoffListeningEvidence(sync.currentOwnerBinding(), window.EasyBoostStore)
+        .finally(() => { handoff = null; });
+    }
+  }
 
   if (subject === 'reading') {
     context.rSt = () => S.read;
@@ -373,7 +581,7 @@ function createSubjectHarness(subject, {
         startGaps:function(){return rGp()},
         completeGaps:function(correct){training.answers=training.set.task.answers.map(function(answer){return correct===false?(answer+1)%training.set.task.fragments.length:answer});submitTraining()},
         startExam:rExamStart,
-        completeExam:function(){KINDS.forEach(function(kind){var set=full.attempt.section.sets[kind];full.attempt.answers[kind]=kind==='task12_18'?set.task.questions.map(function(question){return question.answer}):set.task.answers.slice()});confirmFullSubmit()},
+        completeExam:function(){KINDS.forEach(function(kind){var set=full.attempt.section.sets[kind];full.attempt.answers[kind]=kind==='task12_18'?set.task.questions.map(function(question){return question.answer}):set.task.answers.slice()});return confirmFullSubmit()},
       };
     `), context);
     if (preinstallCatalogs) window.__subjectEvidenceTest.installCatalog();
@@ -395,28 +603,57 @@ function createSubjectHarness(subject, {
         installInterviewCatalog:function(sets){lSetInterviewCatalog(sets||LISTENING_INTERVIEW_SETS)},
         currentSetIds:function(){return {matching:LM&&LM.set.id,trueFalse:LT&&LT.set.id,interview:LI&&LI.set.id,
           exam:LE&&{matching:LE.m.id,trueFalse:LE.tf.id,interview:LE.iq.id}}},
-        playMatching:function(){lPlay(lMtLines())},
-        completeMatching:function(correct){LM.set.a.forEach(function(answer,index){lMtPick(index,correct===false?(answer+1)%LM.set.st.length:answer)});lMtCheck()},
+        playMatching:function(){return lPlay(lMtLines())},
+        stopListening:lStopListening,
+        selectMatching:function(index){return lMtPick(index,LM.set.a[index])},
+        completeMatching:async function(correct){
+          for(const [index,answer] of LM.set.a.entries())await lMtPick(index,correct===false?(answer+1)%LM.set.st.length:answer);
+          return lMtCheck();
+        },
         nextMatching:lMtNext,
         startTrueFalse:lTf,
-        playTrueFalse:function(){lPlay(LT.set.d)},
-        completeTrueFalse:function(correct){LT.set.st.forEach(function(item,index){lTfPick(index,correct===false?(item.a+1)%3:item.a)});lTfCheck()},
+        playTrueFalse:function(){return lPlay(LT.set.d)},
+        completeTrueFalse:async function(correct){
+          for(const [index,item] of LT.set.st.entries())await lTfPick(index,correct===false?(item.a+1)%3:item.a);
+          return lTfCheck();
+        },
         nextTrueFalse:lTfNext,
         startInterview:lIq,
-        playInterview:function(){lPlay(LI.set.d)},
-        completeInterview:function(correct){LI.set.qs.forEach(function(item,index){lIqPick(index,correct===false?(item.a+1)%item.o.length:item.a)});lIqCheck()},
+        playInterview:function(){return lPlay(LI.set.d)},
+        completeInterview:async function(correct){
+          for(const [index,item] of LI.set.qs.entries())await lIqPick(index,correct===false?(item.a+1)%item.o.length:item.a);
+          return lIqCheck();
+        },
         nextInterview:lIqNext,
         startExam:lExamStart,
+        playExam:lExamPlay,
+        selectExamMatching:async function(){
+          for(const [index,answer] of LE.m.a.entries())await lExamPick('selM',index,answer);
+        },
+        nextExamStage:function(){return lExamStage(1)},
         hub:lHub,
-        resumeExam:lExamResume,
+        resumeExam:lRestoreRunner,
         examState:function(){return LE&&{stage:LE.stage,t0:LE.t0,pausedAt:LE.pausedAt,interval:LE.iv,selections:LE.selM.slice(),plays:LE.plays.slice()}},
-        showExamInterview:function(){LE.stage=2;lExamRender()},
+        showExamInterview:advanceToInterview,
         firstExamInterviewExplanation:function(){return LE.iq.qs[0].e},
-        completeExam:function(interviewCorrect){LE.m.a.forEach(function(answer,index){LE.selM[index]=answer;lExamDedup('selM',index,answer)});
-          LE.tf.st.forEach(function(item,index){LE.selT[index]=item.a});LE.iq.qs.forEach(function(item,index){LE.selI[index]=interviewCorrect===false?(item.a+1)%item.o.length:item.a});lExamFinish()},
+        completeExam:async function(interviewCorrect){
+          await advanceToInterview();
+          for(const [index,item] of LE.iq.qs.entries())await lExamPick('selI',index,interviewCorrect===false?(item.a+1)%item.o.length:item.a);
+          return lExamFinish();
+        },
         finishExam:lExamFinish,
         restartExam:lExamRestart,
       };
+      async function advanceToInterview(){
+        if(LE.stage===0){
+          for(const [index,answer] of LE.m.a.entries())await lExamPick('selM',index,answer);
+          await lExamStage(1);
+        }
+        if(LE.stage===1){
+          for(const [index,item] of LE.tf.st.entries())await lExamPick('selT',index,item.a);
+          await lExamStage(2);
+        }
+      }
     `), context);
     if (preinstallCatalogs) {
       window.__subjectEvidenceTest.installMatchingCatalog();
@@ -440,7 +677,21 @@ function createSubjectHarness(subject, {
     state: S,
     intervals,
     stopCount: () => stopCalls,
-    advance(milliseconds) { now += milliseconds; },
+    playing: () => listeningPlaying,
+    setListeningArchiveAvailable(value) { canWriteListeningArchive = value; },
+    delayNextListeningLock() {
+      nextListeningLock = deferred();
+      return nextListeningLock.resolve;
+    },
+    listeningWorkflow: () => window.EasyBoostStore.readListeningWorkflow(activeOwner),
+    advance(milliseconds) {
+      now += milliseconds;
+      for (const [id, { callback, at }] of delayedTimeouts) {
+        if (at > now || deferTimers) continue;
+        delayedTimeouts.delete(id);
+        callback();
+      }
+    },
     setActive(value) { active = value; },
     setOwner(username, generation) {
       activeOwner = { username, generation };
@@ -479,10 +730,51 @@ test('Reading submit, finish and explicit next seams are idempotent', async () =
   assert.equal(harness.ordinary.length, 1, 'double submit records one ordinary attempt');
 
   await harness.screen.startExam();
-  harness.screen.completeExam();
-  harness.screen.completeExam();
-  await settle();
+  const firstFinish = harness.screen.completeExam();
+  assert.equal(await harness.screen.completeExam(), false, 'a second finish cannot bypass an in-flight submission');
+  assert.equal(await firstFinish, true);
   assert.equal(harness.ordinary.length, 3, 'double finish records exactly gist plus detail once');
+});
+
+test('a refused full Reading stage keeps the timed draft and retries the same pair when capacity opens', async () => {
+  const harness = createSubjectHarness('reading', { offline: true });
+  const { screen, sync, navigator, state, posts } = harness;
+  for (let index = 0; index < 19; index += 1) {
+    await sync.saveModuleAttempt({ id: `existing-${index}`, module: 'vocabulary' });
+  }
+  await screen.startExam();
+  harness.advance(425);
+  assert.equal(await screen.completeExam(), false);
+  const pending = state.readingPilotDraft;
+  assert.equal(pending.durationMs, 425);
+  assert.equal(pending.submission.durationMs, pending.durationMs);
+  assert.equal(state.readingPilot.completedSets, 0);
+  assert.equal(sync.pendingModuleAttempts().length, 19);
+  assert.deepEqual(posts, []);
+
+  navigator.onLine = true;
+  assert.equal(await sync.flush(), true);
+  harness.advance(1_000);
+  navigator.onLine = false;
+  assert.equal(await screen.completeExam(), false, 'the offline result has no confirmed receipt');
+  assert.equal(state.readingPilotDraft.id, pending.id);
+  assert.equal(state.readingPilot.completedSets, 0);
+  assert.equal(state.readingFullProgress, undefined);
+  assert.equal(sync.pendingModules().readingPilotDraft, undefined);
+  const [queued] = sync.pendingReadingFullSubmissions();
+  assert.deepEqual(queued.attempts.map(({ id }) => id), [pending.submission.ids.gist, pending.submission.ids.detail]);
+  assert.equal(queued.attempts.reduce((total, { durationMs }) => total + durationMs, 0), pending.durationMs);
+
+  navigator.onLine = true;
+  assert.equal(await sync.flush(), true);
+  assert.equal(state.readingPilotDraft.id, pending.id, 'background transport alone does not clear a draft');
+  assert.equal(await screen.completeExam(), true);
+  await settle();
+  assert.equal(state.readingPilotDraft, null);
+  assert.equal(state.readingPilot.completedSets, 0);
+  assert.equal(state.readingFullProgress.completedSections, 1);
+  assert.equal(sync.pendingReadingFullSubmissions().length, 0);
+  assert.equal(posts.filter(({ path }) => path === '/api/v1/reading/full-submissions').length, 1);
 });
 
 test('a stale owner launch cannot clear the replacement owner launch lock', async () => {
@@ -507,51 +799,51 @@ test('a stale owner launch cannot clear the replacement owner launch lock', asyn
 test('Listening submit, finish and explicit next seams are idempotent', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startMatching();
-  harness.screen.completeMatching(true);
-  harness.screen.completeMatching(true);
+  await harness.screen.startMatching();
+  await harness.screen.completeMatching(true);
+  await harness.screen.completeMatching(true);
   await settle();
   assert.equal(harness.ordinary.length, 1, 'double ordinary submit records once');
-  assert.equal(harness.screen.nextMatching(), true);
+  assert.equal(await harness.screen.nextMatching(), true);
   const afterNext = harness.screen.currentSetIds().matching;
-  assert.equal(harness.screen.nextMatching(), false, 'the replacement session rejects a second Next');
+  assert.equal(await harness.screen.nextMatching(), false, 'the replacement session rejects a second Next');
   assert.equal(harness.screen.currentSetIds().matching, afterNext);
 
-  harness.screen.startExam();
-  harness.screen.completeExam(true);
-  harness.screen.finishExam();
+  const exam = createSubjectHarness('listening');
+  await exam.screen.startExam();
+  await exam.screen.completeExam(true);
+  await exam.screen.finishExam();
   await settle();
-  assert.equal(harness.ordinary.length, 3, 'double exam finish records exactly gist plus detail once');
-  assert.equal(harness.state.lisExam.n, 1);
-  assert.equal(harness.screen.restartExam(), true);
-  assert.equal(harness.screen.restartExam(), false, 'a second restart cannot replace the new exam');
-  assert.equal(harness.state.lisExam.n, 1);
+  assert.equal(exam.ordinary.length, 2, 'double exam finish records exactly gist plus detail once');
+  assert.equal(exam.state.lisExam.n, 1);
+  assert.equal(await exam.screen.restartExam(), true);
+  assert.equal(await exam.screen.restartExam(), false, 'a second restart cannot replace the new exam');
+  assert.equal(exam.state.lisExam.n, 1);
 });
 
-test('Listening hub pauses an exact exam and resume excludes hub time', () => {
+test('Listening hub pauses an exact exam and resume excludes hub time', async () => {
   const harness = createSubjectHarness('listening');
-  harness.screen.startExam();
+  await harness.screen.startExam();
   const before = harness.screen.examState();
   assert.equal(harness.intervals.size, 1);
 
   harness.advance(2_000);
-  harness.screen.hub();
-  const paused = harness.screen.examState();
+  await harness.screen.hub();
+  const paused = harness.listeningWorkflow().runner;
   assert.equal(paused.stage, before.stage);
-  assert.deepEqual(paused.selections, before.selections);
-  assert.deepEqual(paused.plays, before.plays);
-  assert.equal(paused.pausedAt, 12_000);
-  assert.equal(paused.interval, null);
+  assert.deepEqual(paused.answers[0], [...before.selections]);
+  assert.deepEqual(paused.plays, [...before.plays]);
+  assert.equal(paused.elapsedMs, 2_000);
   assert.equal(harness.intervals.size, 0);
 
   harness.advance(5_000);
-  assert.equal(harness.screen.resumeExam(), true);
+  assert.equal(await harness.screen.resumeExam(), true);
   const resumed = harness.screen.examState();
   assert.equal(resumed.t0, before.t0 + 5_000, 'hub time is excluded from elapsed exam time');
-  assert.equal(resumed.pausedAt, null);
+  assert.equal(Number.isFinite(resumed.pausedAt), false, 'restored exam no longer has a pause timestamp');
   assert.notEqual(resumed.interval, null);
-  assert.deepEqual(resumed.selections, before.selections);
-  assert.deepEqual(resumed.plays, before.plays);
+  assert.deepEqual([...resumed.selections], [...before.selections]);
+  assert.deepEqual([...resumed.plays], [...before.plays]);
   assert.equal(harness.intervals.size, 1);
 });
 
@@ -583,21 +875,92 @@ test('Listening catalog retry replaces rejected loader promises and recovers', a
   assert.deepEqual(calls, { matching: 2, trueFalse: 2, interview: 2 });
 });
 
-test('Listening answer rerender stops active transport and escapes catalog markup', () => {
+test('Listening answers leave the visible transport playing until submission and escape catalog markup', async () => {
   const harness = createSubjectHarness('listening');
   const hostile = JSON.parse(JSON.stringify(LISTENING_MATCHING_SETS));
   hostile[0].task.statements[0] = '<img src=x onerror=alert(1)>';
   hostile[0].task.evidence[0].explanationRu = '<script>alert(2)</script> Русское объяснение.';
   harness.screen.installMatchingCatalog([hostile[0]]);
-  harness.screen.startMatching();
+  await harness.screen.startMatching();
   const markup = harness.element('l_area').innerHTML;
   assert.doesNotMatch(markup, /<img|<script/u);
   assert.match(markup, /&lt;img/u);
 
+  await harness.screen.playMatching();
+  assert.equal(harness.playing(), true);
   const stopsBefore = harness.stopCount();
-  harness.screen.playMatching();
-  harness.screen.completeMatching(true);
-  assert.ok(harness.stopCount() > stopsBefore, 'answer-driven rerender must not leave hidden audio playing');
+  const area = harness.element('l_area');
+  const rendersBefore = area.fullRenders;
+  const radioGroupsBefore = area.querySelectorAll('[role="radiogroup"]');
+  const neighboringRadio = radioGroupsBefore[1].children[0];
+  await harness.screen.selectMatching(0);
+  assert.equal(harness.stopCount(), stopsBefore, 'choosing an answer must not interrupt the recording');
+  assert.equal(harness.playing(), true);
+  assert.equal(area.fullRenders, rendersBefore, 'keeping the same player also keeps its transport state');
+  const radioGroupsAfter = area.querySelectorAll('[role="radiogroup"]');
+  assert.equal(radioGroupsAfter[1].children[0], neighboringRadio, 'a neighboring radio stays mounted during keyboard activation');
+  assert.equal(radioGroupsAfter[0].children.filter((radio) => radio.getAttribute('aria-checked') === 'true').length, 1);
+  assert.match(harness.element('l_area').innerHTML, /class="listening-audio"/u);
+  assert.doesNotMatch(harness.element('l_area').innerHTML, /<img|<script/u);
+
+  await harness.screen.completeMatching(true);
+  assert.ok(harness.stopCount() > stopsBefore, 'submitting must not leave hidden audio playing');
+  assert.equal(harness.playing(), false);
+  assert.match(harness.element('l_area').innerHTML, /&lt;script&gt;/u);
+});
+
+test('Listening exam stops transport at a stage change and when leaving the route', async () => {
+  const harness = createSubjectHarness('listening');
+  await harness.screen.startExam();
+  await harness.screen.playExam();
+  assert.equal(harness.playing(), true);
+  const before = harness.stopCount();
+  await harness.screen.selectExamMatching();
+  assert.deepEqual([...harness.screen.examState().plays], [1, 0, 0]);
+  assert.equal(harness.stopCount(), before);
+  assert.equal(harness.playing(), true);
+
+  await harness.screen.nextExamStage();
+  assert.equal(harness.screen.examState().stage, 1);
+  assert.ok(harness.stopCount() > before);
+  assert.equal(harness.playing(), false);
+  await harness.screen.playExam();
+  assert.equal(harness.playing(), true);
+  harness.navigate('scr1');
+  assert.equal(harness.playing(), false, 'leaving the exercise must stop the recording');
+});
+
+test('Listening cancels audio still loading on route exit without spending a play', async () => {
+  const canStart = deferred();
+  const harness = createSubjectHarness('listening', { listeningStartGate: canStart.promise });
+  await harness.screen.startMatching();
+  const pending = harness.screen.playMatching();
+  await settle();
+  assert.equal(harness.staticPlays.length, 1, 'the recording has reached the loading boundary');
+  assert.equal(harness.playing(), false);
+  const stopsBefore = harness.stopCount();
+  harness.navigate('scr1');
+  assert.ok(harness.stopCount() > stopsBefore);
+  canStart.resolve();
+  assert.equal(await pending, false);
+  assert.equal(harness.playing(), false);
+  assert.deepEqual(harness.listeningWorkflow().runner.plays, [0]);
+});
+
+test('Listening Stop cancels a play awaiting the owner lock before opening any media', async () => {
+  const harness = createSubjectHarness('listening');
+  await harness.screen.startMatching();
+  const releaseLock = harness.delayNextListeningLock();
+  const pending = harness.screen.playMatching();
+  await settle();
+  assert.equal(harness.staticPlays.length, 0, 'the owner lock still blocks the media request');
+  harness.screen.stopListening();
+  releaseLock();
+  const started = await pending;
+  assert.equal(harness.staticPlays.length, 0, 'Stop cancels the queued intent before any media request');
+  assert.equal(started, false);
+  assert.equal(harness.playing(), false);
+  assert.deepEqual(harness.listeningWorkflow().runner.plays, [0]);
 });
 
 test('late Reading catalog and report responses from owner A cannot render for owner B', async () => {
@@ -758,6 +1121,8 @@ test('reading screen completions record headings, questions, gaps and distinct c
     assert.equal(attempt.metadata.readingProvenance, 'canonical');
     assert.equal(typeof attempt.metadata.readingAttemptId, 'string');
     assert.equal(attempt.metadata.readingSetRevision, 1);
+    assert.equal(attempt.metadata.readingCatalogRevision, readingPilotCatalog.revision);
+    assert.equal(attempt.metadata.readingAnswers.length, attempt.maxScore);
     if (index < 3) assert.equal(attempt.metadata.readingSetId.startsWith('reading-pilot-v1.'), true);
   }
   assert.deepEqual(harness.ordinary.slice(0, 3).map((attempt) => (
@@ -790,6 +1155,7 @@ test('reading exact adaptive completion uses only the claim path and a mismatch 
   harness.screen.completeHeadings(true);
   await settle();
 
+  const completedSet = readingPilotCatalog.sets.find((set) => set.id === harness.adaptive[0].metadata.readingSetId);
   assert.deepEqual(harness.adaptive.map((item) => ({
     ...item, metadata: { ...item.metadata, readingSetId: '<canonical>' },
   })), [{
@@ -800,6 +1166,8 @@ test('reading exact adaptive completion uses only the claim path and a mismatch 
       readingKind: 'task10', readingCefr: 'B1', readingContentRef: contract.contentRef,
       readingAttemptId: harness.adaptive[0].metadata.readingAttemptId, readingSlice: 'gist',
       readingIndependent: true,
+      readingCatalogRevision: readingPilotCatalog.revision,
+      readingAnswers: completedSet.task.answers.join(''),
     },
   }]);
   assert.equal(harness.ordinary.length, 0);
@@ -819,18 +1187,18 @@ test('reading exact adaptive completion uses only the claim path and a mismatch 
 test('listening screen completions record matching, true-false, interview and distinct exam slices', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startMatching();
+  await harness.screen.startMatching();
   harness.advance(400);
-  harness.screen.completeMatching(true);
-  harness.screen.startTrueFalse();
+  await harness.screen.completeMatching(true);
+  await harness.screen.startTrueFalse();
   harness.advance(500);
-  harness.screen.completeTrueFalse(true);
-  harness.screen.startInterview();
+  await harness.screen.completeTrueFalse(true);
+  await harness.screen.startInterview();
   harness.advance(600);
-  harness.screen.completeInterview(true);
-  harness.screen.startExam();
+  await harness.screen.completeInterview(true);
+  await harness.screen.startExam();
   harness.advance(1_001);
-  harness.screen.completeExam();
+  await harness.screen.completeExam();
   await settle();
 
   assert.deepEqual(harness.ordinary.map(({ activity, score, maxScore, durationMs }) => (
@@ -854,13 +1222,13 @@ test('listening screen completions record matching, true-false, interview and di
 test('matching screen renders six speakers and keeps the transcript and explanations behind checking', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startMatching();
+  await harness.screen.startMatching();
   const exercise = harness.element('l_area').innerHTML;
   assert.match(exercise, /Сначала прочитай утверждения/u);
   assert.equal((exercise.match(/<h2>Говорящий [A-F]<\/h2>/gu) || []).length, 6);
   assert.doesNotMatch(exercise, /ТРАНСКРИПТ|<b>Ключ:<\/b>/u);
 
-  harness.screen.completeMatching(true);
+  await harness.screen.completeMatching(true);
   await settle();
 
   assert.match(harness.element('l_area').innerHTML, /Транскрипт/u);
@@ -873,13 +1241,13 @@ test('matching screen renders six speakers and keeps the transcript and explanat
 test('true-false screen renders seven statements and reveals auditable answers only after checking', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startTrueFalse();
+  await harness.screen.startTrueFalse();
   const exercise = harness.element('l_area').innerHTML;
   assert.equal((exercise.match(/id="ltf_row_\d+"/gu) || []).length, 7);
   assert.doesNotMatch(exercise, /ТРАНСКРИПТ|<b>В записи:<\/b>/u);
 
   harness.advance(700);
-  harness.screen.completeTrueFalse(true);
+  await harness.screen.completeTrueFalse(true);
   await settle();
 
   assert.match(harness.element('l_area').innerHTML, /Транскрипт/u);
@@ -889,12 +1257,12 @@ test('true-false screen renders seven statements and reveals auditable answers o
   ]);
 });
 
-test('listening screen identifies the synthesized fallback and sends catalog sets to static playback', () => {
+test('listening screen identifies the synthesized fallback and sends catalog sets to static playback', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startTrueFalse();
+  await harness.screen.startTrueFalse();
   assert.match(harness.element('l_area').innerHTML, /Источник определится при запуске/u);
-  harness.screen.playTrueFalse();
+  await harness.screen.playTrueFalse();
 
   assert.deepEqual(harness.staticPlays, [{
     setId: LISTENING_TRUE_FALSE_SETS[0].id,
@@ -905,7 +1273,7 @@ test('listening screen identifies the synthesized fallback and sends catalog set
 test('interview screen uses seven four-option questions and publishes wrong answers for voice tutor', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startInterview();
+  await harness.screen.startInterview();
   const exercise = harness.element('l_area').innerHTML;
   assert.equal((exercise.match(/id="liq_row_\d+"/gu) || []).length, 7);
   assert.equal((exercise.match(/onclick="lIqPick\(\d+,\d+\)"/gu) || []).length, 28);
@@ -914,7 +1282,7 @@ test('interview screen uses seven four-option questions and publishes wrong answ
   assert.doesNotMatch(exercise, /ТРАНСКРИПТ|data-voice-item/iu);
 
   harness.advance(750);
-  harness.screen.completeInterview(false);
+  await harness.screen.completeInterview(false);
   await settle();
 
   assert.match(harness.element('l_area').innerHTML, /Транскрипт/u);
@@ -930,33 +1298,40 @@ test('interview screen uses seven four-option questions and publishes wrong answ
 test('combined exam numbers interview tasks 3–9 and keeps the Russian explanation in its review', async () => {
   const harness = createSubjectHarness('listening');
 
-  harness.screen.startExam();
-  harness.screen.showExamInterview();
+  await harness.screen.startExam();
+  await harness.screen.showExamInterview();
   const exercise = harness.element('l_area').innerHTML;
   assert.match(exercise, />3\./u);
   assert.match(exercise, />9\./u);
   const explanation = harness.screen.firstExamInterviewExplanation();
 
-  harness.screen.completeExam(false);
+  await harness.screen.completeExam(false);
   await settle();
 
   assert.match(harness.element('l_area').innerHTML, new RegExp(explanation.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'));
 });
 
+const listeningBinding = {
+  sessionId: '00000000-0000-4000-8000-000000000088',
+  blockId: 'asb_0123456789abcdef_01',
+  expectedRevision: 1,
+};
+
 test('matching adaptive completion publishes one gist result and no duplicate ordinary attempt', async () => {
   const harness = createSubjectHarness('listening');
   harness.setActive({
-    module: 'listening', activityId: 'listening_matching', executionClaim: 'm'.repeat(43),
+    module: 'listening', activityId: 'listening_matching', executionClaim: 'm'.repeat(43), ...listeningBinding,
   });
 
-  harness.screen.startMatching();
+  await harness.screen.startMatching();
   harness.advance(350);
-  harness.screen.completeMatching(true);
-  harness.screen.completeMatching(true);
+  await harness.screen.completeMatching(true);
+  await harness.screen.completeMatching(true);
   await settle();
 
   assert.deepEqual(harness.adaptive, [{
     module: 'listening', activityId: 'listening_matching', score: 6, maxScore: 6, durationMs: 350,
+    attemptId: harness.state.listeningRunner.evidence.id, listeningBinding,
   }]);
   assert.equal(harness.ordinary.length, 0);
 });
@@ -964,29 +1339,30 @@ test('matching adaptive completion publishes one gist result and no duplicate or
 test('listening exact adaptive completion is exclusive, mismatch is blocked and slow playback is disclosed', async () => {
   const adaptive = createSubjectHarness('listening');
   adaptive.setActive({
-    module: 'listening', activityId: 'listening_interview', executionClaim: 'a'.repeat(43),
+    module: 'listening', activityId: 'listening_interview', executionClaim: 'a'.repeat(43), ...listeningBinding,
   });
-  adaptive.screen.startInterview();
+  await adaptive.screen.startInterview();
   adaptive.advance(200);
-  adaptive.screen.completeInterview(true);
+  await adaptive.screen.completeInterview(true);
   await settle();
   assert.deepEqual(adaptive.adaptive, [{
     module: 'listening', activityId: 'listening_interview', score: 7, maxScore: 7, durationMs: 200,
+    attemptId: adaptive.state.listeningRunner.evidence.id, listeningBinding,
   }]);
   assert.equal(adaptive.ordinary.length, 0);
 
-  adaptive.screen.startTrueFalse();
+  await adaptive.screen.startTrueFalse();
   adaptive.advance(100);
-  adaptive.screen.completeTrueFalse(true);
+  await adaptive.screen.completeTrueFalse(true);
   await settle();
   assert.equal(adaptive.adaptive.length, 1);
   assert.equal(adaptive.ordinary.length, 0);
 
   const assisted = createSubjectHarness('listening', { slow: true });
-  assisted.screen.startTrueFalse();
-  assisted.screen.playTrueFalse();
+  await assisted.screen.startTrueFalse();
+  await assisted.screen.playTrueFalse();
   assisted.advance(300);
-  assisted.screen.completeTrueFalse(true);
+  await assisted.screen.completeTrueFalse(true);
   await settle();
   assert.deepEqual(assisted.ordinary[0].metadata, {
     mode: 'listening_true_false', source: 'builtin', helpUsed: true, hintsUsed: 0,
@@ -995,29 +1371,31 @@ test('listening exact adaptive completion is exclusive, mismatch is blocked and 
 
 test('ordinary and combined listening modes rotate through unseen catalog sets', async () => {
   const ordinary = createSubjectHarness('listening');
-  ordinary.screen.startMatching();
+  await ordinary.screen.startMatching();
   const firstMatching = ordinary.screen.currentSetIds().matching;
-  ordinary.screen.completeMatching(true);
-  ordinary.screen.startMatching();
+  await ordinary.screen.completeMatching(true);
+  await ordinary.screen.startMatching();
   assert.notEqual(ordinary.screen.currentSetIds().matching, firstMatching);
+  await ordinary.screen.completeMatching(true);
 
-  ordinary.screen.startTrueFalse();
+  await ordinary.screen.startTrueFalse();
   const firstTrueFalse = ordinary.screen.currentSetIds().trueFalse;
-  ordinary.screen.completeTrueFalse(true);
-  ordinary.screen.startTrueFalse();
+  await ordinary.screen.completeTrueFalse(true);
+  await ordinary.screen.startTrueFalse();
   assert.notEqual(ordinary.screen.currentSetIds().trueFalse, firstTrueFalse);
+  await ordinary.screen.completeTrueFalse(true);
 
-  ordinary.screen.startInterview();
+  await ordinary.screen.startInterview();
   const firstInterview = ordinary.screen.currentSetIds().interview;
-  ordinary.screen.completeInterview(true);
-  ordinary.screen.startInterview();
+  await ordinary.screen.completeInterview(true);
+  await ordinary.screen.startInterview();
   assert.notEqual(ordinary.screen.currentSetIds().interview, firstInterview);
 
   const combined = createSubjectHarness('listening');
-  combined.screen.startExam();
+  await combined.screen.startExam();
   const firstExam = combined.screen.currentSetIds().exam;
-  combined.screen.completeExam(true);
-  combined.screen.startExam();
+  await combined.screen.completeExam(true);
+  await combined.screen.startExam();
   const secondExam = combined.screen.currentSetIds().exam;
   assert.notEqual(secondExam.matching, firstExam.matching);
   assert.notEqual(secondExam.trueFalse, firstExam.trueFalse);
@@ -1027,10 +1405,10 @@ test('ordinary and combined listening modes rotate through unseen catalog sets',
 test('revealed transcript and synthesized fallback make later evidence assisted without storing content', async () => {
   const transcript = createSubjectHarness('listening');
   transcript.screen.installMatchingCatalog([LISTENING_MATCHING_SETS[0]]);
-  transcript.screen.startMatching();
-  transcript.screen.completeMatching(true);
-  transcript.screen.startMatching();
-  transcript.screen.completeMatching(true);
+  await transcript.screen.startMatching();
+  await transcript.screen.completeMatching(true);
+  await transcript.screen.startMatching();
+  await transcript.screen.completeMatching(true);
   await settle();
 
   assert.equal(transcript.ordinary[0].metadata.helpUsed, false);
@@ -1038,10 +1416,10 @@ test('revealed transcript and synthesized fallback make later evidence assisted 
   assert.doesNotMatch(JSON.stringify(transcript.state.listeningPilotHistory), /Speaker|statement|audio\/listening/iu);
 
   const fallback = createSubjectHarness('listening', { listeningAudioStatus: 'fallback' });
-  fallback.screen.startInterview();
-  fallback.screen.playInterview();
+  await fallback.screen.startInterview();
+  await fallback.screen.playInterview();
   await settle();
-  fallback.screen.completeInterview(true);
+  await fallback.screen.completeInterview(true);
   await settle();
 
   assert.equal(fallback.ordinary[0].metadata.helpUsed, true);
@@ -1051,23 +1429,63 @@ test('revealed transcript and synthesized fallback make later evidence assisted 
 
 test('a third ordinary playback is recorded as help while two static MP3 plays stay unassisted', async () => {
   const independent = createSubjectHarness('listening');
-  independent.screen.startTrueFalse();
-  independent.screen.playTrueFalse();
-  independent.screen.playTrueFalse();
-  independent.screen.completeTrueFalse(true);
+  await independent.screen.startTrueFalse();
+  await independent.screen.playTrueFalse();
+  await independent.screen.playTrueFalse();
+  await independent.screen.completeTrueFalse(true);
   await settle();
   assert.equal(independent.ordinary[0].metadata.helpUsed, false);
 
   const assisted = createSubjectHarness('listening');
-  assisted.screen.startTrueFalse();
-  assisted.screen.playTrueFalse();
-  assisted.screen.playTrueFalse();
-  assisted.screen.playTrueFalse();
-  assisted.screen.completeTrueFalse(true);
+  await assisted.screen.startTrueFalse();
+  await assisted.screen.playTrueFalse();
+  await assisted.screen.playTrueFalse();
+  await assisted.screen.playTrueFalse();
+  await assisted.screen.completeTrueFalse(true);
   await settle();
   assert.equal(assisted.ordinary[0].metadata.helpUsed, true);
   const record = Object.values(assisted.state.listeningPilotHistory.items)[0];
   assert.equal(record.help.additionalPlaybacks, 1);
+});
+
+test('a Listening result is already final while its one owner-bound evidence row waits offline', async () => {
+  const harness = createSubjectHarness('listening', { offline: true, listeningArchiveAvailable: false });
+  const { screen, state, sync, navigator, posts } = harness;
+  await screen.startMatching();
+  await screen.completeMatching(true);
+  await settle();
+  const completedId = state.listeningRunner.evidence.id;
+  assert.equal(state.listeningRunner.phase, 'result');
+  assert.equal(harness.listeningWorkflow().runner.phase, 'result', 'archive refusal must not keep an editable attempt');
+  assert.match(harness.element('l_network_state').textContent, /История пока недоступна/u);
+  assert.equal(state.lis.done, 1);
+  assert.deepEqual(posts, []);
+  assert.deepEqual([...sync.pendingModuleAttempts()].map(({ id }) => id), [completedId]);
+
+  await screen.completeMatching(true);
+  await settle();
+  assert.equal(state.lis.done, 1);
+  assert.deepEqual([...sync.pendingModuleAttempts()].map(({ id }) => id), [completedId]);
+  harness.setListeningArchiveAvailable(true);
+  await screen.hub();
+  assert.equal(state.listeningReviewHistory[0].evidence.id, completedId);
+  assert.equal(state.lis.done, 1);
+
+  sync.setOwner('learner-b');
+  assert.equal(sync.pendingModuleAttempts().length, 0);
+  navigator.onLine = true;
+  assert.equal(await sync.flush(), false);
+  assert.deepEqual(posts, []);
+  sync.setOwner('learner-a');
+  assert.equal(await sync.flush(), true);
+  assert.equal(await sync.flush(), false);
+  const attemptPosts = posts.filter(({ path }) => path === '/api/v1/module-attempts');
+  assert.deepEqual(attemptPosts.map(({ body }) => body.id), [completedId]);
+  const progressPosts = posts.filter(({ path }) => path === '/api/v1/progress/modules');
+  assert.equal(progressPosts.length, 1);
+  assert.equal(progressPosts[0].body.modules.lis.done, 1);
+  assert.equal(progressPosts[0].body.modules.prog.listen, 100);
+  assert.doesNotMatch(JSON.stringify(posts), /"(?:listeningReviewHistory|listeningRunner|answers?|responses|transcript)":/iu);
 });
 
 test('a reading screen completion stays in the production offline queue for its owner and flushes once', async () => {

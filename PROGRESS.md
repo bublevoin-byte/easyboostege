@@ -3568,3 +3568,69 @@ adaptive Chromium E2E, secret scan 1082 tracked файлов, history scan 298 c
 не было. Код заморожен для свежих последовательных Standards → Spec review и единственного родительского коммита.
 
 ---
+
+## GRAMMAR MISSIONS — TICKET 01 BASELINE — 2026-09-28
+
+Status: done. Current-code baseline and reproduction evidence: .scratch/grammar-missions-sol6/baseline.md.
+Ticket: .scratch/grammar-missions-sol6/issues/01-baseline.md. Product code unchanged.
+Next available ticket is selected from .scratch/grammar-missions-sol6/map.md after dependency checks.
+
+## GRAMMAR MISSIONS — TICKET 02 RESPONSE FORMAT — 2026-09-28
+
+Status: done. Three ambiguous two-gap questions now request complete sentences in grammar-core-v4.
+Archived grammar-core-v3 sessions and exams remain addressable; tests and learner-path evidence are in .scratch/grammar-missions-sol6/handoffs/02-response-format.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 03 ACCEPTED ANSWERS — 2026-09-28
+
+Status: done. Eight reviewed alternatives are accepted in grammar-core-v5; unknown text no longer creates a precise weakness.
+Archived grammar-core-v4 and earlier remain addressable; tests and learner-path evidence are in .scratch/grammar-missions-sol6/handoffs/03-accepted-answers.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 04 CHOICE IDENTITY — 2026-09-28
+
+Status: done. Grammar choice options use stable IDs and one persisted display order per question instance.
+Older index-based runner snapshots migrate to authored order; validation and learner-path evidence are in .scratch/grammar-missions-sol6/handoffs/04-choice-identity.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 05 BOUNDED REVIEW — 2026-09-28
+
+Status: done. Due-review now has at most one teaching retry per original question and a finite result.
+The first miss remains assisted evidence; tests and learner-path evidence are in .scratch/grammar-missions-sol6/handoffs/05-bounded-legacy-review.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 06 TRUTHFUL PARTICIPATION — 2026-09-30
+
+Status: done. Confirmed assisted practice is visible as completed work without raising independent mastery.
+Catalog and result agree while canonical stage stays not_started; tests and learner-path evidence are in .scratch/grammar-missions-sol6/handoffs/06-truthful-participation.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 07 NEXT CHECKPOINT RECOVERY — 2026-09-30
+
+Status: done. An interrupted saved Next restores the next unanswered question exactly once, including the terminal boundary and compatible v4/v5 snapshots.
+VM save-boundary tests, an adapted A09 probe and browser reload evidence are in .scratch/grammar-missions-sol6/handoffs/07-checkpoint-recovery.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 08 HISTORY RETRY — 2026-09-30
+
+Status: done. A full module-attempt queue no longer claims history was saved; confirmed mastery remains separate and the exact owner-bound history attempt can be retried.
+The browser full-queue/retry path and verification are in .scratch/grammar-missions-sol6/handoffs/08-legacy-receipt-retry.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 09 SINGLE ACTION — 2026-09-30
+
+Status: done. A physical double-click on Check commits one outcome and leaves the explanation visible; a separate mouse, keyboard or touch action advances.
+The real red/green browser path and verification are in .scratch/grammar-missions-sol6/handoffs/09-single-action.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 10 LAYOUT AND LANGUAGE — 2026-09-30
+
+Status: done. Topic statistics remain inside each row and English task fragments expose their language without mixed-language aria-label overrides.
+Viewport, theme, browser and visual evidence are in .scratch/grammar-missions-sol6/handoffs/10-layout-language.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.
+
+## GRAMMAR MISSIONS — TICKET 11 VERSIONED CONTRACTS — 2026-09-30
+
+Status: done. Shared Grammar Missions v1 types, bounds and strict validation now distinguish guided, initial, delayed, maintenance and offline training without issuing missions.
+The glossary, proposed receipt ADR and contract verification are in .scratch/grammar-missions-sol6/handoffs/11-domain-schema.md.
+Next available tickets are listed in .scratch/grammar-missions-sol6/map.md.

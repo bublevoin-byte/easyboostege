@@ -3395,8 +3395,8 @@ test('backup verification publishes counts for every critical learning table onl
               return ['module_attempts', 'schema_migrations', 'user_progress', 'users', 'word_progress'].join('\n');
             }
             if (query.includes('SELECT version')) return expectedMigrations.join('\n');
-            if (query.includes('SELECT COUNT(*) FROM user_progress')) return '3:5:7:11:58';
-            return '1:1:3:58';
+            if (query.includes('SELECT COUNT(*) FROM user_progress')) return `3:5:7:11:${expectedMigrations.length}`;
+            return `1:1:3:${expectedMigrations.length}`;
           }
           return '';
         },
@@ -3410,7 +3410,7 @@ test('backup verification publishes counts for every critical learning table onl
         users: status.users,
         wordProgress: status.wordProgress,
       }, {
-        migrations: 58,
+        migrations: expectedMigrations.length,
         moduleAttempts: 7,
         userProgress: 5,
         users: 3,

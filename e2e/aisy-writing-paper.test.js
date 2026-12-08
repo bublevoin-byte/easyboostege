@@ -24,6 +24,18 @@ const viewports=[
 const aiWarning='Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.';
 const simulatedWorks=new Map();
 let simulatedTimestamp=1;
+// Synthetic browser fixture, not an expert-scored quality sample. Every quoted
+// error below occurs in this learner answer; long notes exercise the scroll area.
+const syntheticProjectAnswer=`I am doing a project on why teenagers play sport. I have found some survey results and would like to comment on them. The table shows several reasons which young people gave for choosing regular exercise.
+
+According to the figures, improving health is the most popular reason. Spending time with friends comes next, while winning competitions is the least popular choice. Most teenager prefer activities which fit their ordinary lives. These results is useful because they describe different aims rather than a single ideal athlete.
+
+Health is more popular that competition. The difference suggests that schools should offer activities for beginners as well as successful teams. My classmates go to the school by bus, so a short walk could also help them become more active. A competition, however, may encourage teenagers who enjoy a clear challenge and a shared goal.
+
+One possible problem is that busy students have little time for exercise. This trend cause a problem. Schools can offer short sessions after lessons, and students can choose a convenient day with their friends. It would be easier to keep this routine if teachers explained why regular practice matters.
+
+In conclusion, I believes that sport should be enjoyable and accessible. Young people are more likely to continue when an activity matches their interests and leaves enough time for schoolwork.`;
+const quotedProjectErrors=['Most teenager prefer','These results is useful','more popular that competition','This trend cause a problem.','I believes'];
 
 function successBody({verdict='Разбор готов',long=false,attemptId=701}={}){
   const baseErrors=[
@@ -32,7 +44,7 @@ function successBody({verdict='Разбор готов',long=false,attemptId=701
   ];
   const errors=long?Array.from({length:5},(_,index)=>({
     kind:index%3===0?'warn':'err',title:`Комментарий ${index+1}`,
-    wrong:`A very long evidence fragment ${index+1} `.repeat(4),right:`Corrected fragment ${index+1}`,
+    wrong:quotedProjectErrors[index],right:`Corrected fragment ${index+1}`,
     note:`Правило и объяснение ${index+1}. `.repeat(12),example:`Separate teaching example ${index+1}.`,
   })):baseErrors;
   const review={
@@ -79,8 +91,157 @@ function deferredResponse(response){
   };
 }
 
-function fulfilledJson(body,{status=200,owner='learner'}={}){
-  return{status,contentType:'application/json',headers:{'X-EasyBoost-Response-Owner':owner},body:JSON.stringify(body)};
+function fulfilledJson(body,{status=200,owner='learner',evaluationState=null}={}){
+  return{status,contentType:'application/json',headers:{'X-EasyBoost-Response-Owner':owner,
+    ...(evaluationState?{'X-EasyBoost-Writing-Evaluation-State':evaluationState}:{})},body:JSON.stringify(body)};
+}
+
+function letterEvaluation(payload,attemptId){
+  const words=payload.answer.trim().split(/\s+/u).length;
+  const review={words,in_range:true,overall_got:4,overall_max:6,
+    verdict:'Сохранённый разбор письма восстановлен',sub:'Ответы сохранены. Исправь порядок слов в вопросе.',
+    criteria:[
+      {name:'Решение коммуникативной задачи',got:2,max:2},
+      {name:'Организация текста',got:1,max:2},{name:'Языковое оформление',got:1,max:2},
+    ],errors:[{kind:'err',title:'Порядок слов в вопросе',wrong:'How old your dog is?',right:'How old is your dog?',
+      note:'В вопросе поставь глагол перед подлежащим.',example:'Where does your sister study?'}]};
+  const work={attemptId,t:37,taskId:payload.taskId,g:4,m:6,n:words,ts:Date.now()};
+  return {contractVersion:'writing-evaluation-response-v1',attemptId,provider:'test',review,
+    voiceTutor:{source:'writing',attemptId,revision:1,criterionChoices:[
+      {index:1,label:'Организация текста'},{index:2,label:'Языковое оформление'},
+    ]},assessment:{mode:'experimental',scoreKind:'approximate',warning:aiWarning},
+    evaluationScope:{fullWords:words,evaluatedWords:words,truncated:false,evaluatedLimit:140},
+    writingProgress:{version:'writing-progress-v1',attemptCount:1,average:67,works:[work],confirmedAttempt:{...work}}};
+}
+
+async function assertOriginalLetter(page,answer){
+  const summary=page.locator('#rv_original:not([hidden]) > summary');
+  await summary.press('Enter');
+  assert.equal(await page.locator('#rv_original_text').innerText(),answer,'the saved original letter is readable after expanding its disclosure');
+  await summary.press('Enter');
+}
+
+async function assertLetterRecovery(browser,baseUrl){
+  const owner='letter-recovery';
+  const session=await createActiveSubscriptionPage(browser,{baseUrl,username:owner,jwtSecret,
+    contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'}});
+  const {context,page}=session;
+  const requests=[],statusReads=[],archiveReads=[],pageErrors=[];
+  let savedDetail=null,providerCalls=0;
+  const answer='Dear Emily,\n\n'+Array(100).fill('hello').join(' ')+'\nHow old your dog is?\n\nBest wishes,\nAnn';
+  page.on('pageerror',error=>pageErrors.push(error.message));
+  try{
+    await page.route('**/api/v1/tasks/next',route=>route.fulfill(fulfilledJson({taskId:'1',externalId:'builtin:writing_37:emily-new-flat',source:'builtin',
+      task:{from:'Emily',stim:'How are you? What do you like? Where do you study?',ask:'her new flat'}},{owner})));
+    await page.route('**/api/v1/progress',async route=>{
+      if(route.request().method()!=='GET'){await route.continue();return}
+      const response=await route.fetch(),progress=await response.json();
+      assert.equal(response.ok(),true,'the real progress read must succeed before adding synthetic provider evidence');
+      // The local HTTP server persists real drafts; only provider-owned review evidence is synthetic.
+      if(savedDetail){const summary=savedDetail.evaluation.writingProgress;progress.works=summary.works;progress.essays=summary.attemptCount;progress.prog={...progress.prog,write:summary.average}}
+      await route.fulfill(fulfilledJson(progress,{owner}));
+    });
+    await page.route('**/api/v1/ai/evaluate-writing',async route=>{
+      assert.equal(route.request().method(),'POST');
+      const headers=route.request().headers(),payload=route.request().postDataJSON();
+      requests.push({headers,payload});providerCalls++;
+      assert.equal(payload.taskType,'writing_37');assert.equal(payload.answer,answer);
+      savedDetail={contractVersion:'writing-attempt-detail-v1',attemptId:801,taskType:payload.taskType,taskId:payload.taskId,
+        answer:payload.answer,evaluation:letterEvaluation(payload,801),
+        assignment:{from:'Emily',stimulus:'How are you? What do you like? Where do you study?',questionsTopic:'her new flat'}};
+      // The server completed once, but this browser never receives the POST response.
+      await route.abort('failed');
+    });
+    await page.route('**/api/v1/ai/writing-evaluation-status',async route=>{
+      const request=route.request(),headers=request.headers();statusReads.push({headers,method:request.method()});
+      assert.equal(request.method(),'GET');assert.equal(request.postData(),null);
+      assert.equal(headers['idempotency-key'],requests[0].headers['idempotency-key']);
+      assert.equal(headers['x-easyboost-expected-owner'],owner);
+      assert.equal(headers['x-easyboost-acknowledge-provider-repeat'],undefined);
+      assert.ok(savedDetail,'status returns an existing saved attempt');
+      await route.fulfill(fulfilledJson(savedDetail.evaluation,{owner,evaluationState:'completed'}));
+    });
+    await page.route('**/api/v1/ai/writing-attempts/801',async route=>{
+      archiveReads.push(route.request().headers());assert.equal(route.request().method(),'GET');
+      await route.fulfill(fulfilledJson(savedDetail,{owner}));
+    });
+    await page.goto(baseUrl,{waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible'});
+    await openWriting(page);await page.locator('#w_seg37').press('Enter');await page.locator('#w_editor').fill(answer);
+    await page.locator('#writing_primary_action').press('Enter');
+    await page.locator('#rv_error_state:not([hidden])').waitFor({state:'visible'});
+    assert.equal(requests.length,1);assert.equal(providerCalls,1);
+    assert.equal(await page.locator('#w_editor').inputValue(),answer);
+    const envelope=await page.evaluate(()=>{
+      const key=Object.keys(localStorage).find(value=>value.startsWith('easyboost.writing-evaluation.v1:letter-recovery:'));
+      return JSON.parse(localStorage.getItem(key)||'{"records":[]}').records;
+    });
+    assert.equal(envelope.length,1);assert.equal(envelope[0].key,requests[0].headers['idempotency-key']);
+    assert.equal(envelope[0].payload.answer,answer,'the lost response retains the exact recovery payload');
+
+    await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible'});
+    await openWriting(page,{editor:false});
+    await page.getByText(savedDetail.evaluation.review.verdict,{exact:true}).waitFor({state:'visible',timeout:8_000});
+    assert.equal(await page.locator('#rv_score').innerText(),'4');assert.equal(await page.locator('#rv_max').innerText(),'из 6');
+    assert.match(await page.locator('#rv_err').innerText(),/How old your dog is\?|How old is your dog\?/u);
+    await assertOriginalLetter(page,answer);
+    assert.ok(statusReads.length>=1,'entering Letter after reload automatically reads the pending UUID');
+    assert.deepEqual(await page.evaluate(()=>({works:window.S.works.length,essays:window.S.essays})),{works:1,essays:1});
+    const artifactDirectory=path.join(projectDirectory,'.scratch','e2e-writing-paper');
+    await fs.mkdir(artifactDirectory,{recursive:true});
+    await page.screenshot({path:path.join(artifactDirectory,'letter-recovered-review.png')});
+
+    for(const refresh of [false,true]){
+      if(refresh){await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible'})}
+      else{await page.getByRole('button',{name:'Назад в раздел Практика',exact:true}).press('Enter');await page.locator('#aisy-practice.on').waitFor({state:'visible'})}
+      await openWriting(page);assert.equal(await page.locator('#w_editor').inputValue(),answer);
+      await page.getByRole('button',{name:'Открыть исходный разбор',exact:true}).press('Enter');
+      await page.getByText(savedDetail.evaluation.review.verdict,{exact:true}).waitFor({state:'visible'});
+      assert.equal(await page.locator('#rv_score').innerText(),'4');await assertOriginalLetter(page,answer);
+      assert.deepEqual(await page.evaluate(()=>({works:window.S.works.length,essays:window.S.essays})),{works:1,essays:1});
+    }
+    assert.equal(requests.length,1,'status recovery, re-entry and refresh never POST another evaluation');
+    assert.equal(providerCalls,1,'the saved letter is processed by the synthetic provider once');
+    assert.ok(archiveReads.length>=2);assert.deepEqual(pageErrors,[]);
+  }finally{await context.close()}
+}
+
+async function assertMissingLetterClaim(browser,baseUrl){
+  const owner='letter-missing';
+  const {context,page}=await createActiveSubscriptionPage(browser,{baseUrl,username:owner,jwtSecret,
+    contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'}});
+  const requests=[],statusReads=[],pageErrors=[];
+  const answer='Dear Emily,\n\n'+Array(100).fill('hello').join(' ')+'\n\nBest wishes,\nAnn';
+  page.on('pageerror',error=>pageErrors.push(error.message));
+  try{
+    await page.route('**/api/v1/tasks/next',route=>route.fulfill(fulfilledJson({taskId:'1',externalId:'builtin:writing_37:emily-new-flat',source:'builtin',
+      task:{from:'Emily',stim:'How are you? What do you like? Where do you study?',ask:'her new flat'}},{owner})));
+    await page.route('**/api/v1/ai/evaluate-writing',async route=>{
+      requests.push({headers:route.request().headers(),payload:route.request().postDataJSON()});
+      await route.abort('failed'); // Transport failed before a server claim was created.
+    });
+    await page.route('**/api/v1/ai/writing-evaluation-status',async route=>{
+      const request=route.request(),headers=request.headers();statusReads.push(headers);
+      assert.equal(request.method(),'GET');assert.equal(request.postData(),null);
+      assert.equal(headers['idempotency-key'],requests[0].headers['idempotency-key']);
+      await route.fulfill(fulfilledJson({error:{code:'WRITING_EVALUATION_NOT_FOUND',message:'Проверка не найдена.'}},{status:404,owner}));
+    });
+    await page.goto(baseUrl,{waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible'});
+    await openWriting(page);await page.locator('#w_seg37').press('Enter');await page.locator('#w_editor').fill(answer);
+    await page.locator('#writing_primary_action').press('Enter');await page.locator('#rv_error_state:not([hidden])').waitFor({state:'visible'});
+    await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible'});
+    await openWriting(page,{editor:false});await page.getByText('Проверка не найдена',{exact:true}).waitFor({state:'visible',timeout:8_000});
+    assert.equal(requests.length,1,'a missing status claim must not fall through to evaluation POST');
+    assert.ok(statusReads.length>=1);assert.equal(await page.locator('#w_editor').inputValue(),answer);
+    assert.equal(await page.getByRole('button',{name:'Отправить письмо',exact:true}).isEnabled(),true);
+    assert.equal(await page.locator('#rv_edit_action').isEnabled(),true,'the error leaves a way back to the saved answer');
+    const artifactDirectory=path.join(projectDirectory,'.scratch','e2e-writing-paper');
+    await fs.mkdir(artifactDirectory,{recursive:true});
+    await page.screenshot({path:path.join(artifactDirectory,'letter-missing-claim.png')});
+    await page.locator('#rv_edit_action').press('Enter');await page.locator('#scr8.on #w_editor').waitFor({state:'visible'});
+    assert.equal(await page.locator('#w_editor').inputValue(),answer);
+    assert.equal(requests.length,1,'returning to the letter after a missing claim remains read-only');
+    assert.deepEqual(pageErrors,[]);
+  }finally{await context.close()}
 }
 
 async function openPractice(page){
@@ -88,11 +249,11 @@ async function openPractice(page){
   await page.locator('#aisy-practice.on').waitFor({state:'visible',timeout:8_000});
 }
 
-async function openWriting(page){
+async function openWriting(page,{editor=true}={}){
   if(!await page.locator('#aisy-practice.on').count())await openPractice(page);
   const row=page.locator('.practice-row[data-skill="writing"]');
   await row.getByRole('button',{name:/(?:Открыть|Продолжить): Письмо$/u}).press('Enter');
-  await page.locator('#scr8.on #w_editor').waitFor({state:'visible',timeout:8_000});
+  await page.locator(editor?'#scr8.on #w_editor':'#scr8.on, #scr12.on, #scr13.on').waitFor({state:'visible',timeout:8_000});
 }
 
 async function writingMetrics(page,screenId,contentId,primaryId){
@@ -113,7 +274,7 @@ async function writingMetrics(page,screenId,contentId,primaryId){
       route:{width:routeRect.width,height:routeRect.height,rows:getComputedStyle(route).gridTemplateRows},
       content:{height:contentRect.height,bottom:contentRect.bottom,scrollHeight:content.scrollHeight,clientHeight:content.clientHeight},
       dock:{top:dockRect.top,bottom:dockRect.bottom,height:dockRect.height},
-      cta:{height:ctaRect.height,radius:cta.borderRadius,paddingLeft:cta.paddingLeft,paddingRight:cta.paddingRight,affordanceWidth:affordance.width,affordanceHeight:affordance.height},
+      cta:{height:ctaRect.height,minHeight:cta.minHeight,radius:cta.borderRadius,paddingLeft:cta.paddingLeft,paddingRight:cta.paddingRight,affordanceDisplay:affordance.display,chevronDisplay:getComputedStyle(primary,'::before').display},
       primaryCount:dock.querySelectorAll('.writing-primary:not([hidden])').length,
       backCount:document.querySelectorAll('#aisy-shell-back:not([hidden])').length,
       nav:{hidden:document.getElementById('aisy-shell-nav').hidden,inert:document.getElementById('aisy-shell-nav').inert},
@@ -125,19 +286,21 @@ async function writingMetrics(page,screenId,contentId,primaryId){
 function assertLayout(metrics,label){
   assert.ok(metrics.document.width<=metrics.viewport.width,`${label}: document horizontal overflow ${JSON.stringify(metrics)}`);
   assert.ok(metrics.document.height<=metrics.viewport.height,`${label}: document vertical overflow ${JSON.stringify(metrics)}`);
-  assert.ok(metrics.frame.width<=390.5,`${label}: app is not a portrait-phone canvas`);
-  if(metrics.viewport.width>390)assert.ok(Math.abs(metrics.frame.left-(metrics.viewport.width-metrics.frame.width)/2)<=1,`${label}: phone canvas is not centered`);
+  assert.equal(Math.round(metrics.frame.width),Math.min(metrics.viewport.width,1280),`${label}: learner frame uses the responsive width`);
+  assert.equal(Math.round(metrics.frame.height),metrics.viewport.height,`${label}: learner frame fills the viewport height`);
+  assert.ok(Math.abs(metrics.frame.left-(metrics.viewport.width-metrics.frame.width)/2)<=1,`${label}: learner frame is not centered`);
   assert.ok(metrics.screen.scrollWidth<=metrics.screen.clientWidth+1,`${label}: deep screen overflow`);
   assert.ok(metrics.route.height>0&&metrics.content.height>0,`${label}: Writing grid collapsed`);
   assert.ok(metrics.content.bottom<=metrics.dock.top+1,`${label}: dock covers scroll content ${JSON.stringify({content:metrics.content,dock:metrics.dock,route:metrics.route})}`);
   assert.ok(metrics.dock.bottom<=metrics.screen.bottom+1&&metrics.screen.bottom<=metrics.viewport.height+1,`${label}: dock leaves phone viewport`);
   assert.equal(metrics.primaryCount,1,`${label}: one primary action must live in the dock`);
-  assert.equal(Math.round(metrics.cta.height),58,`${label}: CTA height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.radius)),28,`${label}: CTA radius`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingLeft)),26,`${label}: CTA left padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingRight)),10,`${label}: CTA right padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.affordanceWidth)),38,`${label}: CTA affordance width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.cta.affordanceHeight)),38,`${label}: CTA affordance height`);
+  assert.equal(Number.parseFloat(metrics.cta.minHeight),58,`${label}: CTA minimum height`);
+  assert.ok(metrics.cta.height>=58,`${label}: CTA height`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.radius)),15,`${label}: CTA radius`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingLeft)),20,`${label}: CTA left padding`);
+  assert.equal(Math.round(Number.parseFloat(metrics.cta.paddingRight)),20,`${label}: CTA right padding`);
+  assert.equal(metrics.cta.affordanceDisplay,'none',`${label}: CTA has no affordance circle`);
+  assert.equal(metrics.cta.chevronDisplay,'none',`${label}: CTA has no arrow`);
   assert.equal(metrics.backCount,1,`${label}: canonical shell Back count`);
   assert.deepEqual(metrics.nav,{hidden:true,inert:true},`${label}: deep bottom navigation`);
   assert.equal(metrics.localNav,0,`${label}: local duplicate navigation`);
@@ -174,10 +337,10 @@ async function confirmationMetrics(page){
       paper:{left:paperRect.left,right:paperRect.right,background:getComputedStyle(paper).backgroundColor},
       actions:{width:actionsRect.width,columns:getComputedStyle(actions).gridTemplateColumns},
       primary:{
-        width:primaryRect.width,height:primaryRect.height,top:primaryRect.top,
+        width:primaryRect.width,height:primaryRect.height,minHeight:primaryStyle.minHeight,top:primaryRect.top,
         radius:primaryStyle.borderRadius,paddingLeft:primaryStyle.paddingLeft,paddingRight:primaryStyle.paddingRight,
-        background:primaryStyle.backgroundColor,transitionDuration:primaryStyle.transitionDuration,
-        affordanceWidth:affordance.width,affordanceHeight:affordance.height,
+        background:primaryStyle.backgroundColor,color:primaryStyle.color,transitionDuration:primaryStyle.transitionDuration,
+        affordanceDisplay:affordance.display,chevronDisplay:getComputedStyle(primary,'::before').display,
       },
       cancel:{width:cancelRect.width,height:cancelRect.height,bottom:cancelRect.bottom},
       primaryCount:dialog.querySelectorAll('.writing-primary:not(.aisy-button--secondary)').length,
@@ -194,13 +357,15 @@ function assertConfirmationLayout(metrics,label){
   assert.ok(metrics.paper.left>=metrics.dialog.left-1&&metrics.paper.right<=metrics.dialog.right+1,`${label}: Paper surface stays inside dialog`);
   assert.equal(metrics.primaryCount,1,`${label}: exactly one canonical primary CTA`);
   assert.ok(Math.abs(metrics.primary.width-metrics.actions.width)<=1,`${label}: primary CTA fills its action row`);
-  assert.equal(Math.round(metrics.primary.height),58,`${label}: primary CTA height`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)),28,`${label}: primary CTA radius`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)),26,`${label}: primary CTA left padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)),10,`${label}: primary CTA right padding`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceWidth)),38,`${label}: primary CTA affordance width`);
-  assert.equal(Math.round(Number.parseFloat(metrics.primary.affordanceHeight)),38,`${label}: primary CTA affordance height`);
-  assert.equal(metrics.primary.background,'rgb(185, 67, 58)',`${label}: canonical dark-coral primary`);
+  assert.equal(Number.parseFloat(metrics.primary.minHeight),58,`${label}: primary CTA minimum height`);
+  assert.ok(metrics.primary.height>=58,`${label}: primary CTA height`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.radius)),15,`${label}: primary CTA radius`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingLeft)),20,`${label}: primary CTA left padding`);
+  assert.equal(Math.round(Number.parseFloat(metrics.primary.paddingRight)),20,`${label}: primary CTA right padding`);
+  assert.equal(metrics.primary.affordanceDisplay,'none',`${label}: primary CTA has no affordance circle`);
+  assert.equal(metrics.primary.chevronDisplay,'none',`${label}: primary CTA has no arrow`);
+  assert.equal(metrics.primary.background,metrics.theme.dialogScheme==='dark'?'rgb(255, 173, 151)':'rgb(255, 137, 111)',`${label}: canonical coral primary`);
+  assert.equal(metrics.primary.color,'rgb(52, 39, 35)',`${label}: canonical primary text color`);
   assert.ok(metrics.cancel.width>=44&&metrics.cancel.height>=48,`${label}: cancel remains a phone-safe touch target`);
   assert.ok(metrics.primary.top>=metrics.cancel.bottom,`${label}: cancel and primary remain separate actions`);
 }
@@ -237,8 +402,8 @@ try{
   const dataFile=path.join(temporaryDirectory,'data.json');
   const user=created=>({created,sub_until:created+86_400_000,privacy_consent:{text_processing:true,voice_processing:false,policy_version:'2026-08-26-vk-id-v1',updated_at:new Date(created).toISOString()}});
   await fs.writeFile(dataFile,JSON.stringify({
-    users:{learner:user(now),'owner-a':user(now),'owner-b':user(now)},
-    progress:{learner:{},'owner-a':{},'owner-b':{}},
+    users:{learner:user(now),'owner-a':user(now),'owner-b':user(now),'letter-recovery':user(now),'letter-missing':user(now)},
+    progress:{learner:{},'owner-a':{},'owner-b':{},'letter-recovery':{},'letter-missing':{}},
     subscription_entitlements:{learner:{voice_tutor:{starts_at:new Date(now-1000).toISOString(),ends_at:new Date(now+86_400_000).toISOString()}}},
   }),'utf8');
   const output=[];
@@ -252,7 +417,7 @@ try{
 
   const session=await createActiveSubscriptionPage(browser,{baseUrl,username:'learner',jwtSecret,contextOptions:{viewport:{width:320,height:720},colorScheme:'light',reducedMotion:'reduce',serviceWorkers:'block'}});
   const {context,page}=session,pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
-  const taskRequests=[],evaluationRequests=[],evaluationPlans=[];
+  const taskRequests=[],evaluationRequests=[],evaluationPlans=[],statusRequests=[],statusResponses=new Map();
   const longGeneratedTask=deferredResponse(fulfilledJson({
     taskId:'91',externalId:'generated:writing-37:long-unbroken',source:'generated',
     task:{
@@ -268,10 +433,22 @@ try{
     await route.fulfill(fulfilledJson({taskId:'1',externalId:'builtin:writing_37:emily-new-flat',task:{from:'Emily',stim:'How are you? What do you like? Where do you study?',ask:'her new flat'},source:'builtin'}));
   });
   await page.route('**/api/v1/ai/evaluate-writing',async route=>{
+    assert.equal(route.request().method(),'POST');
     evaluationRequests.push({headers:route.request().headers(),body:route.request().postDataJSON()});
     const plan=evaluationPlans.shift();
     if(!plan)throw new Error('Unexpected Writing evaluation');
     await plan.handle(route);
+  });
+  await page.route('**/api/v1/ai/writing-evaluation-status',async route=>{
+    assert.equal(route.request().method(),'GET');
+    assert.equal(route.request().postData(),null,'status reads have no answer or evaluation body');
+    const headers=route.request().headers();
+    statusRequests.push({headers,method:route.request().method()});
+    assert.equal(headers['x-easyboost-expected-owner'],'learner');
+    assert.equal(headers['x-easyboost-acknowledge-provider-repeat'],undefined,'a status read cannot acknowledge a paid repeat');
+    const response=statusResponses.get(headers['idempotency-key'])||fulfilledJson({error:{code:'WRITING_EVALUATION_SETTLEMENT_UNKNOWN',message:'Provider result is ambiguous.'}},{status:409,evaluationState:'pending'});
+    if(response.status===200)response.headers['X-EasyBoost-Writing-Evaluation-State']='completed';
+    await route.fulfill(response);
   });
   await page.goto(baseUrl,{waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible',timeout:8_000});await openWriting(page);
   await longGeneratedTask.ready;
@@ -333,7 +510,7 @@ try{
     }
     return false;
   }),true,'the generated task is reachable without assuming a fixed built-in pool length');
-  await page.getByText(/UnbrokenStimulusToken/u).waitFor({state:'visible'});
+  await page.locator('#w_prompt').getByText(/UnbrokenStimulusToken/u).waitFor({state:'visible'});
   assert.equal(await page.locator('#scr8').evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'unbroken task-bank content wraps at 320px');
   assert.equal(await page.evaluate(draftKey=>{
     for(let step=0;step<50;step+=1){
@@ -349,7 +526,10 @@ try{
   assert.equal(await page.locator('#w_editor').inputValue(),task37Draft,'resume preserves type and all newlines');
 
   await page.locator('#w_seg38').press('Enter');
-  const answer='First paragraph with project context.\n\nSecond paragraph contains survey facts and useful evidence.\n\nThird paragraph compares two figures.\n\nFourth paragraph explains a problem and solution.\n\nIn conclusion, this is my opinion.';
+  // All evaluation/replay fixtures below are task 38: its secondary edit action stays «Исправить».
+  // The task-37 primary «Исправить письмо» is covered separately by the Writing workflow tests.
+  const answer=syntheticProjectAnswer;
+  assert.ok(quotedProjectErrors.every(quote=>answer.includes(quote)),'current feedback quotes come from the actual learner answer');
   await page.locator('#w_editor').fill(answer);
   const longSuccess=deferredResponse(fulfilledJson(successBody({verdict:'Изолированный браузерный разбор готов',long:true})));
   evaluationPlans.push(longSuccess);
@@ -398,14 +578,14 @@ try{
     `assessment and scope notices span the review card instead of wrapping in the score column: ${JSON.stringify(reviewNoticeMetrics)}`);
   assert.equal(await page.getByRole('button',{name:'Сохранить в прогресс'}).count(),0);
   assert.match(await page.locator('#rv_err').innerText(),/Фрагмент из работы/iu);
-  assert.match(await page.locator('#rv_err').innerText(),/Правильный вариант/iu);
+  assert.match(await page.locator('#rv_err').innerText(),/Один из вариантов исправления/iu);
   assert.match(await page.locator('#rv_err').innerText(),/Правило/iu);
   assert.match(await page.locator('#rv_err').innerText(),/Separate teaching example/iu);
   assert.deepEqual(await page.locator('.writing-feedback').first().locator('dt').allTextContents(),[
-    'Правильный вариант','Правило','Пример','Фрагмент из работы',
+    'Один из вариантов исправления','Правило','Пример','Фрагмент из работы',
   ],'review teaches correction, reusable rule and one example before showing learner evidence');
   assert.deepEqual(await page.locator('.writing-feedback').nth(1).locator('dt').allTextContents(),[
-    'Правильный вариант','Правило','Пример','Фрагмент из работы',
+    'Один из вариантов исправления','Правило','Пример','Фрагмент из работы',
   ],'a corrective warning keeps its evidence and correction instead of hiding them by visual kind');
   assert.deepEqual(await page.evaluate(()=>({works:window.S.works?.length||0,essays:window.S.essays||0})),{works:baseline.works+1,essays:baseline.essays+1});
   assert.equal(await page.evaluate(submitted=>{
@@ -430,6 +610,7 @@ try{
   assert.notEqual(await page.locator('#scr12 .writing-route').evaluate(node=>getComputedStyle(node).backgroundColor),lightBackground);
   await page.evaluate(()=>window.AisyTheme.set('light'));await page.setViewportSize({width:320,height:720});
 
+  assert.equal(await page.locator('#scr12.on .writing-route').getAttribute('data-task'),'38','the evaluation fixture must retain task-38 review actions');
   await page.getByRole('button',{name:'Исправить',exact:true}).press('Enter');
   await page.locator('#scr8.on #w_editor').waitFor({state:'visible'});
   assert.equal(await page.locator('#w_editor').inputValue(),answer,'explicit edit keeps exact submitted text');
@@ -483,13 +664,15 @@ try{
   assert.equal(await page.getByRole('button',{name:'Проверить заново',exact:true}).count(),1);
   const canonicalVariant=`${answer}  \u200B`;
   await page.evaluate(value=>{document.getElementById('w_editor').value=value},canonicalVariant);
-  evaluationPlans.push({handle:route=>route.fulfill(settlementUnknown())});
+  const beforeStatusEvaluationCount=evaluationRequests.length;
   await page.getByRole('button',{name:'Проверить статус',exact:true}).press('Enter');
   await page.getByText('Результат ещё не подтверждён',{exact:true}).waitFor({state:'visible'});
-  const statusRequest=evaluationRequests.at(-1);
+  const statusRequest=statusRequests.at(-1);
+  assert.equal(evaluationRequests.length,beforeStatusEvaluationCount,'status poll must not POST an evaluation');
   assert.equal(statusRequest.headers['idempotency-key'],ambiguousProviderRequest.headers['idempotency-key'],'status poll keeps exact key');
   assert.equal(statusRequest.headers['x-easyboost-acknowledge-provider-repeat'],undefined,'status poll never acknowledges paid repeat');
-  assert.equal(statusRequest.body.answer,canonicalVariant,'the exact wire payload remains the learner text');
+  assert.equal(statusRequest.method,'GET','status reads do not retransmit a possibly changed editor payload');
+  assert.equal(await page.locator('#w_editor').inputValue(),canonicalVariant,'checking status preserves the exact learner draft');
   await page.evaluate(value=>{document.getElementById('w_editor').value=value},answer);
 
   evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson({error:{code:'RATE_LIMITED',message:'Too many requests.'}},{status:429}))});
@@ -513,10 +696,11 @@ try{
   assert.notEqual(rejectedAcknowledgement.headers['idempotency-key'],ambiguousProviderRequest.headers['idempotency-key']);
   assert.equal(rejectedAcknowledgement.headers['x-easyboost-acknowledge-provider-repeat'],ambiguousProviderRequest.headers['idempotency-key']);
 
-  evaluationPlans.push({handle:route=>route.fulfill(settlementUnknown())});
+  const beforeRejectedRepeatStatus=evaluationRequests.length;
   await page.getByRole('button',{name:'Повторить проверку',exact:true}).press('Enter');
   await page.getByText('Результат ещё не подтверждён',{exact:true}).waitFor({state:'visible'});
-  assert.equal(evaluationRequests.at(-1).headers['idempotency-key'],ambiguousProviderRequest.headers['idempotency-key'],'pre-claim rejection preserves the original status key');
+  assert.equal(statusRequests.at(-1).headers['idempotency-key'],ambiguousProviderRequest.headers['idempotency-key'],'pre-claim rejection preserves the original status key');
+  assert.equal(evaluationRequests.length,beforeRejectedRepeatStatus,'a rejected repeat recovers the original status without provider dispatch');
   evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson(successBody({verdict:'Осознанный повтор завершён',attemptId:703})))});
   await page.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter');
   await page.getByRole('dialog',{name:'Повторить платную проверку?',exact:true}).waitFor({state:'visible'});
@@ -533,30 +717,34 @@ try{
   const malformedRequest=evaluationRequests.at(-1);
   assert.equal(await page.getByRole('button',{name:'Проверить заново',exact:true}).count(),0,
     'a malformed successful response never offers a possibly-paid repeat');
-  evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson(successBody({verdict:'Некорректный ответ восстановлен проверкой статуса',attemptId:705})))});
+  statusResponses.set(malformedRequest.headers['idempotency-key'],fulfilledJson(successBody({verdict:'Некорректный ответ восстановлен проверкой статуса',attemptId:705})));
+  const beforeMalformedStatus=evaluationRequests.length;
   await page.getByRole('button',{name:'Проверить статус',exact:true}).press('Enter');
   await page.getByText('Некорректный ответ восстановлен проверкой статуса',{exact:true}).waitFor({state:'visible'});
-  assert.equal(evaluationRequests.at(-1).headers['idempotency-key'],malformedRequest.headers['idempotency-key'],
+  assert.equal(statusRequests.at(-1).headers['idempotency-key'],malformedRequest.headers['idempotency-key'],
     'a malformed 2xx can recover only by polling the exact possibly-paid key');
-  assert.equal(evaluationRequests.at(-1).headers['x-easyboost-acknowledge-provider-repeat'],undefined);
+  assert.equal(evaluationRequests.length,beforeMalformedStatus,'recovering a malformed response performs no evaluation POST');
+  assert.equal(statusRequests.at(-1).headers['x-easyboost-acknowledge-provider-repeat'],undefined);
   await page.getByRole('button',{name:'Исправить',exact:true}).press('Enter');
 
   evaluationPlans.push({handle:route=>route.abort('failed')});
   await page.locator('#writing_primary_action').press('Enter');
-  await page.getByText('Нет связи для проверки',{exact:true}).waitFor({state:'visible',timeout:8_000});
+  await page.getByText('Не удалось получить результат',{exact:true}).waitFor({state:'visible',timeout:8_000});
+  assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).isVisible(),true,'a failed browser reply leaves the same-key status action');
   const ambiguousRequest=evaluationRequests.at(-1);
   assert.ok(ambiguousRequest.headers['idempotency-key']);
   assert.deepEqual(await page.evaluate(()=>({works:window.S.works?.length||0,essays:window.S.essays||0})),{works:baseline.works+3,essays:baseline.essays+3},'ambiguous network failure creates no local evidence');
   const beforeReloadDraft=await page.evaluate(()=>({taskType:window.S.writingTaskType,index:window.S.wIdx38,drafts:window.S.drafts}));
 
-  await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible',timeout:8_000});await openWriting(page);
+  statusResponses.set(ambiguousRequest.headers['idempotency-key'],fulfilledJson(successBody({verdict:'Потерянный ответ восстановлен',attemptId:702})));
+  const beforeReloadEvaluationCount=evaluationRequests.length;
+  await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible',timeout:8_000});await openWriting(page,{editor:false});
   assert.equal(await page.locator('#w_seg38').getAttribute('aria-checked'),'true');
   const afterReloadDraft=await page.evaluate(()=>({taskType:window.S.writingTaskType,index:window.S.wIdx38,drafts:window.S.drafts,editor:document.getElementById('w_editor').value,key:document.getElementById('w_editor').dataset.draftKey}));
   assert.equal(await page.locator('#w_editor').inputValue(),answer,`process restart keeps the exact ambiguous payload draft: ${JSON.stringify({beforeReloadDraft,afterReloadDraft})}`);
-  evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson(successBody({verdict:'Потерянный ответ восстановлен',attemptId:702})))});
-  await page.locator('#writing_primary_action').press('Enter');
   await page.getByText('Потерянный ответ восстановлен',{exact:true}).waitFor({state:'visible',timeout:8_000});
-  const recoveredRequest=evaluationRequests.at(-1);
+  const recoveredRequest=statusRequests.at(-1);
+  assert.equal(evaluationRequests.length,beforeReloadEvaluationCount,'reloading a pending evaluation automatically reads its status without POST');
   assert.equal(recoveredRequest.headers['idempotency-key'],ambiguousRequest.headers['idempotency-key'],'ambiguous retry reuses the exact persisted key after reload');
   assert.deepEqual(await page.evaluate(()=>({works:window.S.works?.length||0,essays:window.S.essays||0})),{works:baseline.works+4,essays:baseline.essays+4},'recovered server attempt creates evidence exactly once');
 
@@ -575,30 +763,42 @@ try{
   await page.locator('#aisy-practice.on').waitFor({state:'visible'});staleSuccess.release();await page.waitForTimeout(250);
   assert.equal(await page.locator('#scr12.on').count(),0,'late response cannot reopen review after leaving the view');
   assert.deepEqual(await page.evaluate(()=>({works:window.S.works?.length||0,essays:window.S.essays||0})),{works:baseline.works+4,essays:baseline.essays+4});
-  await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible',timeout:8_000});await openWriting(page);
-  evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson(successBody({verdict:'Поздний серверный ответ восстановлен',attemptId:704})))});
-  await page.locator('#writing_primary_action').press('Enter');
+  statusResponses.set(staleViewRequest.headers['idempotency-key'],fulfilledJson(successBody({verdict:'Поздний серверный ответ восстановлен',attemptId:704})));
+  const beforeStaleRecovery=evaluationRequests.length;
+  await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor({state:'visible',timeout:8_000});await openWriting(page,{editor:false});
   await page.getByText('Поздний серверный ответ восстановлен',{exact:true}).waitFor({state:'visible'});
-  assert.equal(evaluationRequests.at(-1).headers['idempotency-key'],staleViewRequest.headers['idempotency-key'],'late-view success keeps its key until explicit replay is applied after reload');
+  assert.equal(statusRequests.at(-1).headers['idempotency-key'],staleViewRequest.headers['idempotency-key'],'late-view success keeps its key until status recovery is applied after reload');
+  assert.equal(evaluationRequests.length,beforeStaleRecovery,'late-view recovery cannot POST another evaluation');
   assert.deepEqual(await page.evaluate(()=>({works:window.S.works?.length||0,essays:window.S.essays||0})),{works:baseline.works+5,essays:baseline.essays+5});
 
   await page.getByRole('button',{name:'Исправить',exact:true}).press('Enter');
   const sharedTabAnswer=`${answer}\n\nCross tab idempotency race.`;
   await page.locator('#w_editor').fill(sharedTabAnswer);
-  const sibling=await context.newPage(),siblingErrors=[],siblingRequests=[],siblingPlans=[];
+  const sibling=await context.newPage(),siblingErrors=[],siblingRequests=[],siblingPlans=[],siblingStatusRequests=[];
   sibling.on('pageerror',error=>siblingErrors.push(error.message));
   await sibling.route('**/api/v1/tasks/next',route=>route.fulfill(fulfilledJson({
     taskId:'1',externalId:'builtin:writing_37:emily-new-flat',source:'builtin',
     task:{from:'Emily',stim:'How are you? What do you like? Where do you study?',ask:'her new flat'},
   })));
   await sibling.route('**/api/v1/ai/evaluate-writing',async route=>{
+    assert.equal(route.request().method(),'POST');
     siblingRequests.push({headers:route.request().headers(),body:route.request().postDataJSON()});
     const plan=siblingPlans.shift();if(!plan)throw new Error('Unexpected sibling Writing evaluation');await plan.handle(route);
+  });
+  await sibling.route('**/api/v1/ai/writing-evaluation-status',async route=>{
+    assert.equal(route.request().method(),'GET');assert.equal(route.request().postData(),null);
+    const headers=route.request().headers();siblingStatusRequests.push({headers,method:'GET'});
+    assert.equal(headers['x-easyboost-expected-owner'],'learner');
+    assert.equal(headers['x-easyboost-acknowledge-provider-repeat'],undefined);
+    const response=statusResponses.get(headers['idempotency-key'])||fulfilledJson({error:{code:'WRITING_EVALUATION_SETTLEMENT_UNKNOWN',message:'Provider result is ambiguous.'}},{status:409,evaluationState:'pending'});
+    if(response.status===200)response.headers['X-EasyBoost-Writing-Evaluation-State']='completed';
+    await route.fulfill(response);
   });
   await sibling.goto(baseUrl,{waitUntil:'networkidle'});await sibling.locator('#scr1.on').waitFor({state:'visible'});await openWriting(sibling);
   await sibling.locator('#w_seg38').press('Enter');await sibling.locator('#w_editor').fill(sharedTabAnswer);
   evaluationPlans.push({handle:route=>route.fulfill(settlementUnknown())});
   siblingPlans.push({handle:route=>route.fulfill(settlementUnknown())});
+  const beforeCrossTab={paid:evaluationRequests.length,siblingPaid:siblingRequests.length,status:statusRequests.length,siblingStatus:siblingStatusRequests.length};
   await Promise.all([
     page.locator('#writing_primary_action').press('Enter'),
     sibling.locator('#writing_primary_action').press('Enter'),
@@ -607,17 +807,34 @@ try{
     page.getByText('Результат ещё не подтверждён',{exact:true}).waitFor({state:'visible'}),
     sibling.getByText('Результат ещё не подтверждён',{exact:true}).waitFor({state:'visible'}),
   ]);
-  const tabFirst=[evaluationRequests.at(-1),siblingRequests.at(-1)];
+  const tabFirst=[
+    evaluationRequests.length>beforeCrossTab.paid?evaluationRequests.at(-1):statusRequests.at(-1),
+    siblingRequests.length>beforeCrossTab.siblingPaid?siblingRequests.at(-1):siblingStatusRequests.at(-1),
+  ];
+  assert.equal(evaluationRequests.length-beforeCrossTab.paid+siblingRequests.length-beforeCrossTab.siblingPaid,1,
+    'same-origin tabs dispatch one evaluation; the existing key is read through GET status');
+  assert.equal(statusRequests.length-beforeCrossTab.status+siblingStatusRequests.length-beforeCrossTab.siblingStatus,1);
+  const tabFirstPayload=tabFirst.find(request=>request.body)?.body;
+  assert.ok(tabFirstPayload);
   assert.equal(tabFirst[0].headers['idempotency-key'],tabFirst[1].headers['idempotency-key'],
     'same-origin tabs serialize exact-payload key creation through Web Locks');
   assert.equal(await page.evaluate(payload=>{
     const key=Object.keys(localStorage).find(item=>item.startsWith('easyboost.writing-evaluation.v1:learner:'));
     const records=JSON.parse(localStorage.getItem(key)||'{"records":[]}').records||[];
     return records.filter(record=>record.payload?.taskType===payload.taskType&&record.payload?.taskId===payload.taskId&&record.payload?.answer===payload.answer).length;
-  },tabFirst[0].body),1,'cross-tab submission persists one canonical retry record');
+  },tabFirstPayload),1,'cross-tab submission persists one canonical retry record');
 
-  evaluationPlans.push({handle:route=>route.fulfill(fulfilledJson({error:{code:'RATE_LIMITED',message:'Too many requests.'}},{status:429}))});
-  siblingPlans.push({handle:route=>route.fulfill(fulfilledJson({error:{code:'RATE_LIMITED',message:'Too many requests.'}},{status:429}))});
+  // The second tab used the read boundary, leaving its paid-response plan deliberately unused.
+  assert.equal(evaluationPlans.length+siblingPlans.length,1);
+  evaluationPlans.length=0;siblingPlans.length=0;
+
+  const rateLimitedRepeat={handle:async route=>{
+    const response=fulfilledJson({error:{code:'RATE_LIMITED',message:'Too many requests.'}},{status:429});
+    statusResponses.set(route.request().headers()['idempotency-key'],fulfilledJson({error:{code:'RATE_LIMITED',message:'Too many requests.'}},{status:429,evaluationState:'failed'}));
+    await route.fulfill(response);
+  }};
+  evaluationPlans.push(rateLimitedRepeat);siblingPlans.push(rateLimitedRepeat);
+  const beforeTabRepeat={paid:evaluationRequests.length,siblingPaid:siblingRequests.length,status:statusRequests.length,siblingStatus:siblingStatusRequests.length};
   await Promise.all([
     page.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter'),
     sibling.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter'),
@@ -625,19 +842,34 @@ try{
   const pageRepeatDialog=page.getByRole('dialog',{name:'Повторить платную проверку?',exact:true});
   const siblingRepeatDialog=sibling.getByRole('dialog',{name:'Повторить платную проверку?',exact:true});
   await Promise.all([pageRepeatDialog.waitFor({state:'visible'}),siblingRepeatDialog.waitFor({state:'visible'})]);
-  await Promise.all([
-    pageRepeatDialog.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter'),
-    siblingRepeatDialog.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter'),
-  ]);
+  // Both intentions exist before either dispatch. Deliberately let the first repeat reach a
+  // terminal 429 before the second confirmation: it must still read that same issued repeat.
+  await pageRepeatDialog.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter');
+  await page.getByText('Слишком много запросов',{exact:true}).waitFor({state:'visible'});
+  await page.waitForFunction(oldKey=>{
+    const storageKey=Object.keys(localStorage).find(key=>key.startsWith('easyboost.writing-evaluation.v1:learner:'));
+    const records=JSON.parse(localStorage.getItem(storageKey)||'{"records":[]}').records||[];
+    return records.some(record=>record.acknowledgeKey===oldKey&&record.terminal==='failed');
+  },tabFirst[0].headers['idempotency-key']);
+  await siblingRepeatDialog.getByRole('button',{name:'Проверить заново',exact:true}).press('Enter');
   await Promise.all([
     page.getByText('Слишком много запросов',{exact:true}).waitFor({state:'visible'}),
     sibling.getByText('Слишком много запросов',{exact:true}).waitFor({state:'visible'}),
   ]);
-  const tabRepeat=[evaluationRequests.at(-1),siblingRequests.at(-1)];
+  const tabRepeat=[
+    evaluationRequests.length>beforeTabRepeat.paid?evaluationRequests.at(-1):statusRequests.at(-1),
+    siblingRequests.length>beforeTabRepeat.siblingPaid?siblingRequests.at(-1):siblingStatusRequests.at(-1),
+  ];
+  assert.equal(evaluationRequests.length-beforeTabRepeat.paid+siblingRequests.length-beforeTabRepeat.siblingPaid,1,
+    'an acknowledged cross-tab repeat dispatches once; its existing repeat key is read through GET');
+  assert.equal(statusRequests.length-beforeTabRepeat.status+siblingStatusRequests.length-beforeTabRepeat.siblingStatus,1);
   assert.equal(tabRepeat[0].headers['idempotency-key'],tabRepeat[1].headers['idempotency-key'],
     'same-origin tabs also serialize an acknowledged repeat key');
-  assert.equal(tabRepeat[0].headers['x-easyboost-acknowledge-provider-repeat'],tabFirst[0].headers['idempotency-key']);
-  assert.equal(tabRepeat[1].headers['x-easyboost-acknowledge-provider-repeat'],tabFirst[0].headers['idempotency-key']);
+  const paidTabRepeat=tabRepeat.find(request=>request.body),readTabRepeat=tabRepeat.find(request=>!request.body);
+  assert.equal(paidTabRepeat.headers['x-easyboost-acknowledge-provider-repeat'],tabFirst[0].headers['idempotency-key']);
+  assert.equal(readTabRepeat.headers['x-easyboost-acknowledge-provider-repeat'],undefined);
+  assert.equal(evaluationPlans.length+siblingPlans.length,1);
+  evaluationPlans.length=0;siblingPlans.length=0;
 
   await page.evaluate(()=>new Promise(acquired=>{
     const storageKey=Object.keys(localStorage).find(key=>key.startsWith('easyboost.writing-evaluation.v1:learner:'));
@@ -660,11 +892,12 @@ try{
     const records=JSON.parse(localStorage.getItem(storageKey)||'{"records":[]}').records||[];
     return records.some(record=>record.key===expectedKey);
   },tabFirst[0].headers['idempotency-key']),true,'abandoned reuse cannot delete another tab’s recovery key');
-  evaluationPlans.push({handle:route=>route.fulfill(settlementUnknown())});
+  const beforeSurvivingStatus=evaluationRequests.length;
   await page.getByRole('button',{name:'Повторить проверку',exact:true}).press('Enter');
   await page.getByText('Результат ещё не подтверждён',{exact:true}).waitFor({state:'visible'});
-  assert.equal(evaluationRequests.at(-1).headers['idempotency-key'],tabFirst[0].headers['idempotency-key'],
+  assert.equal(statusRequests.at(-1).headers['idempotency-key'],tabFirst[0].headers['idempotency-key'],
     'the surviving canonical key still performs exact status replay');
+  assert.equal(evaluationRequests.length,beforeSurvivingStatus);
   await page.evaluate(()=>window.tab('scr8'));await page.locator('#scr8.on').waitFor({state:'visible'});
   const capacityAnswer=`${answer}\n\nA fifth distinct recovery envelope must remain usable.`;
   await page.locator('#w_editor').fill(capacityAnswer);
@@ -675,7 +908,7 @@ try{
       payload:{...basePayload,answer:`Pending distinct payload ${index} with enough words to be a different evaluation.`},
     }));
     localStorage.setItem(storageKey,JSON.stringify({records}));
-  },evaluationRequests.at(-1).body);
+  },tabFirstPayload);
   const beforeCapacity=evaluationRequests.length;
   await page.locator('#writing_primary_action').press('Enter');
   await page.getByText('Есть незавершённые проверки',{exact:true}).waitFor({state:'visible'});
@@ -733,6 +966,9 @@ try{
   }),'работ: 35 · средний 71%','cold restore keeps the server total after recent history is capped at 30');
   assert.deepEqual(siblingErrors,[]);await sibling.close();
   assert.deepEqual(pageErrors,[]);await context.close();
+
+  await assertLetterRecovery(browser,baseUrl);
+  await assertMissingLetterClaim(browser,baseUrl);
 
   const race=await createActiveSubscriptionPage(browser,{baseUrl,username:'owner-a',jwtSecret,contextOptions:{viewport:{width:375,height:812},reducedMotion:'reduce',serviceWorkers:'block'}});
   await race.page.addInitScript(()=>{
@@ -802,7 +1038,7 @@ try{
   assert.equal(await race.page.locator('#scr8.on').count(),1);assert.deepEqual(raceErrors,[]);await race.context.close();
 
   assert.ok(taskRequests.length>=1);assert.equal(taskRequests.every(request=>request.headers['x-easyboost-expected-owner']==='learner'),true);
-  console.log('Aisy Writing Paper E2E passed: production build, phone matrix, dark/reduced, exact draft, atomic submit, failure, stale view and A→B owner guards');
+  console.log('Aisy Writing Paper E2E passed: production build, phone matrix, exact draft, GET status, Letter lost-response/reload/re-entry, missing claim, atomic submit, failure, stale view and A→B owner guards');
 }finally{
   if(browser)await browser.close();
   await stopProcess(child);

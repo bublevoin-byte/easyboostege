@@ -261,6 +261,7 @@ export function buildGeneratedVoiceTutorDefinitions(operation, requestHash, data
   const items = new Map(data.qs.map((question, index) => {
     const item = createContextVoiceTutorItem({
       id: metadata.item_ids[index], module: descriptor.module,
+      sourceSetId: metadata.set_id,
       prompt: question.q, options: question.o, answer: question.a,
       evidence: question.ev, explanation: question.e,
     });

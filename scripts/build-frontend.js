@@ -131,7 +131,7 @@ for (const entry of entryPoints) {
   for (const name of await walkModuleGraph(entry, { staticOnly: true })) shellModules.add(name);
 }
 const offlineEntryModules = [
-  'screens/grammar.js', 'screens/practice.js', 'screens/ege-hub.js', 'screens/progress.js', 'screens/profile.js',
+  'screens/words-runtime.js', 'screens/grammar.js', 'screens/practice.js', 'screens/ege-hub.js', 'screens/progress.js', 'screens/profile.js',
   'asya-assistant.js', 'privacy.js', 'adaptive-session-runtime.js',
 ];
 const offlineLazyModules = [...new Set((await Promise.all(offlineEntryModules.map(
@@ -176,7 +176,13 @@ const staticAssets = publicSourceFiles.filter(copiedStaticAsset);
  */
 function runtimeManagedAsset(name) {
   return (name.startsWith('audio/listening/') && name.endsWith('.mp3'))
-    || (name.startsWith('assets/speaking/task4-v1/') && name.endsWith('.png'));
+    || (name.startsWith('assets/speaking/task4-v1/') && name.endsWith('.png'))
+    // Compact panda variants belong to the offline shell; larger art and provenance load on demand.
+    || (name.startsWith('assets/asya/') && !name.endsWith('-320.webp'))
+    || name === 'assets/aisy/asya.png'
+    || name.startsWith('assets/workshop/')
+    || name.startsWith('workshop/')
+    || (name.startsWith('assets/opening/') && name.endsWith('.webp') && name !== 'assets/opening/logo.webp');
 }
 
 /* Prototype-only assets уже исключены; из production-оболочки остаётся отделить runtime-каталоги. */
@@ -254,25 +260,47 @@ for (const name of staticAssets) {
   await fs.copyFile(path.join(sourceDirectory, name), destination);
 }
 
-/* All 26 exact predecessor executables are packaged at their original content-hashed URLs and are
+/* All exact predecessor executables are packaged at their original content-hashed URLs and are
  * installed into the predecessor cache only during an update. Every truly predecessor-only file
- * must stay outside current APP_SHELL. Exactly two digest-identical current emissions are shell
- * members; the other 24 compatibility entries stay outside shell (including unchanged lazy outputs). */
+ * must stay outside current APP_SHELL. A compatibility entry may overlap the shell only when the
+ * current build emits the same path with digest-identical bytes (including shared dependencies). */
 const predecessorArtifactDirectory = compatibilityArtifactDirectory(projectDirectory, PREDECESSOR_COMMIT);
-for (const file of predecessorCompatibility.files) {
-  const name = file.path.slice(1);
-  const source = path.join(predecessorArtifactDirectory, 'files', name);
-  const destination = path.join(stagingDirectory, name);
-  try {
-    const current = await fs.readFile(destination);
-    const currentDigest = crypto.createHash('sha256').update(current).digest('hex');
-    if (current.length !== file.bytes || currentDigest !== file.sha256) {
-      throw new Error(`Predecessor compatibility collides with different current bytes: ${file.path}`);
+
+// release-r2 used a different artifact and is retained at the network layer. The 909eee6
+// worker contract continues to own cache installation, consent and retirement.
+const retainedReleaseDirectory = path.join(projectDirectory, 'pwa-compat', 'release-r2-20261116');
+const retainedManifestBytes = await fs.readFile(path.join(retainedReleaseDirectory, 'manifest.json'));
+if (crypto.createHash('sha256').update(retainedManifestBytes).digest('hex')
+  !== 'ed2754d2329d36e099f082349a30c48dd83e0f0635b1a00023c85ae00de81f97') {
+  throw new Error('Retained release-r2 compatibility manifest mismatch');
+}
+const retainedWebCompatibility = JSON.parse(retainedManifestBytes);
+const compatibilityPackages = [
+  { directory: predecessorArtifactDirectory, files: predecessorCompatibility.files },
+  { directory: retainedReleaseDirectory, files: retainedWebCompatibility.files },
+];
+const compatibilityFiles = compatibilityPackages.flatMap(({ files }) => files);
+for (const { directory, files } of compatibilityPackages) {
+  for (const file of files) {
+    if (!/^\/assets\/[A-Za-z0-9_.-]+\.(?:js|css)$/u.test(file.path)) {
+      throw new Error(`Predecessor compatibility path is not a bounded executable: ${file.path}`);
     }
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    await fs.mkdir(path.dirname(destination), { recursive: true });
-    await fs.copyFile(source, destination);
+    const name = file.path.slice(1);
+    const content = await fs.readFile(path.join(directory, 'files', name));
+    if (content.length !== file.bytes || crypto.createHash('sha256').update(content).digest('hex') !== file.sha256) {
+      throw new Error(`Predecessor compatibility source integrity failed: ${file.path}`);
+    }
+    const destination = path.join(stagingDirectory, name);
+    try {
+      const current = await fs.readFile(destination);
+      if (!current.equals(content)) {
+        throw new Error(`Predecessor compatibility collides with different current bytes: ${file.path}`);
+      }
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      await fs.mkdir(path.dirname(destination), { recursive: true });
+      await fs.writeFile(destination, content);
+    }
   }
 }
 
@@ -387,7 +415,7 @@ if (/<script(?![^>]*\bsrc\s*=)(?:\s[^>]*)?>/iu.test(builtHtml)) {
 for (const name of builtShell.slice(1)) {
   if (!assets[name.slice(1)]) throw new Error(`APP_SHELL ссылается на отсутствующий файл: ${name}`);
 }
-for (const file of predecessorCompatibility.files) {
+for (const file of compatibilityFiles) {
   const name = file.path.slice(1);
   if (!assets[name] || assets[name].bytes !== file.bytes || assets[name].sha256 !== file.sha256) {
     throw new Error(`Packaged predecessor executable failed final integrity: ${file.path}`);
@@ -406,6 +434,7 @@ await fs.writeFile(
     shell: builtShell,
     dynamicChunks: dynamicChunks.sort(),
     predecessorCompatibility: predecessorWorkerContract,
+    retainedWebCompatibility,
     modules,
     assets,
   }, null, 2)}\n`,

@@ -5,10 +5,13 @@ import { readingSetForVoiceTutor } from '../public/reading-catalog-contract.js';
 import { READING_TASK10_SETS } from '../public/content/reading/task10-v1.js';
 import { READING_TASK11_SETS } from '../public/content/reading/task11-v1.js';
 import { READING_TASK12_18_SETS } from '../public/content/reading/task12-18-v1.js';
+import { buildContextPractice } from './context-practice.js';
 
 export function createContextVoiceTutorItem(definition) {
   const context = voiceTutorModule(definition.module)?.context;
   if (!context) return null;
+  const target = { ...definition, skillId: definition.skillId || context.skill.id };
+  const practice = buildContextPractice(target, CONTEXT_PRACTICE_POOL);
   return Object.freeze({
     id: definition.id,
     revision: definition.revision || 1,
@@ -19,7 +22,7 @@ export function createContextVoiceTutorItem(definition) {
     context: Object.freeze({
       kind: context.kind,
       label: context.label,
-      text: definition.evidence,
+      text: definition.practiceContext || definition.evidence,
     }),
     errorType: 'unsupported_choice',
     skill: Object.freeze(definition.skillId ? {
@@ -34,20 +37,7 @@ export function createContextVoiceTutorItem(definition) {
       explanation: definition.explanation,
       examples: Object.freeze([context.rule.example]),
     }),
-    microCheck: Object.freeze({
-      id: `${definition.id}.micro.v1`,
-      prompt: context.microCheck.prompt,
-      answers: context.microCheck.answers,
-    }),
-    transferTask: Object.freeze({
-      id: `${definition.id}.transfer.v1`,
-      prompt: context.transferTask.prompt,
-      answers: context.transferTask.answers,
-    }),
-    recoveryTasks: Object.freeze({
-      day1: Object.freeze({ id: `${definition.id}.recovery.day1.v1`, ...context.recoveryTasks.day1 }),
-      day7: Object.freeze({ id: `${definition.id}.recovery.day7.v1`, ...context.recoveryTasks.day7 }),
-    }),
+    ...practice,
     ...(definition.origin ? { origin: Object.freeze({ ...definition.origin }) } : {}),
   });
 }
@@ -128,6 +118,13 @@ const CONTEXT_SET_DEFINITIONS = Object.freeze([
   })),
 ]);
 
+const CONTEXT_PRACTICE_POOL = Object.freeze(CONTEXT_SET_DEFINITIONS.flatMap((set) => (
+  set.items.map((item) => Object.freeze({
+    ...item, module: set.module, sourceSetId: set.id,
+    skillId: item.skillId || voiceTutorModule(set.module).context.skill.id,
+  }))
+)));
+
 const BASE_ITEMS = {
   'grammar.past-simple.last-summer': Object.freeze({
     id: 'grammar.past-simple.last-summer', revision: 1, module: 'grammar',
@@ -170,7 +167,7 @@ const BASE_ITEMS = {
 };
 
 const CONTEXT_ITEMS = Object.fromEntries(CONTEXT_SET_DEFINITIONS.flatMap((set) => (
-  set.items.map((item) => [item.id, createContextVoiceTutorItem({ ...item, module: set.module })])
+  set.items.map((item) => [item.id, createContextVoiceTutorItem({ ...item, module: set.module, sourceSetId: set.id })])
 )));
 const ITEMS = Object.freeze({ ...BASE_ITEMS, ...CORE_VOICE_TUTOR_ITEMS, ...CONTEXT_ITEMS });
 const RESULT_SETS = Object.freeze(Object.fromEntries(CONTEXT_SET_DEFINITIONS.map((set) => [set.id, Object.freeze({

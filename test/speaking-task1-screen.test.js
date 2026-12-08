@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {englishTextHelpMarkup} from '../public/english-text-help.js';
 
 const rawSource = await fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8');
 const executableSource = `${rawSource
@@ -66,7 +67,7 @@ test('real Speaking screen posts task 1 completion metadata and offers explicit 
     SPEAKING_TASK1_CATALOG: { tasks: [{ id: session.task.id, revision: 1, text: 'Full-exam fallback reading text.' }] },
     SPEAKING_TASK2_CATALOG: { tasks: [] },
     SPEAKING_TASK3_CATALOG: { tasks: [] },
-    registerRouteHook() {}, lPlayRaw() {}, lStop() {},
+    registerRouteHook() {}, lPlayRaw() {}, lStop() {},closeReadingWordPopover() {},
     S: { spk: { t1: { n: 0 }, t2: { n: 0 }, t3: { n: 0 }, t4: { n: 0 } } },
     SRV: true, TOKEN: 'cookie-session', WBTN: 'width:100%;',
     apiMessage: (error) => error.message, apiPost: async (path, body) => {
@@ -76,6 +77,7 @@ test('real Speaking screen posts task 1 completion metadata and offers explicit 
     apiPostBinary() {}, examModule: {}, generateAiContent() {}, save() {},
     setTxt(id, text) { const element = elements.get(id); if (element) element.textContent = text; },
     spSt() { return context.S.spk; }, spSync() {}, speakingModule, toast() {},
+    attachEnglishTextHelp() {},englishTextHelpMarkup,
     ui: { escapeHtml: (value) => String(value), animate() {}, AI_DISCLAIMER: '' }, wDeco: () => '',
     adaptiveRuntimeSnapshot: () => ({ active: null }), completeAdaptiveServerAttempt() {}, openAdaptivePlan() {},
     adaptiveSpeakingTask: (reference) => reference.includes(':2:')
@@ -148,6 +150,17 @@ test('real Speaking screen posts task 1 completion metadata and offers explicit 
   assert.match(area.innerHTML, /Безопасная история тренировки сохранена/u);
   assert.match(area.innerHTML, /Оценить по критериям ЕГЭ/u);
   assert.equal(screen.getState().task1Completed, true);
+  const completedButtons = [...area.innerHTML.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gu)]
+    .map(([, attributes, label]) => ({ attributes, label }));
+  const dockButtons = completedButtons.filter(({ attributes }) => /class="[^"]*\bspeaking-action\s/u.test(attributes));
+  assert.deepEqual(dockButtons.map(({ label }) => label), ['Оценить по критериям ЕГЭ', 'Ещё раз'],
+    'completed reading keeps only assessment and the next training in the fixed dock');
+  for (const label of ['Послушать свою запись', 'Эталон диктора', 'Удалить запись', 'К заданиям']) {
+    const control = completedButtons.find(button => button.label === label);
+    assert.ok(control, `preserve the ${label} action`);
+    assert.match(control.attributes, /speaking-media-action/u,
+      'playback and utility actions stay in scrollable content instead of covering the result');
+  }
 
   await screen.speStart();
   assert.match(screen.getExamState().session.task.text, /server-owned reading text/u);

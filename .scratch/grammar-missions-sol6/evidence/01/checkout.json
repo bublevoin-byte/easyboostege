@@ -1,0 +1,55 @@
+{
+  "head": "fcd450a0191e3ae0d14930db671e07aa3e5ece0a",
+  "stagedCount": 126,
+  "porcelainEntries": 785,
+  "grammarFiles": [
+    {
+      "path": "public/screens/grammar.js",
+      "sha256": "FBB0D708FAC547F6E316FBA952AFCA2C95AB84551A39BE9ECDCA014A5EDAF7D9"
+    },
+    {
+      "path": "public/modules/grammar.js",
+      "sha256": "D197387CC8E27D8488370FFF3863632F6B09841CF920D6BD9EC213706AB6EFF6"
+    },
+    {
+      "path": "public/grammar-catalog.js",
+      "sha256": "F316E1A30C92F4BCEEB929042DE8199C1AD2B3744749D503E54A446DB91C6E0C"
+    },
+    {
+      "path": "public/grammar-catalog-content.js",
+      "sha256": "F7C19C57342B5A49292B65E091769CD204C477F5160887FF75C5A5CC11AFE200"
+    },
+    {
+      "path": "public/grammar-tenses-content.js",
+      "sha256": "4EBA678665AA3F6C747DE30472CE8150C4AD88A94D96C4D5AA0A5A8C15888515"
+    },
+    {
+      "path": "public/grammar.css",
+      "sha256": "45A4F3A5C290FE902D13A1E7E007C89315668F85D68C5E2A6D2495AD2C257E12"
+    },
+    {
+      "path": "public/sync.js",
+      "sha256": "DABEF662CFA7754EA86E17EA2FDF0A733568C67D873AA2663BAB1B0095DD17AA"
+    },
+    {
+      "path": "services/grammar-recommendation.js",
+      "sha256": "D7804D8EC7849E97F83FB8999D5DE2484AC6E8D9B739AC7D96A681BD5EDF395C"
+    },
+    {
+      "path": "services/vocabulary-rewards.js",
+      "sha256": "9F9091F424E5B6A9282B1451CA7C79B59F9E1F1E28B09539C3A09CD1F6BABB16"
+    },
+    {
+      "path": "routes/progress.js",
+      "sha256": "4710436B75C5CE75F94338AC007619E56650EDF5D35AB059F42D42E74B4DBCCC"
+    },
+    {
+      "path": "storage/file-repository.js",
+      "sha256": "42CFB9788F9180E4B5A44ABBB99BEA7B9114A28335BD92BBC289A8705596C55A"
+    },
+    {
+      "path": "storage/postgres-repository.js",
+      "sha256": "08144061DBA8CC6E2183C2D615D91AAE2DCA61602ECB4CC7C872348D13F30192"
+    }
+  ]
+}

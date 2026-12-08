@@ -257,7 +257,10 @@ test('production first launch uses approved paper copy, four-step progress and V
     'first-launch transitions must run route hooks so the learner shell stays hidden');
   assert.match(asya, /matches\('\[data-first-launch-screen\]'\)/u);
   assert.match(asya, /launcher\.inert=!enabled/u);
-  assert.match(shell, /navigation\.inert=!authorized\|\|!currentProjection\.topLevel/u);
+  assert.match(shell, /const authorized=document\.body\?\.dataset\.learningAccess==='active'/u);
+  assert.match(shell, /const hasRootChrome=authorized&&currentProjection\.topLevel/u);
+  assert.match(shell, /navigation\.hidden=!hasRootChrome;navigation\.inert=!hasRootChrome/u);
+  assert.match(shell, /header\.hidden=!hasRootChrome;header\.inert=!hasRootChrome/u);
   assert.match(shell, /backControl\.inert=!authorized\|\|!currentProjection\.backTarget\|\|ownsDeepChrome/u);
   assert.doesNotMatch(app, /showLogin\(\{message:'Войди, чтобы продолжить с сохранённого шага/u);
   assert.match(app, /runWithAbortDeadline\([\s\S]*checkLearningAccess\(null,\{deferPresentation:true,signal\}\)[\s\S]*FIRST_LAUNCH_SESSION_TIMEOUT_MS/u,

@@ -1,25 +1,55 @@
+import {createGrammarMissionHistory,grammarMissionProjectionText} from '../grammar-mission-history.js';
 /*
  * Экран «Прогресс» (scr10). Раздел 6.1 ТЗ обещает просмотр сохранённого прогресса без сети,
  * поэтому этот экран, в отличие от четырёх ленивых, входит в оболочку и грузится сразу.
  * Локальные streak/word counters остаются частью оболочки, а сводка разделов читает server profile.
  */
-import {registerRouteHook} from '../router.js';
+import {nav,registerRouteHook} from '../router.js';
+import {createWritingHistoryController,writingDraftRows} from '../writing-history-view.js';
 import '../modules/progress.js';
 import {clearAdaptiveOverviewCache,readAdaptiveOverviewCacheSnapshot,safeEgeMockProjection,writeAdaptiveOverviewCache} from '../adaptive-overview-cache.js';
 import {adaptiveRuntimeSnapshot,adaptiveSessionReplacementAvailable,advanceAdaptiveBreak,beginAdaptiveBlock,completeAdaptiveVoiceTutorRepeat,finishAdaptiveSession,resumeAdaptiveExecution} from '../adaptive-session-runtime.js';
 import {GRAMMAR_CATALOG} from '../grammar-catalog.js';
 import {presentCommercialError,presentPublicBrand,presentPublicPlan} from '../commercial-copy.js';
 import {EGE_MOCK_FORECAST_METADATA} from '../../shared/ege-mock-forecast-metadata.js';
-import {S,apiCanUseOfflineFallback,apiGet,apiIsAuthorityFailure,apiMessage,apiPost,apiPostIdempotent,apiPut,apiResponseOwner,currentUser,invalidateLearningAuthority,profileModule,progressModule,registerAuthorityReset,registerStartHook,setTxt} from '../app.js';
+import {setIllustration} from '../aisy-illustrations.js';
+import {boundedDiagnosticRequest,clearDiagnosticPending,diagnosticPendingDisposition,readDiagnosticPending,saveDiagnosticPending} from '../diagnostic-recovery.js';
+import {learningGoalPayload,planningDateForYear,planningDateYear,planningYearOptions,presentLearningGoalForecast,targetScorePreset,weeklyTimeLabel} from '../learning-goal-settings.js';
+import {S,W37,W38,apiCanUseOfflineFallback,apiGet,apiIsAuthorityFailure,apiMessage,apiPost,apiPostIdempotent,apiPut,apiResponseOwner,apiResponseServerTime,currentUser,invalidateLearningAuthority,profileModule,progressModule,registerAuthorityReset,registerStartHook,setTxt} from '../app.js';
 
 function syncAdaptivePlanEntries(){
   const enabled=window.__sub?.features?.adaptive_learning===true;
   ['profile_adaptive_plan'].forEach(function(id){
     const entry=document.getElementById(id);if(!entry)return;entry.hidden=!enabled;if(!enabled||entry.dataset.bound)return;entry.dataset.bound='true';
-    entry.addEventListener('click',function(){window.tab('scr10');requestAnimationFrame(function(){const destination=document.getElementById('adaptive_plan_title');if(!destination||destination.closest('[hidden]'))return;destination.focus();destination.scrollIntoView({block:'start'})})});
+    entry.addEventListener('click',function(){nav('aisy-plan',function(){const destination=document.getElementById('adaptive_plan_title');if(!destination||destination.closest('[hidden]'))return;destination.focus();destination.scrollIntoView({block:'start'})})});
   });
   const upgrade=document.getElementById('adaptive_upgrade');
   if(upgrade&&!upgrade.dataset.bound){upgrade.dataset.bound='true';upgrade.addEventListener('click',function(){window.tab('scr11')})}
+}
+function prepareProgressArt(){
+  const nextCard=document.getElementById('progress_next_card');
+  const nextLabel=nextCard?.querySelector('.progress-guidance__eyebrow');
+  if(nextLabel){
+    const heading=document.createElement('h2');heading.id='progress_next_section_title';heading.className='progress-guidance__label';heading.textContent=nextLabel.textContent;
+    nextLabel.replaceWith(heading);nextCard.setAttribute('aria-labelledby',heading.id);
+  }
+  const nextHeading=document.getElementById('progress_next_heading');
+  if(nextHeading?.tagName==='H2'){
+    const heading=document.createElement('h3');
+    [...nextHeading.attributes].forEach(function(attribute){heading.setAttribute(attribute.name,attribute.value)});
+    heading.append(...nextHeading.childNodes);nextHeading.replaceWith(heading);
+  }
+  [
+    ['progress_narrative_art','progress_next_card','progress-narrative-art'],
+    ['progress_history_art','progress_history','progress-history-art'],
+    ['progress_draft_art','progress_draft_empty','progress-draft-art'],
+    ['adaptive_session_art','adaptive_session_composer','plan-session-art'],
+  ].forEach(function([id,parentId,className]){
+    if(document.getElementById(id))return;
+    const parent=document.getElementById(parentId);if(!parent)return;
+    const art=document.createElement('div');art.id=id;art.className='secondary-art-host '+className;art.hidden=true;
+    if(parentId==='progress_draft_empty')parent.before(art);else parent.appendChild(art);
+  });
 }
 function markProgressLoading(){
   const root=document.getElementById('progress_guidance');const state=document.getElementById('progress_state_label');const action=document.getElementById('progress_next_action');const evidence=document.getElementById('evidence_progress_summary');const evidenceSource=document.getElementById('evidence_progress_source');
@@ -28,11 +58,100 @@ function markProgressLoading(){
   if(action){action.disabled=true;action.textContent='Подождите…';delete action.dataset.kind}
   if(evidence){evidence.dataset.state='loading';evidence.setAttribute('aria-busy','true')}
   if(evidenceSource){evidenceSource.dataset.source='loading';evidenceSource.textContent='Получаем актуальные данные сервера…'}
+  const art=document.getElementById('progress_narrative_art');if(art){art.hidden=false;setIllustration(art,'thinking',{size:'small'})}
 }
 let adaptiveOverviewLoad=Promise.resolve(null);
-function renderProgress(){markProgressLoading();const authority=beginAdaptiveView();if(S){const view=progressModule.overview(S,Date.now());
+function renderProgress(){prepareProgressArt();bindProgressTabs();markProgressLoading();const authority=beginAdaptiveView();if(S){const view=progressModule.overview(S,Date.now());
   setTxt('p_streak',String(view.streak));setTxt('p_words',view.learned)}
-  adaptiveOverviewLoad=loadAdaptiveOverview(authority);renderRecoveryMap()}
+  adaptiveOverviewLoad=loadAdaptiveOverview(authority);renderRecoveryMap();if(progressTab==='works'){renderWritingDrafts();writingHistory.activate();void grammarHistory()?.load({reset:true})}}
+
+let progressTab='skills';
+let grammarHistoryController=null;
+function grammarHistory(){const panel=document.getElementById('progress_works_panel');if(!panel)return null;
+  if(!grammarHistoryController){const root=document.createElement('section');root.className='progress-history';root.setAttribute('aria-label','История грамматических миссий');panel.append(root);
+    grammarHistoryController=createGrammarMissionHistory(root,{visible:()=>writingHistoryActive()})}
+  return grammarHistoryController}
+const writingHistory=createWritingHistoryController({
+  captureOwner:adaptiveOverviewAuthority,
+  isOwnerCurrent:adaptiveOwnerGenerationCurrent,
+  getPage:(beforeId,authority)=>apiGet('/api/v1/ai/writing-attempts?limit=20'+(beforeId===null?'':'&beforeId='+beforeId),adaptiveOwnerHeaders(authority)),
+  responseOwner:apiResponseOwner,
+  invalidateOwner:invalidateLearningAuthority,
+  isAuthorityFailure:apiIsAuthorityFailure,
+  isOffline:(error)=>navigator.onLine===false||error?.code==='NETWORK_ERROR'||error?.status===0,
+  presentError:(error)=>apiMessage(error,'request'),
+  render:drawWritingHistory,
+});
+
+function writingHistoryActive(){return progressTab==='works'&&document.getElementById('scr10')?.classList.contains('on')}
+function historyDate(value){return value?new Date(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'Дата не сохранена'}
+function writingWorkRow(title,detail,meta){
+  const button=document.createElement('button');button.type='button';button.className='progress-work';
+  const icon=text('span','↗','progress-work__icon');icon.setAttribute('aria-hidden','true');
+  const body=document.createElement('span');body.className='progress-work__copy';
+  body.append(text('strong',title),text('span',detail,'progress-work__detail'),text('span',meta,'progress-work__meta'));
+  button.append(body,icon);return button;
+}
+function drawWritingHistory(view){
+  const root=document.getElementById('progress_history');const list=document.getElementById('progress_work_list');const status=document.getElementById('progress_work_status');const more=document.getElementById('progress_work_more');const retry=document.getElementById('progress_work_retry');
+  if(!root||!list||!status||!more||!retry)return;
+  root.dataset.state=view.status;root.setAttribute('aria-busy',String(view.status==='loading'));status.textContent=view.message;
+  const art=document.getElementById('progress_history_art');if(art){art.hidden=!['empty','ready'].includes(view.status);if(!art.hidden)setIllustration(art,view.status==='empty'?'empty':'progress-folder',{size:'small'})}
+  more.hidden=view.nextBeforeId===null;more.disabled=view.status==='loading';retry.hidden=!['error','offline'].includes(view.status);retry.disabled=view.status==='loading';
+  list.replaceChildren();
+  const authority=adaptiveOverviewAuthority();
+  view.items.forEach(function(item){
+    const row=document.createElement('li');const button=writingWorkRow(item.title,item.reviewAvailable?'Разбор сохранён'+(item.score?' · '+item.score:''):'Разбор этой работы недоступен',historyDate(item.date));
+    button.dataset.writingAttempt=String(item.attemptId);button.disabled=!item.reviewAvailable;
+    button.addEventListener('click',async function(){
+      if(!writingHistoryActive()||!adaptiveOwnerGenerationCurrent(authority))return;
+      button.disabled=true;
+      try{const writing=await import('./writing.js');if(writingHistoryActive()&&adaptiveOwnerGenerationCurrent(authority))await writing.openWritingAttempt(item.attemptId)}
+      catch(error){if(writingHistoryActive()&&adaptiveOwnerGenerationCurrent(authority))status.textContent=apiMessage(error,'request')}
+      finally{if(button.isConnected&&adaptiveOwnerGenerationCurrent(authority))button.disabled=false}
+    });row.append(button);list.append(row);
+  });
+}
+function renderWritingDrafts(){
+  const list=document.getElementById('progress_draft_list');const empty=document.getElementById('progress_draft_empty');if(!list)return;
+  list.replaceChildren();const authority=adaptiveOverviewAuthority();const drafts=authority?writingDraftRows(S,{37:W37,38:W38}):[];
+  if(empty)empty.hidden=drafts.length>0;
+  const art=document.getElementById('progress_draft_art');if(art){art.hidden=drafts.length>0||!authority;if(!art.hidden)setIllustration(art,'progress-folder',{size:'small'})}
+  drafts.forEach(function(draft){
+    const row=document.createElement('li');const button=writingWorkRow(draft.title,'Продолжить свой ответ','Текст сохранён · открыть редактор');
+    button.dataset.writingDraft=draft.key;
+    button.addEventListener('click',async function(){
+      if(!writingHistoryActive()||!adaptiveOwnerGenerationCurrent(authority))return;
+      if(!writingDraftAllowed(draft))return;
+      button.disabled=true;
+      try{const writing=await import('./writing.js');if(!writingHistoryActive()||!adaptiveOwnerGenerationCurrent(authority)||!writingDraftAllowed(draft))return;nav('scr8',function(){if(adaptiveOwnerGenerationCurrent(authority))writing.launchWritingTask(draft.taskType,draft.taskId)},{beforeCommit:function(){return writingHistoryActive()&&adaptiveOwnerGenerationCurrent(authority)&&writingDraftAllowed(draft)}})}
+      catch(error){if(writingHistoryActive()&&adaptiveOwnerGenerationCurrent(authority))setTxt('progress_work_status',apiMessage(error,'request'))}
+      finally{if(button.isConnected&&adaptiveOwnerGenerationCurrent(authority))button.disabled=false}
+    });row.append(button);list.append(row);
+  });
+}
+function writingDraftAllowed(draft){
+  const active=adaptiveRuntimeSnapshot().active;
+  if(active?.module!=='writing'||(active.activityId==='writing_'+draft.taskType&&active.contentRef===draft.taskId))return true;
+  setTxt('progress_work_status','В персональном занятии закреплена другая тема. Сначала заверши её.');return false;
+}
+function selectProgressTab(value,{focus=false}={}){
+  progressTab=value==='works'?'works':'skills';
+  ['skills','works'].forEach(function(name){
+    const tab=document.getElementById('progress_tab_'+name);const panel=document.getElementById('progress_'+name+'_panel');const selected=name===progressTab;
+    if(tab){tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(focus&&selected)tab.focus()}
+    if(panel)panel.hidden=!selected;
+  });
+  if(progressTab==='works'){renderWritingDrafts();writingHistory.activate();void grammarHistory()?.load({reset:true})}else{writingHistory.deactivate();grammarHistoryController?.clear()}
+}
+function bindProgressTabs(){
+  const tabs=document.getElementById('progress_tabs');if(!tabs||tabs.dataset.bound)return;tabs.dataset.bound='true';
+  tabs.addEventListener('click',function(event){const button=event.target.closest('[data-progress-tab]');if(button)selectProgressTab(button.dataset.progressTab)});
+  tabs.addEventListener('keydown',function(event){if(!event.target.closest('[data-progress-tab]'))return;if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();selectProgressTab(event.key==='Home'?'skills':event.key==='End'?'works':progressTab==='skills'?'works':'skills',{focus:true})});
+  document.getElementById('progress_work_more')?.addEventListener('click',()=>writingHistory.load({more:true}));
+  document.getElementById('progress_work_retry')?.addEventListener('click',()=>writingHistory.load());
+}
+function renderAdaptivePlan(){prepareProgressArt();const authority=beginAdaptiveView();adaptiveOverviewLoad=loadAdaptiveOverview(authority)}
 
 function text(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node}
 function classText(tag,value,className){const node=text(tag,value);node.className=className;return node}
@@ -45,6 +164,8 @@ function sessionIdempotencyKey(kind){return globalThis.crypto&&typeof globalThis
 function adaptiveModuleLabel(id){return progressModule.EVIDENCE_MODULE_LABELS[id]||id}
 const adaptiveReasonLabels={high_uncertainty:'нужно уточнить уровень',due_review:'пора проверить сохранение навыка',critical_retention_expiry:'срочное повторение скоро потеряет актуальность',target_gap:'есть разрыв до цели',high_ege_impact:'сильно влияет на ЕГЭ',deadline_pressure:'экзамен уже близко',maintenance:'поддерживаем навык'};
 let adaptiveAccessState=null,adaptiveViewAuthority=null,adaptiveViewToken=0;
+let adaptiveLatestOverview=null;
+let adaptiveGoalEditIntent=false;
 function cachedComparisonProfile(snapshot,currentProfile){
   const cachedFingerprint=snapshot?.payload?.profile?.evidenceFingerprint;
   const currentFingerprint=currentProfile?.evidenceFingerprint;
@@ -56,15 +177,43 @@ function drawProgressNarrative(payload,{source='online',previousProfile=null}={}
   const root=document.getElementById('progress_guidance');const stateLabel=document.getElementById('progress_state_label');const title=document.getElementById('progress_next_title');const copy=document.getElementById('progress_next_copy');const action=document.getElementById('progress_next_action');const improved=document.getElementById('progress_improved_copy');const changeDetail=document.getElementById('progress_change_detail');const changeSignal=document.querySelector('[data-progress-signal="change"]');const needs=document.getElementById('progress_needs_work_copy');const evidence=document.getElementById('progress_evidence_legend');if(!root||!stateLabel||!title||!copy||!action||!improved||!changeDetail||!needs||!evidence)return;
   const view=progressModule.narrative(payload,{previousProfile:previousProfile});const online=source==='online';const diagnosticAvailable=window.__sub?.features?.adaptive_learning===true;const next=online&&(view.next.kind!=='diagnostic'||diagnosticAvailable)?view.next:{kind:'practice',title:source==='offline'?'Продолжить доступную практику':source==='unavailable'?'Собрать первые результаты':'Начать с доступной практики',text:source==='offline'?'Показана сохранённая сводка. Онлайн-действия станут доступны после подключения.':source==='unavailable'?'Актуальная сводка недоступна. Практика на устройстве поможет собрать новые результаты.':'Диагностика пока недоступна, а практика уже собирает данные для маршрута.',actionLabel:'Открыть Практику'};
   const evidenceCount=Number(payload&&payload.profile&&payload.profile.evidenceCount)||0;const state=source==='unavailable'?'error':source==='offline'?'offline':evidenceCount>0?'ready':'empty';root.dataset.source=source;root.dataset.state=state;stateLabel.textContent=state==='error'?'Ошибка · актуальная сводка недоступна':state==='offline'?'Офлайн · показана сохранённая сводка':state==='empty'?'Пока нет самостоятельных результатов для сравнения':'Актуально · по данным сервера';root.setAttribute('aria-busy','false');title.textContent=next.title;copy.textContent=next.text;improved.textContent=view.change.text;changeDetail.textContent=view.change.detail;if(changeSignal)changeSignal.dataset.direction=view.change.direction;needs.textContent=view.needsWork.text;action.textContent=next.actionLabel;action.disabled=false;action.dataset.kind=next.kind;
-  action.onclick=function(){if(action.dataset.kind==='diagnostic'){const target=document.getElementById('adaptive_diagnostic_start');const fallback=document.getElementById('adaptive_plan_title');const destination=target&&!target.hidden?target:fallback;if(destination){destination.focus();destination.scrollIntoView({block:'center'})}return}if(action.dataset.kind==='review'){const destination=document.getElementById('voice_recovery_map');if(destination){destination.tabIndex=-1;destination.focus();destination.scrollIntoView({block:'start'})}return}if(typeof window.navigateTopLevel==='function')window.navigateTopLevel('aisy-practice')};
+  action.onclick=function(){if(action.dataset.kind==='diagnostic'){nav('aisy-plan',function(){const target=document.getElementById('adaptive_diagnostic_start');const fallback=document.getElementById('adaptive_plan_title');const destination=target&&!target.hidden?target:fallback;if(destination){destination.focus();destination.scrollIntoView({block:'center'})}});return}if(action.dataset.kind==='review'){const destination=document.getElementById('voice_recovery_map');if(destination){destination.tabIndex=-1;destination.focus();destination.scrollIntoView({block:'start'})}return}if(typeof window.navigateTopLevel==='function')window.navigateTopLevel('aisy-practice')};
   evidence.replaceChildren();view.evidence.forEach(function(item){const row=document.createElement('li');row.dataset.evidence=item.id;row.appendChild(classText('strong',item.label+': '+item.count,'progress-evidence__label'));row.appendChild(classText('span',item.detail,'progress-evidence__detail'));evidence.appendChild(row)});
+  const art=document.getElementById('progress_narrative_art');if(art){art.hidden=false;setIllustration(art,state==='error'||state==='offline'?'recovery':state==='empty'?'empty':next.kind==='review'?'return-book':'progress-folder',{size:state==='empty'?'section':'small'})}
 }
-function drawEvidenceProgressSummary(profile,{source='online',savedAt=null,unavailable=false}={}){
+function drawEvidenceProgressSummary(profile,{source='online',savedAt=null,unavailable=false,mission=null}={}){
   const root=document.getElementById('evidence_progress_summary');const sourceNode=document.getElementById('evidence_progress_source');const list=document.getElementById('evidence_progress_modules');if(!root||!sourceNode||!list)return;
   root.dataset.source=source;root.setAttribute('aria-busy','false');sourceNode.dataset.source=source;
   if(source==='offline'){sourceNode.replaceChildren(text('span','Сохранённая копия · данные могут быть не свежими · '),text('time',evidenceCacheTimestamp(savedAt)));sourceNode.querySelector('time').dateTime=new Date(Number(savedAt)).toISOString()}
   else sourceNode.textContent=unavailable?'Актуальные данные сейчас недоступны. Сохранённой копии нет.':'Актуально по данным сервера.';
-  root.dataset.state=unavailable?'error':source==='offline'?'offline':'ready';list.replaceChildren();progressModule.evidenceSummary(profile).forEach(function(module){const item=document.createElement('li');const state=unavailable?'unavailable':module.state;const stateLabel=unavailable?'Данные сейчас недоступны':module.stateLabel;item.className='evidence-progress__module';item.dataset.module=module.id;item.dataset.state=state;item.setAttribute('role','listitem');item.setAttribute('aria-label',module.label+': '+stateLabel);item.appendChild(classText('div',module.label,'evidence-progress__module-title'));item.appendChild(classText('div',stateLabel,'evidence-progress__state'));if(!unavailable&&module.state!=='unobserved'){const meter=document.createElement('progress');meter.className='evidence-progress__meter';meter.max=100;meter.value=module.mastery;meter.setAttribute('aria-label',module.label+': освоение '+module.mastery+'%');item.appendChild(meter);item.appendChild(classText('div','Освоение: '+module.mastery+'%','evidence-progress__metric'));item.appendChild(classText('div','Уверенность: '+module.confidence+'% · неопределённость: '+module.uncertainty+'%','evidence-progress__detail'));item.appendChild(classText('div','Свидетельств: '+module.evidenceCount,'evidence-progress__detail'))}else if(!unavailable)item.appendChild(classText('div','Свидетельств пока нет.','evidence-progress__detail'));list.appendChild(item)})
+  root.dataset.state=unavailable?'error':source==='offline'?'offline':'ready';list.replaceChildren();
+  progressModule.evidenceSummary(profile).forEach(function(module){
+    const evidence=profile?.modules?.find((entry)=>entry.id===module.id);
+    const independent=Math.max(0,Math.floor(Number(evidence?.independentEvidenceCount)||0));
+    const assisted=Math.max(0,Math.floor(Number(evidence?.assistedEvidenceCount)||0));
+    const state=unavailable?'unavailable':module.state;
+    const stateLabel=unavailable?'Данные сейчас недоступны':independent>0
+      ?module.state==='established'?'Есть самостоятельные результаты':'Пока мало самостоятельных данных'
+      :assisted>0?'Практика с помощью':'Пока мало данных';
+    const item=document.createElement('li');item.className='evidence-progress__module';item.dataset.module=module.id;item.dataset.state=state;item.setAttribute('role','listitem');item.setAttribute('aria-label',module.label+': '+stateLabel);
+    item.append(classText('div',module.label,'evidence-progress__module-title'),classText('div',stateLabel,'evidence-progress__state'));
+    if(!unavailable&&module.state!=='unobserved'){
+      item.append(classText('div','Самостоятельно: '+independent+' · с помощью: '+assisted,'evidence-progress__detail'));
+      const details=document.createElement('details');details.className='evidence-progress__basis';details.append(text('summary','На чём основана оценка'));
+      if(independent>0){
+        details.append(classText('div',module.stateLabel+' Aisy. Это учебная оценка, а не балл ЕГЭ.','evidence-progress__detail'));
+        const meter=document.createElement('progress');meter.className='evidence-progress__meter';meter.max=100;meter.value=module.mastery;meter.setAttribute('aria-label',module.label+': освоение '+module.mastery+'%');
+        details.append(meter,classText('div','Освоение: '+module.mastery+'%','evidence-progress__metric'),classText('div','Уверенность: '+module.confidence+'% · неопределённость: '+module.uncertainty+'%','evidence-progress__detail'));
+      }else details.append(classText('div','Для оценки самостоятельного навыка нужны ответы без помощи. Практика с подсказками сохранена, но не подтверждает владение навыком.','evidence-progress__detail'));
+      details.append(classText('div','Свидетельств: '+module.evidenceCount,'evidence-progress__detail'));
+      item.append(details);
+    }else if(!unavailable)item.append(classText('div','После занятий здесь появятся результаты. Недостаток данных — не низкая оценка.','evidence-progress__detail'));
+    if(!unavailable&&module.id==='grammar'&&mission){
+      const summary=grammarMissionProjectionText(mission);
+      if(summary)item.append(classText('div',summary,'evidence-progress__detail'));
+    }
+    list.append(item);
+  });
 }
 function drawEgeMockDashboard(summary){
   const root=document.getElementById('ege_mock_dashboard');const score=document.getElementById('ege_mock_dashboard_summary');const forecast=document.getElementById('ege_mock_dashboard_forecast');if(!root||!score||!forecast)return;
@@ -109,35 +258,69 @@ function applyPreferredAdaptiveSessionDuration(){
   else if(custom)custom.value=String(preferred);
 }
 function applyAdaptiveDurationAccess(){const access=adaptiveAccessState;if(!access)return;const limited=access.tier==='free';const custom=document.getElementById('adaptive_session_custom');const preview=document.getElementById('adaptive_session_preview');const help=document.getElementById('adaptive_session_duration_help');document.querySelectorAll('input[name="adaptive_session_duration"]').forEach(function(input){if(limited)input.checked=false;input.disabled=limited});if(custom){custom.disabled=limited;custom.value=limited?'':custom.value}if(help)help.textContent=limited?'Новые занятия не входят в выданный доступ. Обратитесь к оператору, который выдал доступ.':'От 15 до 120 минут, шаг 5 минут. Начальное значение — сохранённое предпочтение.';if(preview)preview.disabled=limited}
-function drawAdaptiveAccess(access){if(!access)return;adaptiveAccessState=access;const limited=access.tier==='free';const presentation=presentPublicPlan(access);const panel=document.getElementById('adaptive_access');const title=document.getElementById('adaptive_access_title');const copy=document.getElementById('adaptive_access_copy');const paywall=document.getElementById('adaptive_paywall');const deep=document.getElementById('adaptive_deep_diagnostic_start');const report=document.getElementById('adaptive_detailed_report');const form=document.getElementById('adaptive_goal_form');if(panel){panel.dataset.tier=presentation.id}if(title)title.textContent=presentation.label;if(copy)copy.textContent=presentation.summary;if(deep)deep.hidden=limited||!(access.capabilities&&access.capabilities.deepDiagnostic);if(report){report.dataset.locked=String(limited||!(access.capabilities&&access.capabilities.detailedReports));report.textContent=!limited&&access.capabilities&&access.capabilities.detailedReports?'Открыть подробный отчёт':'Подробный отчёт · недоступен'}if(paywall)paywall.hidden=!limited;if(form)form.querySelectorAll('input,button').forEach(function(control){control.disabled=limited});applyAdaptiveDurationAccess()}
-function drawAdaptiveForecast(plan){
+function drawAdaptiveAccess(access){if(!access)return;adaptiveAccessState=access;const limited=access.tier==='free';const presentation=presentPublicPlan(access);const panel=document.getElementById('adaptive_access');const title=document.getElementById('adaptive_access_title');const copy=document.getElementById('adaptive_access_copy');const paywall=document.getElementById('adaptive_paywall');const deep=document.getElementById('adaptive_deep_diagnostic_start');const report=document.getElementById('adaptive_detailed_report');const form=document.getElementById('adaptive_goal_form');if(panel){panel.dataset.tier=presentation.id}if(title)title.textContent=presentation.label;if(copy)copy.textContent=presentation.summary;if(deep)deep.hidden=limited||!(access.capabilities&&access.capabilities.deepDiagnostic);if(report){report.dataset.locked=String(limited||!(access.capabilities&&access.capabilities.detailedReports));report.textContent=!limited&&access.capabilities&&access.capabilities.detailedReports?'Открыть подробный отчёт':'Подробный отчёт · недоступен'}if(paywall)paywall.hidden=!limited;if(form)form.querySelectorAll('input,select,button').forEach(function(control){control.disabled=limited});applyAdaptiveDurationAccess()}
+function refreshLearningGoalControls({showPreferences=true}={}){
+  const year=document.getElementById('adaptive_exam_year');const date=document.getElementById('adaptive_exam_date');const score=document.getElementById('adaptive_target_score');
+  if(year&&date){
+    const actualYear=planningDateYear(date.value);const selected=actualYear?String(actualYear):year.value;
+    const options=planningYearOptions({date:date.value,selectedYear:selected});
+    year.replaceChildren();const placeholder=text('option','Выбери год');placeholder.value='';year.appendChild(placeholder);
+    options.forEach(function(value){const option=text('option',String(value));option.value=String(value);year.appendChild(option)});
+    const other=text('option','Другой год — выберу в дате');other.value='other';year.appendChild(other);year.value=selected||'';
+    const bounds=planningDateForYear(date.value,selected);
+    if(bounds.min)date.min=bounds.min;else date.removeAttribute('min');if(bounds.max)date.max=bounds.max;else date.removeAttribute('max');
+  }
+  document.querySelectorAll('[data-goal-score]').forEach(function(button){button.setAttribute('aria-pressed',String(Boolean(score&&score.value!==''&&Number(score.value)===Number(button.dataset.goalScore))))});
+  const help=document.getElementById('adaptive_weekly_time_help');if(help)help.textContent=weeklyTimeLabel(document.getElementById('adaptive_weekly_minutes')?.value)||'Укажи время, которое можешь выделить на подготовку.';
+  const grade=document.getElementById('adaptive_goal_grade');if(grade){const preferences=showPreferences?profileModule.studyPreferences(S&&S.learnerPreferences):null;grade.textContent=preferences?.schoolGrade?preferences.schoolGrade+' класс. Уровень английского определяем по твоим ответам.':'Класс можно указать в Профиле. Уровень английского определяем по твоим ответам.'}
+}
+function bindLearningGoalControls(){
+  const form=document.getElementById('adaptive_goal_form');if(!form)return;refreshLearningGoalControls();if(form.dataset.goalSettingsBound)return;form.dataset.goalSettingsBound='true';
+  form.addEventListener('input',function(event){if(event.target.id!=='adaptive_exam_year')refreshLearningGoalControls()});
+  const year=document.getElementById('adaptive_exam_year');const date=document.getElementById('adaptive_exam_date');
+  if(year&&date)year.addEventListener('change',function(){const bounds=planningDateForYear(date.value,year.value);date.value=year.value==='other'?'':bounds.date;delete form.dataset.pendingKey;const errors=document.getElementById('adaptive_goal_errors');if(errors)errors.textContent='';refreshLearningGoalControls();if(!date.value)date.focus()});
+  if(date)date.addEventListener('change',function(){refreshLearningGoalControls()});
+  form.addEventListener('click',function(event){
+    const preset=event.target.closest('[data-goal-score]');if(preset&&!preset.disabled){const score=document.getElementById('adaptive_target_score');if(score){score.value=String(targetScorePreset(preset.dataset.goalScore));score.dispatchEvent(new Event('input',{bubbles:true}));score.focus()}return}
+    if(event.target.closest('#adaptive_goal_profile'))nav('scr11',function(){document.getElementById('profile_school_grade')?.focus()});
+  });
+}
+function drawAdaptiveForecast(plan,profile=null,goal=null){
   const section=document.getElementById('adaptive_forecast');const range=document.getElementById('adaptive_forecast_range');const confidence=document.getElementById('adaptive_forecast_confidence');const allocation=document.getElementById('adaptive_weekly_allocation');const choices=document.getElementById('adaptive_plan_choices');if(!section||!range||!confidence||!allocation||!choices)return;
   if(!plan||!plan.forecast||!plan.allocation){section.hidden=true;allocation.replaceChildren();choices.replaceChildren();return}
-  section.hidden=false;const forecast=plan.forecast;
-  if(forecast.status==='exam_date_expired'){range.textContent='Дата экзамена уже наступила. Обновите дату цели, чтобы построить новый прогноз.';confidence.textContent='Прогноз баллов и недельное распределение не рассчитываются для прошедшей даты.';allocation.replaceChildren();choices.replaceChildren();choices.appendChild(text('div','Обновить дату экзамена в цели','adaptive-callout'));return}
-  range.textContent='Ориентир: '+plan.forecast.lowScore+'–'+plan.forecast.highScore+' баллов. Для цели нужно около '+forecast.requiredWeeklyMinutes+' минут в неделю.';
-  confidence.textContent='Уверенность прогноза '+forecast.confidence+'%. Это диапазон, а не обещание результата; расчёт уточняется по новым самостоятельным ответам.';
+  section.hidden=false;const disclaimer=document.getElementById('adaptive_forecast_disclaimer');
+  const presentation=presentLearningGoalForecast({forecast:plan.forecast,profile,goal});
+  range.textContent=presentation.lead;confidence.textContent=presentation.detail;if(disclaimer)disclaimer.textContent=presentation.disclaimer;
+  if(!presentation.showAllocation){allocation.replaceChildren();choices.replaceChildren();choices.hidden=false;choices.appendChild(text('div','Обновить дату для плана в цели','adaptive-callout'));return}
   allocation.replaceChildren();(plan.allocation.modules||[]).slice().sort(function(first,second){return second.percentage-first.percentage}).forEach(function(module){const reasons=Array.isArray(module.reasonCodes)?module.reasonCodes.map(function(code){return adaptiveReasonLabels[code]||code}).slice(0,2):[];const row=document.createElement('div');row.className='adaptive-allocation-row';row.appendChild(text('span',adaptiveModuleLabel(module.id)+(reasons.length?' — '+reasons.join(', '):''),'adaptive-allocation-row__copy'));row.appendChild(text('strong',module.percentage+'%','adaptive-allocation-row__value'));allocation.appendChild(row)});
-  choices.replaceChildren();(forecast.choices||[]).forEach(function(choice){let label='';if(choice.type==='increase_weekly_time')label=choice.constraintCode==='maximum_supported_weekly_time'?'Поставить '+choice.weeklyMinutes+' минут в неделю и скорректировать цель':'Увеличить время до '+choice.weeklyMinutes+' минут в неделю';else if(choice.type==='adjust_target_score')label='Скорректировать цель до '+choice.targetScore+' баллов';else if(choice.type==='update_exam_date')label='Выбрать новую дату экзамена';if(!label)return;const button=text('button',label);button.type='button';button.className='adaptive-action adaptive-action--quiet';button.addEventListener('click',function(){if(choice.type==='increase_weekly_time'){document.getElementById('adaptive_weekly_minutes').value=choice.weeklyMinutes;document.getElementById('adaptive_weekly_minutes').focus()}else if(choice.type==='adjust_target_score'){document.getElementById('adaptive_target_score').value=choice.targetScore;document.getElementById('adaptive_target_score').focus()}else document.getElementById('adaptive_exam_date').focus()});choices.appendChild(button)});
+  choices.replaceChildren();choices.hidden=true;
 }
 
 function adaptiveDiagnosticDue(payload){return Boolean(payload&&((payload.profile&&payload.profile.needsDiagnostic)||(payload.retention&&payload.retention.rediagnostic&&payload.retention.rediagnostic.due)))}
 
 function drawAdaptivePlan(payload){
+  adaptiveLatestOverview=payload;
   const root=document.getElementById('adaptive_plan');const summary=document.getElementById('adaptive_plan_summary');if(!root||!summary)return;
   const goal=payload&&payload.goal;const profile=payload&&payload.profile?payload.profile:{};
+  const composer=document.getElementById('adaptive_session_composer');if(composer)composer.hidden=!goal||profile.needsDiagnostic===true;
+  const goalNext=document.getElementById('adaptive_goal_next');if(goalNext)goalNext.hidden=!goal||profile.needsDiagnostic===true;
   drawAdaptiveAccess(payload&&payload.access);
   if(goal){document.getElementById('adaptive_target_score').value=goal.targetScore;document.getElementById('adaptive_exam_date').value=goal.examDate;document.getElementById('adaptive_weekly_minutes').value=goal.weeklyMinutes}
+  refreshLearningGoalControls();
   const observed=Math.max(0,Number(profile.evidenceCount)||0);const confidence=Math.max(0,Number(profile.confidence)||0);
   const skillCount=Array.isArray(profile.skills)&&profile.skills.length?profile.skills.length:21;const establishedSkillCount=Math.max(0,Math.min(skillCount,Number(profile.establishedSkillCount)||0));
   const modules=Array.isArray(profile.modules)?profile.modules.filter(function(module){return module.evidenceCount>0}).sort(function(first,second){return first.mastery-second.mastery}):[];
   const weakest=modules[0];const state=establishedSkillCount===skillCount&&!profile.preliminary?'Профиль подтверждён':'Профиль предварительный';
   const scheduled=Boolean(payload&&payload.retention&&payload.retention.rediagnostic&&payload.retention.rediagnostic.due&&!profile.needsDiagnostic);const diagnostic=profile.needsDiagnostic?' Нужна короткая диагностика для уточнения.':scheduled?' Пора обновить короткую диагностику; занятия остаются доступны.':'';
   const assisted=Number(profile.assistedEvidenceCount)>0&&establishedSkillCount<skillCount?' Результаты с подсказкой не подтверждают владение навыком.':'';
-  summary.textContent=state+' · подтверждено навыков: '+establishedSkillCount+' из '+skillCount+' · уверенность '+confidence+'% · данных: '+observed+'.'+(weakest?' Сейчас важнее всего: '+weakest.id+' ('+weakest.mastery+'%).':'')+assisted+diagnostic;
+  const confidenceCopy=Number(profile.independentEvidenceCount)>0?' · уверенность '+confidence+'%':' · пока мало самостоятельных данных';
+  const focusCopy=weakest?Number(weakest.independentEvidenceCount)>0
+    ?' Сейчас важнее всего: '+adaptiveModuleLabel(weakest.id)+' ('+weakest.mastery+'%).'
+    :' '+adaptiveModuleLabel(weakest.id)+': самостоятельный навык пока не оценён. Попробуй новое задание без подсказок.':'';
+  summary.textContent=state+' · подтверждено навыков: '+establishedSkillCount+' из '+skillCount+confidenceCopy+' · данных: '+observed+'.'+focusCopy+assisted+diagnostic;
   const focusNode=document.getElementById('adaptive_grammar_focus');const recommendation=payload&&payload.grammarRecommendation;const focus=recommendation&&recommendation.pointer;
   if(focusNode){focusNode.hidden=!focus;if(focus){const topic=GRAMMAR_CATALOG.topics[focus.topicId];const errorLabels={construction_choice:'выбор конструкции',word_or_verb_form:'форма слова или глагола',auxiliary:'вспомогательный глагол',agreement:'согласование',word_order:'порядок слов',negation_or_question:'отрицание или вопрос',confusion_pair:'пара похожих конструкций'};const pair=focus.confusionPair?' · '+focus.confusionPair.replace('__',' ↔ ').replaceAll('_',' '):'';const early=focus.earlyPractice?' · ранняя практика из-за близкого экзамена, без досрочного повышения стадии':'';focusNode.textContent='Точный фокус грамматики: '+(topic&&topic.n||'тема '+focus.topicId)+' · '+(errorLabels[focus.errorCode]||focus.errorCode)+pair+early}}
-  drawAdaptiveForecast(payload&&payload.plan);
+  drawAdaptiveForecast(payload&&payload.plan,profile,goal);
   const access=payload&&payload.access||adaptiveAccessState;const start=document.getElementById('adaptive_diagnostic_start');if(start)start.hidden=!adaptiveDiagnosticDue(payload)||!access||access.tier==='free'||!(access.capabilities&&access.capabilities.shortDiagnostic);
 }
 
@@ -156,6 +339,7 @@ function drawAdaptiveSession(session,{preview=false,execution=null,summary=null,
   if(!preview&&session&&session.status==='created'&&!execution)execution={version:'adaptive-execution-v1',revision:0,status:'created',currentBlockId:session.currentBlockId,completedBlockIds:[],readyToFinish:false,startedAt:null,completedAt:null};
   const list=document.getElementById('adaptive_session_blocks');const notice=document.getElementById('adaptive_session_notice');const create=document.getElementById('adaptive_session_create');const start=document.getElementById('adaptive_session_start');const previewButton=document.getElementById('adaptive_session_preview');const custom=document.getElementById('adaptive_session_custom');if(!list||!notice||!create||!start||!previewButton||!custom)return;
   list.replaceChildren();create.hidden=!preview;start.hidden=preview||!session;if(!preview&&session)start.disabled=false;
+  const art=document.getElementById('adaptive_session_art');if(art){const current=session?.blocks?.find(function(block){return block.id===(execution?.currentBlockId||session.currentBlockId)});const scene=summary?'progress-folder':execution?.readyToFinish?'thinking':current?.kind==='break'?'pause':preview||session?.status==='created'?'route-guide':null;art.hidden=!scene;if(scene)setIllustration(art,scene,{size:preview?'section':'small'})}
   if(!session){adaptiveSessionPreview=null;adaptiveCurrentSession=null;adaptiveCurrentExecution=null;previewButton.disabled=false;custom.disabled=false;document.querySelectorAll('input[name="adaptive_session_duration"]').forEach(function(input){input.disabled=false});
     if(summary){const actual=summary.actualMinutesComplete?summary.actualLearningMinutes+' мин фактически':'фактическое время известно не для всех блоков';const change=summary.planChange&&summary.planChange.changed?' План обновлён: ревизия '+summary.planChange.planRevisionBefore+' → '+summary.planChange.planRevisionAfter+'.':'';notice.textContent='Занятие завершено: '+summary.completedLearningBlocks+' учебных блоков, '+summary.plannedLearningMinutes+' мин по плану, '+actual+'.'+change+' '+(adaptiveResultText(result)||'Следующий шаг — новое персональное занятие.');(summary.completedWork||[]).forEach(function(work){const item=document.createElement('li');item.className='adaptive-session-block is-completed';item.appendChild(text('div','✓ '+(work.activityLabel||work.activityId)+' · '+work.plannedMinutes+' мин','adaptive-session-block__title'));const timing=work.actualMinutes==null?'точное время не получено':work.actualMinutes+' мин фактически';const context=adaptiveEvidenceContextLabels[work.evidenceContext]||work.evidenceContext||'контекст не указан';const quality=adaptiveEvidenceLabels[work.evidenceQuality]||work.evidenceQuality||'без оценки качества';item.appendChild(text('div',timing+' · '+context+' · '+quality,'adaptive-session-block__detail'));list.appendChild(item)})}
     else notice.textContent='Выберите время, чтобы составить занятие.';applyAdaptiveDurationAccess();return}
@@ -206,77 +390,203 @@ function bindAdaptiveSessionComposer(){
 
 async function resumeAdaptiveSession(authority){if(!adaptiveAuthorityCurrent(authority))return;try{await resumeAdaptiveExecution();if(!adaptiveAuthorityCurrent(authority))return;const result=await adaptiveGet('/api/v1/adaptive-learning/sessions/current',authority);drawAdaptiveSession(result.session,{execution:result.execution,summary:result.summary,result:adaptiveRuntimeSnapshot().lastResult})}catch(error){if(!adaptiveAuthorityCurrent(authority))return;if(Number(error&&error.status)===404){const last=adaptiveRuntimeSnapshot().lastResult;if(!adaptiveAuthorityCurrent(authority))return;drawAdaptiveSession(null,{summary:last&&last.summary,result:last})}else{const notice=document.getElementById('adaptive_session_notice');if(notice)notice.textContent=apiMessage(error,'request')}}}
 
+let adaptiveDiagnosticPayload=null,adaptiveDiagnosticBusy=false;
+let adaptiveDiagnosticTimer=null,adaptiveDiagnosticClock=null;
+let adaptiveDiagnosticReturn='scr1';
+function diagnosticNode(id){return document.getElementById('adaptive_diagnostic_'+id)}
+function diagnosticWorkspace(focused){
+  focused=Boolean(focused&&!adaptiveGoalEditIntent);
+  const route=document.getElementById('aisy-plan');if(route)route.dataset.diagnosticWorkspace=String(focused);
+  const back=diagnosticNode('back');if(back){back.hidden=!focused;back.textContent=adaptiveDiagnosticReturn==='scr10'?'Вернуться в Прогресс':adaptiveDiagnosticReturn==='scr11'?'Вернуться в Профиль':adaptiveDiagnosticReturn==='aisy-practice'?'Вернуться в Практику':'Вернуться на Сегодня'}
+}
+function diagnosticPending(){return readDiagnosticPending(localStorage,currentUser)}
+function diagnosticMessage(message){const notice=diagnosticNode('notice');if(notice)notice.textContent=message}
+function diagnosticRestoreMessage(error){return [402,403,429].includes(Number(error?.status))?adaptiveCommercialMessage(error):'Не удалось восстановить диагностику. Проверь сеть и повтори проверку сохранения. Продолжим после сверки с сервером.'}
+function diagnosticState(state,message){
+  const section=document.getElementById('adaptive_diagnostic');if(!section)return;
+  section.dataset.state=state;section.setAttribute('aria-busy',String(state==='sending'));
+  const locked=['sending','unknown'].includes(state);
+  const fieldset=diagnosticNode('question');if(fieldset)fieldset.disabled=locked;
+  const submit=diagnosticNode('form')?.querySelector('button[type="submit"]');if(submit){submit.disabled=locked;submit.textContent=state==='sending'?'Сохраняем…':'Ответить'}
+  ['start','complete'].forEach(function(id){const control=diagnosticNode(id);if(control)control.disabled=locked});
+  const deep=document.getElementById('adaptive_deep_diagnostic_start');if(deep)deep.disabled=locked;
+  const retry=diagnosticNode('retry');if(retry){retry.hidden=state!=='unknown';retry.disabled=state==='sending'}
+  if(locked){section.hidden=false;diagnosticWorkspace(true);const actions=diagnosticNode('start_actions');if(actions)actions.hidden=true;const entry=diagnosticNode('entry');if(entry)entry.hidden=true}
+  if(message)diagnosticMessage(message);
+}
+function renderDiagnosticFindings(payload){
+  const profile=payload?.profile||adaptiveLatestOverview?.profile||{};
+  const skills=Array.isArray(profile.skills)?profile.skills:[];
+  const observed=skills.filter(function(skill){return Number(skill.independentEvidenceCount)>0});
+  const strong=observed.filter(function(skill){return Number(skill.mastery)>=65}).sort((a,b)=>b.mastery-a.mastery).slice(0,2);
+  const gaps=observed.filter(function(skill){return Number(skill.mastery)<65}).sort((a,b)=>a.mastery-b.mastery).slice(0,2);
+  const findings=diagnosticNode('findings');if(findings){findings.replaceChildren();[
+    ['Что уже получилось',strong.length?strong.map(skill=>skill.label).join('; ')+'. Это первые самостоятельные свидетельства.':'В этой проверке пока не выделилась устойчивая сильная сторона. Следующие задания помогут уточнить картину.'],
+    ['Что потренировать',gaps.length?gaps.map(skill=>skill.label).join('; ')+'. План учтёт эти ответы при выборе практики.':'В проверенных навыках явный пробел пока не выделился. Проверим сохранение навыка в новых заданиях.'],
+  ].forEach(function([heading,copy]){findings.appendChild(text('dt',heading));findings.appendChild(text('dd',copy))})}
+  const answered=Number(payload?.diagnostic?.answeredItems)||Number(payload?.result?.answeredItems)||0;
+  const summary=diagnosticNode('result_summary');if(summary)summary.textContent='Сохранено ответов: '+answered+'. Они помогут выбрать следующие задания.';
+  const confidence=diagnosticNode('confidence');if(confidence)confidence.textContent=(profile.preliminary!==false?'Выводы пока предварительные: короткая выборка не подтверждает весь навык. ':'Профиль учитывает и другие сохранённые самостоятельные работы. ')+(skills.length>observed.length?'Часть навыков ещё не оценена — это не низкая оценка. ':'')+'Письмо и речь нужно проверить в собственных ответах. Это не уровень CEFR и не балл ЕГЭ.';
+  const next=diagnosticNode('next');if(next)next.textContent=adaptiveLatestOverview?.goal?'Перейти к занятию':'Настроить цель';
+}
+function diagnosticDeadline(){
+  clearTimeout(adaptiveDiagnosticTimer);adaptiveDiagnosticTimer=null;
+  const node=diagnosticNode('deadline');const diagnostic=adaptiveDiagnosticPayload?.diagnostic;
+  if(!node||!['in_progress','ready'].includes(diagnostic?.status)){if(node)node.hidden=true;return}
+  const expires=Date.parse(diagnostic.expiresAt);if(!Number.isFinite(expires)){node.hidden=true;return}
+  node.hidden=false;
+  const instant=adaptiveDiagnosticClock?adaptiveDiagnosticClock.server+Date.now()-adaptiveDiagnosticClock.local:Date.now();
+  const remaining=Math.max(0,Math.ceil((expires-instant)/1000));
+  node.textContent='До завершения попытки: '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+'. Подтверждённые ответы сохранены.';
+  if(!remaining){
+    if(!adaptiveDiagnosticBusy&&document.getElementById('aisy-plan')?.classList.contains('on'))void reconcileAdaptiveDiagnostic(false);
+    return;
+  }
+  adaptiveDiagnosticTimer=setTimeout(diagnosticDeadline,1000);
+}
 function drawAdaptiveDiagnostic(payload){
-  const section=document.getElementById('adaptive_diagnostic');const title=document.getElementById('adaptive_diagnostic_title');const start=document.getElementById('adaptive_diagnostic_start');const form=document.getElementById('adaptive_diagnostic_form');const fieldset=document.getElementById('adaptive_diagnostic_question');const prompt=document.getElementById('adaptive_diagnostic_prompt');const choices=document.getElementById('adaptive_diagnostic_choices');const audio=document.getElementById('adaptive_diagnostic_audio');const complete=document.getElementById('adaptive_diagnostic_complete');const notice=document.getElementById('adaptive_diagnostic_notice');const progress=document.getElementById('adaptive_diagnostic_progress');const label=document.getElementById('adaptive_diagnostic_progress_label');const timing=document.getElementById('adaptive_diagnostic_timing');
-  if(!section||!start||!form||!fieldset||!prompt||!choices||!audio||!complete||!notice||!progress||!label||!timing)return;
-  const diagnostic=payload&&payload.diagnostic;const item=payload&&payload.item;
-  if(!diagnostic){section.hidden=true;return}
-  const diagnosticDepth=diagnostic.depth==='deep'?'deep':'short';section.hidden=false;section.dataset.diagnosticId=diagnostic.id;section.dataset.itemId=item&&item.id||'';start.dataset.diagnosticDepth=diagnosticDepth;if(title)title.textContent=diagnosticDepth==='deep'?'Глубокая диагностика':'Короткая диагностика';
-  const maxItems=Math.max(1,Number(diagnostic.maxItems)||1);const estimatedMinutes=Math.max(1,Number(diagnostic.estimatedMinutes)||1);const deadlineMinutes=Math.max(1,Number(diagnostic.deadlineMinutes)||1);
-  progress.max=maxItems;progress.value=Math.max(0,Math.min(maxItems,Number(diagnostic.answeredItems)||0));label.textContent=progress.value+' из '+maxItems;
-  timing.textContent='Около '+estimatedMinutes+' минут · ответы сохраняются. Вернуться нужно в течение '+deadlineMinutes+' минут после старта.';
-  const expired=diagnostic.status==='expired';const scheduled=diagnostic.status==='scheduled';start.hidden=!(expired||scheduled);start.textContent=expired?'Начать диагностику заново · около '+estimatedMinutes+' минут':'Начать диагностику · около '+estimatedMinutes+' минут';
-  complete.hidden=diagnostic.status==='completed'||!diagnostic.canComplete;form.hidden=!item||diagnostic.status!=='in_progress';fieldset.disabled=form.hidden;
-  if(expired){notice.textContent='Время этой попытки истекло. Начните новую — незавершённые ответы не считаются результатом.';choices.replaceChildren();audio.hidden=true;return}
-  if(scheduled){notice.textContent='Пора коротко уточнить профиль: результат прошлого этапа устаревает через 4–6 недель.';choices.replaceChildren();audio.hidden=true;return}
-  if(diagnostic.status==='completed'){notice.textContent='Диагностика завершена. Профиль пока предварительный и будет уточняться по занятиям.';choices.replaceChildren();audio.hidden=true;return}
-  if(diagnostic.canComplete){notice.textContent='Данных достаточно для предварительного результата.';choices.replaceChildren();audio.hidden=true;return}
-  if(!item){notice.textContent='Загружаем следующий вопрос…';return}
-  prompt.textContent=item.prompt;choices.replaceChildren();
-  item.choices.forEach(function(choice,index){const option=document.createElement('label');option.className='aisy-choice adaptive-diagnostic-choice';const input=document.createElement('input');input.type='radio';input.name='adaptive_diagnostic_choice';input.value=choice.id;input.required=true;if(index===0)input.setAttribute('aria-describedby','adaptive_diagnostic_prompt');option.appendChild(input);option.appendChild(document.createTextNode(choice.label));choices.appendChild(option)});
-  audio.hidden=item.presentation!=='audio'||!item.speechText;audio.dataset.speechText=item.speechText||'';notice.textContent=(item.measurementNotice?item.measurementNotice+' ':'')+'Выберите один ответ. Подсказок и повторной попытки в диагностике нет.';
+  adaptiveDiagnosticPayload=payload;
+  const section=document.getElementById('adaptive_diagnostic');const title=diagnosticNode('title');const start=diagnosticNode('start');const form=diagnosticNode('form');const fieldset=diagnosticNode('question');const prompt=diagnosticNode('prompt');const choices=diagnosticNode('choices');const audio=diagnosticNode('audio');const complete=diagnosticNode('complete');const progress=diagnosticNode('progress');const label=diagnosticNode('progress_label');const timing=diagnosticNode('timing');
+  if(!section||!start||!form||!fieldset||!prompt||!choices||!audio||!complete||!progress||!label||!timing)return;
+  const diagnostic=payload?.diagnostic;const item=payload?.item;const status=diagnostic?.status;
+  const live=['in_progress','ready'].includes(status);const expired=status==='expired';const completed=status==='completed';
+  const depth=diagnostic?.depth==='deep'?'deep':'short';
+  const pending=diagnosticPending();
+  const state=live?'active':expired?'expired':completed?'result':'entry';
+  section.hidden=!diagnostic;section.dataset.diagnosticId=diagnostic?.id||'';section.dataset.itemId=item?.id||'';
+  section.dataset.illustrationMode=live?'quiet':'overview';
+  if(live||expired)diagnosticWorkspace(true);
+  const entry=diagnosticNode('entry');if(entry)entry.hidden=Boolean(live||expired||completed);
+  const startActions=diagnosticNode('start_actions');if(startActions)startActions.hidden=live||completed;
+  const allowed=adaptiveLatestOverview?.access||adaptiveAccessState;
+  start.hidden=live||completed||!allowed?.capabilities?.[depth==='deep'?'deepDiagnostic':'shortDiagnostic']||(!expired&&!adaptiveDiagnosticDue(adaptiveLatestOverview));
+  start.dataset.diagnosticDepth=depth;start.textContent=expired?'Начать новую попытку':'Начать короткую диагностику';
+  const deep=document.getElementById('adaptive_deep_diagnostic_start');if(deep)deep.hidden=live||expired||completed||!allowed?.capabilities?.deepDiagnostic;
+  const deepCopy=diagnosticNode('deep_copy');if(deepCopy)deepCopy.hidden=!deep||deep.hidden;
+  if(title)title.textContent=completed?'Диагностика завершена':expired?'Время попытки истекло':depth==='deep'?'Глубокая диагностика':'Короткая диагностика';
+  form.hidden=!item||status!=='in_progress';fieldset.disabled=form.hidden;complete.hidden=!live||!diagnostic?.canComplete;
+  const result=diagnosticNode('result');if(result)result.hidden=!completed;
+  progress.hidden=!live;const progressCaption=diagnosticNode('progress_caption');if(progressCaption)progressCaption.hidden=!live;
+  timing.hidden=!live;
+  if(live){const maxItems=Math.max(1,Number(diagnostic.maxItems)||1);progress.max=maxItems;progress.value=Math.max(0,Math.min(maxItems,Number(diagnostic.answeredItems)||0));label.textContent='Сохранено '+progress.value+' ответов · не больше '+maxItems;timing.textContent='Обычно около '+diagnostic.estimatedMinutes+' минут. Завершить нужно за '+diagnostic.deadlineMinutes+' минут после старта.'}
+  choices.replaceChildren();audio.hidden=true;
+  if(item&&!form.hidden){
+    prompt.textContent=item.prompt;
+    item.choices.forEach(function(choice){const option=document.createElement('label');option.className='aisy-choice adaptive-diagnostic-choice';const input=document.createElement('input');input.type='radio';input.name='adaptive_diagnostic_choice';input.value=choice.id;input.required=true;input.checked=pending?.kind==='answer'&&pending.diagnosticId===diagnostic.id&&pending.body.itemId===item.id&&pending.body.choiceId===choice.id;option.appendChild(input);option.appendChild(text('span',choice.label,'diagnostic-choice-copy'));choices.appendChild(option)});
+    audio.hidden=item.presentation!=='audio'||!item.speechText;audio.dataset.speechText=item.speechText||'';
+  }
+  diagnosticState(state);
+  diagnosticMessage(expired?'Незавершённая попытка не вошла в оценку навыков. Новая проверка начнётся с первого вопроса.':completed?'':diagnostic?.canComplete?'Ответов достаточно. Заверши проверку до окончания времени, чтобы сохранить результат.':item?(item.measurementNotice?item.measurementNotice+' ':'')+'Выбери один ответ. Подсказок и исправления после отправки нет.':status==='scheduled'?'Короткая диагностика поможет уточнить профиль и следующий шаг.':'');
+  if(completed)renderDiagnosticFindings(payload);
+  if(pending)diagnosticState('unknown',pending.kind==='answer'?'Выбор зафиксирован. Перед следующим вопросом нужно сверить сохранение с сервером.':'Исход отправки пока неизвестен. Проверим на сервере, сохранилась ли попытка.');
+  diagnosticDeadline();
 }
 
-function focusAdaptiveDiagnosticStep(){requestAnimationFrame(function(){const form=document.getElementById('adaptive_diagnostic_form');const answer=form&&!form.hidden?form.querySelector('input[name="adaptive_diagnostic_choice"]'):null;const complete=document.getElementById('adaptive_diagnostic_complete');const title=document.getElementById('adaptive_diagnostic_title');if(answer)answer.focus();else if(complete&&!complete.hidden)complete.focus();else if(title)title.focus()})}
+function focusAdaptiveDiagnosticStep(){requestAnimationFrame(function(){if(adaptiveGoalEditIntent)return;const form=diagnosticNode('form');const answer=form&&!form.hidden?form.querySelector('input[name="adaptive_diagnostic_choice"]:not(:disabled)'):null;const complete=diagnosticNode('complete');const title=diagnosticNode('title');const target=answer||complete&&!complete.hidden&&complete||title;if(target){target.focus();target.scrollIntoView({block:'nearest'})}})}
+async function readCurrentDiagnostic(authority){
+  const current=await boundedDiagnosticRequest(signal=>adaptiveBoundRequest(()=>apiGet('/api/v1/adaptive-learning/diagnostics/current',{...adaptiveOwnerHeaders(authority),signal}),authority));
+  const server=apiResponseServerTime(current);adaptiveDiagnosticClock={server:Number.isFinite(server)?server:Date.now(),local:Date.now()};
+  return current;
+}
+function acceptDiagnosticCurrent(current,authority){
+  const pending=readDiagnosticPending(localStorage,authority.owner);
+  if(diagnosticPendingDisposition(pending,current)==='settled')clearDiagnosticPending(localStorage,authority.owner,pending.key);
+  drawAdaptiveDiagnostic(current);
+}
 async function openAdaptiveDiagnostic(expectedOwner,canCommit=()=>true){
   const authority=captureAdaptiveAuthority();if(!authority||!sameAdaptiveOwner(authority,expectedOwner))return;
+  adaptiveGoalEditIntent=false;
   const payload=await adaptiveOverviewLoad;
-  if(!canCommit()||!adaptiveAuthorityCurrent(authority)||window.__sub?.features?.adaptive_learning!==true||!payload)return;
-  const form=document.getElementById('adaptive_diagnostic_form');const complete=document.getElementById('adaptive_diagnostic_complete');
-  const section=document.getElementById('adaptive_diagnostic');const start=document.getElementById('adaptive_diagnostic_start');
-  if(!section||!start||start.disabled)return;
-  if(!section.hidden&&((form&&!form.hidden)||(complete&&!complete.hidden))){focusAdaptiveDiagnosticStep();section.scrollIntoView({block:'start'});return}
-  const current=payload.currentDiagnostic?.diagnostic;const restart=current?.status==='expired';
-  if(!restart&&!adaptiveDiagnosticDue(payload))return;
-  const depth=restart&&current.depth==='deep'?'deep':'short';
-  if(!payload.access?.capabilities?.[depth==='deep'?'deepDiagnostic':'shortDiagnostic'])return;
-  section.hidden=false;start.hidden=false;start.dataset.diagnosticDepth=depth;
-  const title=document.getElementById('adaptive_diagnostic_title');if(title)title.textContent=depth==='deep'?'Глубокая диагностика':'Короткая диагностика';
-  section.scrollIntoView({block:'start'});start.click();
+  if(!canCommit()||!adaptiveAuthorityCurrent(authority)||window.__sub?.features?.adaptive_learning!==true||adaptiveGoalEditIntent)return;
+  diagnosticWorkspace(true);
+  if(!payload){diagnosticState('unknown',diagnosticNode('notice')?.textContent||'Не удалось восстановить диагностику. Проверь сеть и нажми «Проверить сохранение и продолжить».');return}
+  drawAdaptiveDiagnostic(payload.currentDiagnostic);
+  const entry=diagnosticNode('entry');if(entry&&!entry.hidden){const start=diagnosticNode('start');if(start&&!start.hidden){start.focus();entry.scrollIntoView({block:'start'})}}
+  else focusAdaptiveDiagnosticStep();
 }
-
+async function reconcileAdaptiveDiagnostic(retryPending){
+  const authority=captureAdaptiveAuthority();if(!authority||adaptiveDiagnosticBusy)return;
+  if(retryPending)adaptiveGoalEditIntent=false;
+  adaptiveDiagnosticBusy=true;diagnosticState('sending','Сверяем попытку с сервером…');
+  try{
+    const current=await readCurrentDiagnostic(authority);if(!adaptiveAuthorityCurrent(authority))return;
+    acceptDiagnosticCurrent(current,authority);
+    const pending=readDiagnosticPending(localStorage,authority.owner);
+    if(pending&&retryPending){adaptiveDiagnosticBusy=false;await sendDiagnosticOperation(pending,authority);return}
+    if(pending)diagnosticState('unknown','Сервер ещё не подтвердил отправку. Выбор сохранён на устройстве. Нажми «Проверить сохранение и продолжить»: повторится тот же запрос.');
+    else if(current.diagnostic?.status==='completed'){const refreshed=await boundedDiagnosticRequest(signal=>adaptiveBoundRequest(()=>apiGet('/api/v1/adaptive-learning/overview',{...adaptiveOwnerHeaders(authority),signal}),authority));drawAdaptivePlan(refreshed);drawAdaptiveDiagnostic(current)}
+  }catch(error){if(adaptiveAuthorityCurrent(authority))diagnosticState('unknown',diagnosticRestoreMessage(error))}
+  finally{if(adaptiveOwnerGenerationCurrent(authority))adaptiveDiagnosticBusy=false}
+}
+async function sendDiagnosticOperation(operation,authority){
+  if(!adaptiveAuthorityCurrent(authority)||adaptiveDiagnosticBusy)return;
+  adaptiveDiagnosticBusy=true;diagnosticWorkspace(true);diagnosticState('sending',operation.kind==='start'?'Начинаем диагностику…':operation.kind==='complete'?'Сохраняем результат…':'Сохраняем выбранный ответ…');
+  try{
+    const result=await boundedDiagnosticRequest(signal=>adaptiveBoundRequest(()=>apiPostIdempotent(operation.path,operation.body,operation.key,adaptiveOwnerHeader(authority),{signal}),authority));
+    if(!adaptiveAuthorityCurrent(authority))return;
+    clearDiagnosticPending(localStorage,authority.owner,operation.key);
+    const server=apiResponseServerTime(result);adaptiveDiagnosticClock={server:Number.isFinite(server)?server:Date.now(),local:Date.now()};
+    if(result.profile&&adaptiveLatestOverview)drawAdaptivePlan({...adaptiveLatestOverview,profile:result.profile,plan:null});
+    drawAdaptiveDiagnostic(result);
+    if(operation.kind==='complete'){
+      try{const refreshed=await boundedDiagnosticRequest(signal=>adaptiveBoundRequest(()=>apiGet('/api/v1/adaptive-learning/overview',{...adaptiveOwnerHeaders(authority),signal}),authority));drawAdaptivePlan(refreshed);drawAdaptiveDiagnostic(result)}catch(error){if(adaptiveAuthorityCurrent(authority))diagnosticMessage('Результат сохранён. План обновится при следующем подключении.')}
+    }
+    if(adaptiveAuthorityCurrent(authority))focusAdaptiveDiagnosticStep();
+  }catch(error){
+    if(!adaptiveAuthorityCurrent(authority))return;
+    if(error?.code==='DIAGNOSTIC_TIME_EXPIRED'){
+      clearDiagnosticPending(localStorage,authority.owner,operation.key);
+      drawAdaptiveDiagnostic({...adaptiveDiagnosticPayload,diagnostic:{...adaptiveDiagnosticPayload?.diagnostic,id:operation.diagnosticId,status:'expired',canComplete:false},item:null});
+    }else if([400,402,403,404,422,429].includes(Number(error?.status))){
+      clearDiagnosticPending(localStorage,authority.owner,operation.key);drawAdaptiveDiagnostic(adaptiveDiagnosticPayload);diagnosticMessage(adaptiveCommercialMessage(error));
+    }else{
+      diagnosticState('unknown','Связь прервалась или ответ сервера задержался. Отправленный выбор зафиксирован. Проверим сохранение перед следующим вопросом.');
+      adaptiveDiagnosticBusy=false;await reconcileAdaptiveDiagnostic(false);
+    }
+  }finally{if(adaptiveOwnerGenerationCurrent(authority))adaptiveDiagnosticBusy=false}
+}
+function prepareDiagnosticOperation(kind,body){
+  const authority=captureAdaptiveAuthority();if(!authority||adaptiveDiagnosticBusy)return;
+  adaptiveGoalEditIntent=false;
+  if(diagnosticPending()){void reconcileAdaptiveDiagnostic(true);return}
+  const diagnosticId=adaptiveDiagnosticPayload?.diagnostic?.id||'';
+  const path=kind==='start'?'/api/v1/adaptive-learning/diagnostics/start':'/api/v1/adaptive-learning/diagnostics/'+encodeURIComponent(diagnosticId)+(kind==='answer'?'/answers':'/complete');
+  try{const pending=saveDiagnosticPending(localStorage,authority.owner,{kind,body,path,diagnosticId,key:diagnosticIdempotencyKey(kind)});void sendDiagnosticOperation(pending,authority)}
+  catch(_){diagnosticMessage('Не удалось сохранить отправку на устройстве. Освободи место или разреши хранение данных сайта и повтори. Ответ не отправлен.')}
+}
 function bindAdaptiveDiagnostic(){
-  const section=document.getElementById('adaptive_diagnostic');const start=document.getElementById('adaptive_diagnostic_start');const deep=document.getElementById('adaptive_deep_diagnostic_start');const form=document.getElementById('adaptive_diagnostic_form');const complete=document.getElementById('adaptive_diagnostic_complete');const audio=document.getElementById('adaptive_diagnostic_audio');const notice=document.getElementById('adaptive_diagnostic_notice');if(!section||!start||!deep||!form||!complete||!audio||!notice||section.dataset.bound)return;
+  const section=document.getElementById('adaptive_diagnostic');const start=diagnosticNode('start');const deep=document.getElementById('adaptive_deep_diagnostic_start');const form=diagnosticNode('form');const complete=diagnosticNode('complete');const audio=diagnosticNode('audio');if(!section||!start||!deep||!form||!complete||!audio||section.dataset.bound)return;
   section.dataset.bound='true';
-  async function beginDiagnostic(button,depth){const authority=captureAdaptiveAuthority();if(!authority)return;button.disabled=true;notice.textContent=depth==='deep'?'Начинаем глубокую диагностику…':'Начинаем короткую диагностику…';const key=button.dataset.pendingKey||diagnosticIdempotencyKey(depth);button.dataset.pendingKey=key;try{const result=await adaptivePostIdempotent('/api/v1/adaptive-learning/diagnostics/start',depth==='deep'?{depth:'deep'}:{},key,authority);commitAdaptiveUi(authority,function(){delete button.dataset.pendingKey;drawAdaptiveDiagnostic(result);focusAdaptiveDiagnosticStep()})}catch(error){commitAdaptiveUi(authority,function(){notice.textContent=adaptiveCommercialMessage(error);if(String(error&&error.code)==='ADAPTIVE_PREMIUM_REQUIRED')showAdaptivePaywall(notice.textContent)})}finally{commitAdaptiveUi(authority,function(){button.disabled=false})}}
-  start.addEventListener('click',function(){beginDiagnostic(start,start.dataset.diagnosticDepth==='deep'?'deep':'short')});
-  deep.addEventListener('click',function(){beginDiagnostic(deep,'deep')});
-  form.addEventListener('change',function(){delete form.dataset.pendingKey});
-  form.addEventListener('submit',async function(event){event.preventDefault();const selected=form.querySelector('input[name="adaptive_diagnostic_choice"]:checked');if(!selected){notice.textContent='Выберите один ответ.';return}const authority=captureAdaptiveAuthority();if(!authority)return;const button=form.querySelector('button[type="submit"]');button.disabled=true;notice.textContent='Сохраняем ответ…';const key=form.dataset.pendingKey||diagnosticIdempotencyKey('answer');form.dataset.pendingKey=key;try{const result=await adaptivePostIdempotent('/api/v1/adaptive-learning/diagnostics/'+encodeURIComponent(section.dataset.diagnosticId)+'/answers',{itemId:section.dataset.itemId,choiceId:selected.value},key,authority);commitAdaptiveUi(authority,function(){delete form.dataset.pendingKey;drawAdaptiveDiagnostic(result);focusAdaptiveDiagnosticStep()})}catch(error){commitAdaptiveUi(authority,function(){notice.textContent=apiMessage(error,'request')})}finally{commitAdaptiveUi(authority,function(){button.disabled=false})}});
-  complete.addEventListener('click',async function(){const authority=captureAdaptiveAuthority();if(!authority)return;complete.disabled=true;notice.textContent='Собираем предварительный профиль…';const key=complete.dataset.pendingKey||diagnosticIdempotencyKey('complete');complete.dataset.pendingKey=key;try{const result=await adaptivePostIdempotent('/api/v1/adaptive-learning/diagnostics/'+encodeURIComponent(section.dataset.diagnosticId)+'/complete',{},key,authority);await loadAdaptiveOverview(authority);commitAdaptiveUi(authority,function(){delete complete.dataset.pendingKey;drawAdaptiveDiagnostic(result);focusAdaptiveDiagnosticStep()})}catch(error){commitAdaptiveUi(authority,function(){notice.textContent=apiMessage(error,'request')})}finally{commitAdaptiveUi(authority,function(){complete.disabled=false})}});
-  audio.addEventListener('click',function(){if(!audio.dataset.speechText||!window.speechSynthesis||!window.SpeechSynthesisUtterance){notice.textContent='Озвучка недоступна в этом браузере.';return}window.speechSynthesis.cancel();const utterance=new window.SpeechSynthesisUtterance(audio.dataset.speechText);utterance.lang='en-US';window.speechSynthesis.speak(utterance)});
+  start.addEventListener('click',function(){prepareDiagnosticOperation('start',start.dataset.diagnosticDepth==='deep'?{depth:'deep'}:{})});
+  deep.addEventListener('click',function(){prepareDiagnosticOperation('start',{depth:'deep'})});
+  form.addEventListener('submit',function(event){event.preventDefault();if(adaptiveDiagnosticBusy||diagnosticPending())return;const selected=form.querySelector('input[name="adaptive_diagnostic_choice"]:checked');if(!selected){diagnosticMessage('Выбери один ответ.');return}prepareDiagnosticOperation('answer',{itemId:section.dataset.itemId,choiceId:selected.value})});
+  complete.addEventListener('click',function(){prepareDiagnosticOperation('complete',{})});
+  diagnosticNode('retry')?.addEventListener('click',function(){void reconcileAdaptiveDiagnostic(true)});
+  diagnosticNode('back')?.addEventListener('click',function(){window.speechSynthesis?.cancel();diagnosticWorkspace(false);nav(adaptiveDiagnosticReturn)});
+  diagnosticNode('next')?.addEventListener('click',function(){diagnosticWorkspace(false);const destination=document.getElementById(adaptiveLatestOverview?.goal?'adaptive_session_composer':'adaptive_goal_form');if(!destination)return;destination.scrollIntoView({block:'start'});destination.querySelector('input,button')?.focus()});
+  document.getElementById('adaptive_goal_next')?.addEventListener('click',function(){const destination=document.getElementById('adaptive_session_composer');if(!destination||destination.hidden)return;destination.scrollIntoView({block:'start'});destination.querySelector('input,button')?.focus()});
+  audio.addEventListener('click',function(){if(!audio.dataset.speechText||!window.speechSynthesis||!window.SpeechSynthesisUtterance){diagnosticMessage('Озвучка недоступна в этом браузере.');return}window.speechSynthesis.cancel();const utterance=new window.SpeechSynthesisUtterance(audio.dataset.speechText);utterance.lang='en-US';window.speechSynthesis.speak(utterance)});
 }
-
 async function resumeAdaptiveDiagnostic(retention,authority){
   if(!adaptiveAuthorityCurrent(authority))return false;
   try{
-    const current=await adaptiveGet('/api/v1/adaptive-learning/diagnostics/current',authority);
-    if(!current.diagnostic&&retention&&retention.rediagnostic&&retention.rediagnostic.due){const scheduled={diagnostic:{id:'scheduled',status:'scheduled',estimatedMinutes:15,deadlineMinutes:20,answeredItems:0,maxItems:12,canComplete:false},item:null};drawAdaptiveDiagnostic(scheduled);return scheduled}
-    drawAdaptiveDiagnostic(current);return current;
+    const current=await readCurrentDiagnostic(authority);
+    acceptDiagnosticCurrent(current,authority);return current;
   }catch(error){
     if(!adaptiveAuthorityCurrent(authority))return false;
-    const message='Не удалось восстановить диагностику. Проверьте сеть и повторите попытку.';
-    const notice=document.getElementById('adaptive_diagnostic_notice');if(notice)notice.textContent=message;
-    const planNotice=document.getElementById('adaptive_goal_notice');if(planNotice)planNotice.textContent=message;
-    return false;
+    const message=diagnosticRestoreMessage(error);
+    diagnosticState('unknown',message);const notice=document.getElementById('adaptive_goal_notice');if(notice)notice.textContent=message;return false;
   }
 }
 
 function drawAdaptiveDetailedReport(payload){const report=payload&&payload.report;const root=document.getElementById('adaptive_report');const rows=document.getElementById('adaptive_report_rows');const orientation=document.getElementById('adaptive_orientation');const disclaimer=document.getElementById('adaptive_report_disclaimer');if(!report||!root||!rows||!orientation||!disclaimer)return;root.hidden=false;rows.replaceChildren();const guide=report.secondaryOrientation||{};const cefr=guide.cefr&&guide.cefr.range!=='insufficient_evidence'?guide.cefr.range:'пока недостаточно самостоятельных данных';orientation.textContent='Примерный языковой ориентир: CEFR '+cefr+'. Сессий в отчёте: '+report.totals.completedSessions+'.';(report.modules||[]).forEach(function(module){const row=document.createElement('tr');[['th',adaptiveModuleLabel(module.module)],['td',module.completedBlocks],['td',module.plannedMinutes],['td',module.independentEvidence],['td',module.assistedEvidence],['td',module.clientReportedEvidence]].forEach(function(cell,index){const node=text(cell[0],String(cell[1]));if(index===0)node.scope='row';row.appendChild(node)});rows.appendChild(row)});if(!(report.modules||[]).length){const row=document.createElement('tr');const cell=text('td','Завершите первое занятие — данные появятся здесь.');cell.colSpan=6;row.appendChild(cell);rows.appendChild(row)}disclaimer.textContent='Ориентир примерный и неофициальный: это не сертификат и не официальный результат экзамена.'}
 function clearAdaptivePrivateUi(authority=adaptiveViewAuthority){
   if(authority&&(!sameAdaptiveOwner(authority,adaptiveViewAuthority)||(Number.isSafeInteger(authority.viewToken)&&authority.viewToken!==adaptiveViewToken)))return false;
+  adaptiveLatestOverview=null;adaptiveGoalEditIntent=false;adaptiveDiagnosticBusy=false;adaptiveDiagnosticClock=null;clearTimeout(adaptiveDiagnosticTimer);diagnosticWorkspace(false);
   adaptiveAccessState=null;adaptiveSessionPreview=null;adaptiveCurrentSession=null;adaptiveCurrentExecution=null;
-  ['adaptive_target_score','adaptive_exam_date','adaptive_weekly_minutes'].forEach(function(id){const input=document.getElementById(id);if(input)input.value=''});
+  ['progress_narrative_art','progress_history_art','progress_draft_art','adaptive_session_art'].forEach(function(id){const art=document.getElementById(id);if(art){art.hidden=true;art.replaceChildren()}});
+  ['adaptive_target_score','adaptive_exam_date','adaptive_exam_year','adaptive_weekly_minutes'].forEach(function(id){const input=document.getElementById(id);if(input)input.value=''});
+  refreshLearningGoalControls({showPreferences:false});
   ['adaptive_access_title','adaptive_access_copy','adaptive_plan_summary','adaptive_grammar_focus','adaptive_goal_notice','adaptive_goal_errors','adaptive_report_notice'].forEach(function(id){const node=document.getElementById(id);if(node)node.textContent=''});
   const grammarFocus=document.getElementById('adaptive_grammar_focus');if(grammarFocus)grammarFocus.hidden=true;
   const access=document.getElementById('adaptive_access');if(access)delete access.dataset.tier;
@@ -295,27 +605,28 @@ function clearAdaptivePrivateUi(authority=adaptiveViewAuthority){
   const recoveryScreen=document.getElementById('scr10');if(recoveryScreen){delete recoveryScreen.dataset.adaptiveRecoverySkillId;delete recoveryScreen.dataset.adaptiveRecoveryRepeatId;delete recoveryScreen.dataset.adaptiveRecoveryTaskId}
   const root=document.getElementById('adaptive_plan');if(root)root.querySelectorAll('input,select,textarea,button').forEach(function(control){control.disabled=false;delete control.dataset.adaptiveReadonlyDisabled});
   drawProgressNarrative(null,{source:'unavailable'});drawEvidenceProgressSummary(null,{source:'unavailable',unavailable:true});drawEgeMockDashboard(null);setAdaptiveReadOnly(true);
+  ['p_streak','p_words'].forEach(function(id){const counter=document.getElementById(id);if(counter)counter.textContent='—'});
   adaptiveViewAuthority=null;adaptiveViewToken+=1;return true;
 }
 registerAuthorityReset(function(authority){clearAdaptivePrivateUi(authority)});
+registerAuthorityReset(function(authority){if(!writingHistory.reset(authority))return;document.getElementById('progress_draft_list')?.replaceChildren();selectProgressTab('skills')});
 function bindAdaptiveCommercial(){const button=document.getElementById('adaptive_detailed_report');const notice=document.getElementById('adaptive_report_notice');if(!button||!notice||button.dataset.bound)return;button.dataset.bound='true';button.addEventListener('click',async function(){const authority=captureAdaptiveAuthority();if(!authority)return;button.disabled=true;notice.textContent='Собираем подтверждённые результаты…';try{const payload=await adaptiveGet('/api/v1/adaptive-learning/reports/detailed',authority);commitAdaptiveUi(authority,function(){drawAdaptiveDetailedReport(payload);notice.textContent='Отчёт обновлён по последним завершённым занятиям.'})}catch(error){commitAdaptiveUi(authority,function(){notice.textContent=adaptiveCommercialMessage(error);if(String(error&&error.code)==='ADAPTIVE_PREMIUM_REQUIRED')showAdaptivePaywall(notice.textContent)})}finally{commitAdaptiveUi(authority,function(){button.disabled=false})}})}
 
 async function loadAdaptiveOverview(overviewAuthority=beginAdaptiveView()){
   if(!adaptiveAuthorityCurrent(overviewAuthority))return;
   const root=document.getElementById('adaptive_plan');const form=document.getElementById('adaptive_goal_form');const notice=document.getElementById('adaptive_goal_notice');const errors=document.getElementById('adaptive_goal_errors');if(!root||!form||!notice||!errors)return;
   const planEnabled=window.__sub?.features?.adaptive_learning===true;root.hidden=!planEnabled;
-  if(planEnabled){applyPreferredAdaptiveSessionDuration();bindAdaptiveDiagnostic();bindAdaptiveSessionComposer();bindAdaptiveCommercial()}
+  if(planEnabled){applyPreferredAdaptiveSessionDuration();bindLearningGoalControls();bindAdaptiveDiagnostic();bindAdaptiveSessionComposer();bindAdaptiveCommercial()}
   if(planEnabled&&!form.dataset.bound){
     form.dataset.bound='true';form.addEventListener('input',function(){delete form.dataset.pendingKey;errors.textContent=''});
-    form.addEventListener('submit',async function(event){event.preventDefault();if(!form.reportValidity()){errors.textContent='Проверьте целевой балл, дату экзамена и доступное время в неделю.';return}const button=form.querySelector('button[type="submit"]');button.disabled=true;errors.textContent='';notice.textContent='Сохраняем цель…';
-      const payload={targetExam:'ege_english',targetScore:Number(document.getElementById('adaptive_target_score').value),examDate:document.getElementById('adaptive_exam_date').value,weeklyMinutes:Number(document.getElementById('adaptive_weekly_minutes').value)};
+    form.addEventListener('submit',async function(event){event.preventDefault();if(!form.reportValidity()){errors.textContent='Проверь целевой балл, дату для плана и доступное время в неделю.';return}let payload;try{payload=learningGoalPayload({targetScore:document.getElementById('adaptive_target_score').value,examDate:document.getElementById('adaptive_exam_date').value,examYear:document.getElementById('adaptive_exam_year')?.value||'',weeklyMinutes:document.getElementById('adaptive_weekly_minutes').value})}catch(error){errors.textContent=error.message;return}const button=form.querySelector('button[type="submit"]');button.disabled=true;errors.textContent='';notice.textContent='Сохраняем цель…';
       const key=form.dataset.pendingKey||goalIdempotencyKey();form.dataset.pendingKey=key;const goalAuthority=captureAdaptiveAuthority();if(!goalAuthority)return;
       try{const saved=await adaptivePut('/api/v1/adaptive-learning/goal',payload,{'Idempotency-Key':key,'X-EasyBoost-Expected-Owner':goalAuthority.owner},goalAuthority);delete form.dataset.pendingKey;drawAdaptivePlan(saved);try{const previous=readAdaptiveOverviewCacheSnapshot(localStorage,goalAuthority.owner,Date.now(),goalAuthority.ownerGeneration);const refreshed=await adaptiveGet('/api/v1/adaptive-learning/overview',goalAuthority);drawProgressNarrative(refreshed,{previousProfile:cachedComparisonProfile(previous,refreshed.profile)});drawEvidenceProgressSummary(refreshed.profile);drawAdaptivePlan(refreshed);drawEgeMockDashboard(refreshed.egeMock);await writeAdaptiveOverviewCache(localStorage,goalAuthority.owner,refreshed,Date.now(),goalAuthority.ownerGeneration)}catch(_){}if(!adaptiveAuthorityCurrent(goalAuthority))return;notice.textContent='Цель сохранена.'}
       catch(error){if(!adaptiveAuthorityCurrent(goalAuthority))return;errors.textContent=adaptiveCommercialMessage(error);notice.textContent='';if(['ADAPTIVE_FREE_DEMO_USED','ADAPTIVE_BASE_REQUIRED'].includes(String(error&&error.code)))showAdaptivePaywall(errors.textContent)}finally{if(adaptiveAuthorityCurrent(goalAuthority))button.disabled=Boolean(adaptiveAccessState&&adaptiveAccessState.tier==='free')}
     });
   }
   const previousSnapshot=readAdaptiveOverviewCacheSnapshot(localStorage,overviewAuthority.owner,Date.now(),overviewAuthority.ownerGeneration);
-  try{const payload=await apiGet('/api/v1/adaptive-learning/overview',adaptiveOwnerHeaders(overviewAuthority));if(!adaptivePayloadOwned(payload,overviewAuthority))throw adaptiveOwnerError();drawProgressNarrative(payload,{previousProfile:cachedComparisonProfile(previousSnapshot,payload.profile)});drawEvidenceProgressSummary(payload.profile);drawEgeMockDashboard(payload.egeMock);await writeAdaptiveOverviewCache(localStorage,overviewAuthority.owner,payload,Date.now(),overviewAuthority.ownerGeneration);if(!adaptiveAuthorityCurrent(overviewAuthority))return;if(!planEnabled)return;setAdaptiveReadOnly(false);drawAdaptivePlan(payload);notice.textContent='';if(payload.goal){await resumeAdaptiveSession(overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority))return}else drawAdaptiveSession(null);const currentDiagnostic=await resumeAdaptiveDiagnostic(payload.retention,overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority)||!currentDiagnostic)return;return {...payload,currentDiagnostic}}catch(error){if(!adaptiveAuthorityCurrent(overviewAuthority))return;if(!apiCanUseOfflineFallback(error)){if(apiIsAuthorityFailure(error)){await invalidateLearningAuthority(overviewAuthority);return}await clearAdaptiveOverviewCache(localStorage,overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority))return;clearAdaptivePrivateUi(overviewAuthority);drawProgressNarrative(null,{source:'unavailable'});drawEvidenceProgressSummary(null,{source:'unavailable',unavailable:true});drawEgeMockDashboard(null);if(planEnabled){setAdaptiveReadOnly(true);notice.textContent='Сессия изменилась. Обновите страницу и войдите снова.'}return}const cached=previousSnapshot;if(cached){drawProgressNarrative(cached.payload,{source:'offline',previousProfile:cached.previousProfile||null});drawEvidenceProgressSummary(cached.payload.profile,{source:'offline',savedAt:cached.savedAt});drawEgeMockDashboard(cached.payload.egeMock);if(!planEnabled)return;drawAdaptivePlan(cached.payload);drawAdaptiveSession(null);drawAdaptiveDiagnostic(null);setAdaptiveReadOnly(true);notice.textContent='Показан последний сохранённый план только для просмотра. Чтобы изменить цель или начать занятие, восстановите сеть.'}else{clearAdaptivePrivateUi(overviewAuthority);drawProgressNarrative(null,{source:'unavailable'});drawEvidenceProgressSummary(null,{source:'unavailable',unavailable:true});drawEgeMockDashboard(null);if(planEnabled)notice.textContent='План сейчас недоступен онлайн. Сохранённого плана для просмотра нет.'}}
+  try{const payload=await apiGet('/api/v1/adaptive-learning/overview',adaptiveOwnerHeaders(overviewAuthority));if(!adaptivePayloadOwned(payload,overviewAuthority))throw adaptiveOwnerError();drawProgressNarrative(payload,{previousProfile:cachedComparisonProfile(previousSnapshot,payload.profile)});drawEvidenceProgressSummary(payload.profile);drawEgeMockDashboard(payload.egeMock);void adaptiveGet('/api/v1/grammar/missions/history?limit=1',overviewAuthority).then(function(page){if(adaptiveAuthorityCurrent(overviewAuthority))drawEvidenceProgressSummary(payload.profile,{mission:page?.items?.[0]||null})}).catch(function(){});await writeAdaptiveOverviewCache(localStorage,overviewAuthority.owner,payload,Date.now(),overviewAuthority.ownerGeneration);if(!adaptiveAuthorityCurrent(overviewAuthority))return;if(!planEnabled)return;setAdaptiveReadOnly(false);drawAdaptivePlan(payload);notice.textContent='';if(payload.goal){await resumeAdaptiveSession(overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority))return}else drawAdaptiveSession(null);const currentDiagnostic=await resumeAdaptiveDiagnostic(payload.retention,overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority)||!currentDiagnostic)return;return {...payload,currentDiagnostic}}catch(error){if(!adaptiveAuthorityCurrent(overviewAuthority))return;if(!apiCanUseOfflineFallback(error)){if(apiIsAuthorityFailure(error)){await invalidateLearningAuthority(overviewAuthority);return}await clearAdaptiveOverviewCache(localStorage,overviewAuthority);if(!adaptiveAuthorityCurrent(overviewAuthority))return;clearAdaptivePrivateUi(overviewAuthority);drawProgressNarrative(null,{source:'unavailable'});drawEvidenceProgressSummary(null,{source:'unavailable',unavailable:true});drawEgeMockDashboard(null);if(planEnabled){setAdaptiveReadOnly(true);notice.textContent='Сессия изменилась. Обновите страницу и войдите снова.'}return}const cached=previousSnapshot;if(cached){drawProgressNarrative(cached.payload,{source:'offline',previousProfile:cached.previousProfile||null});drawEvidenceProgressSummary(cached.payload.profile,{source:'offline',savedAt:cached.savedAt});drawEgeMockDashboard(cached.payload.egeMock);if(!planEnabled)return;drawAdaptivePlan(cached.payload);drawAdaptiveSession(null);drawAdaptiveDiagnostic(null);setAdaptiveReadOnly(true);notice.textContent='Показан последний сохранённый план только для просмотра. Чтобы изменить цель или начать занятие, восстановите сеть.'}else{clearAdaptivePrivateUi(overviewAuthority);drawProgressNarrative(null,{source:'unavailable'});drawEvidenceProgressSummary(null,{source:'unavailable',unavailable:true});drawEgeMockDashboard(null);if(planEnabled)notice.textContent='План сейчас недоступен онлайн. Сохранённого плана для просмотра нет.'}}
 }
 
 async function submitRepeat(repeat,input,button,notice){
@@ -357,8 +668,9 @@ async function renderRecoveryMap(){const root=document.getElementById('voice_rec
 
 syncAdaptivePlanEntries();
 registerStartHook(syncAdaptivePlanEntries);
-registerRouteHook(function(id){if(id==='scr10')renderProgress()});
+registerRouteHook(function(id,previous){adaptiveGoalEditIntent=false;if(id==='aisy-plan'&&['scr1','scr10','scr11','aisy-practice'].includes(previous))adaptiveDiagnosticReturn=previous;if(id==='scr10')renderProgress();else{writingHistory.deactivate();grammarHistoryController?.clear()}if(id==='aisy-plan')renderAdaptivePlan()});
 window.addEventListener('adaptive-recovery-launch',function(){renderRecoveryMap()});
-window.addEventListener('adaptive-goal-edit',function(){requestAnimationFrame(function(){const input=document.getElementById('adaptive_target_score');if(!input||input.closest('[hidden]'))return;input.focus();input.scrollIntoView({block:'center'})})});
+window.addEventListener('adaptive-goal-edit',function(){if(window.__sub?.features?.adaptive_learning!==true||!document.getElementById('aisy-plan')?.classList.contains('on'))return;adaptiveGoalEditIntent=true;diagnosticWorkspace(false);requestAnimationFrame(function(){const input=document.getElementById('adaptive_target_score');if(!input||input.closest('[hidden]'))return;input.focus();input.scrollIntoView({block:'center'})})});
 
-export {applyPreferredAdaptiveSessionDuration,drawAdaptiveDiagnostic,drawAdaptiveForecast,drawAdaptivePlan,drawAdaptiveSession,drawEgeMockDashboard,drawEvidenceProgressSummary,drawProgressNarrative,drawRecoveryMap,loadAdaptiveOverview,openAdaptiveDiagnostic,renderProgress,renderRecoveryMap};
+export {applyPreferredAdaptiveSessionDuration,drawAdaptiveDiagnostic,drawAdaptiveForecast,drawAdaptivePlan,drawAdaptiveSession,drawEgeMockDashboard,drawEvidenceProgressSummary,drawProgressNarrative,drawRecoveryMap,loadAdaptiveOverview,openAdaptiveDiagnostic,renderAdaptivePlan,renderProgress,renderRecoveryMap};
+export {selectProgressTab};

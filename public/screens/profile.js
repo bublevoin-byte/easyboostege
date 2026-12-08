@@ -1,3 +1,4 @@
+import {grammarMissionProjectionText} from '../grammar-mission-history.js';
 /*
  * Paper A Profile keeps identity, preferences, access, privacy and account actions in one
  * portrait-first hierarchy. Remote projections are committed only while the captured owner
@@ -11,6 +12,8 @@ import {
   save, setTxt,
 } from '../app.js';
 import { presentProfilePlan } from '../commercial-copy.js';
+import { setIllustration } from '../aisy-illustrations.js';
+import { clearAisyPasswordLink, refreshAisyPasswordLink } from '../aisy-password-auth.js';
 
 let profileGoal = null;
 let profileGoalAvailable = true;
@@ -34,9 +37,39 @@ function currentProfileAuthority() {
     ? { owner, ownerGeneration: generation } : null;
 }
 
+function currentPasswordBinding() {
+  const authority = currentProfileAuthority();
+  return TOKEN && authority ? { username: authority.owner, generation: authority.ownerGeneration } : null;
+}
+
 function profileAuthorityCurrent(authority) {
   return Boolean(authority && currentUser === authority.owner
     && window.EasyBoostSync?.ownerBoundGeneration?.(authority.owner) === authority.ownerGeneration);
+}
+
+// Profile owns its entry; opening it must not require loading Progress first.
+// nav uses the shared screen loader for the existing plan controller.
+function syncProfilePlanEntry() {
+  const entry = document.getElementById('profile_adaptive_plan');
+  if (!entry) return;
+  const enabled = window.__sub?.features?.adaptive_learning === true && Boolean(currentProfileAuthority());
+  entry.hidden = !enabled;
+  entry.disabled = !enabled;
+  if (entry.dataset.bound) return;
+  entry.dataset.bound = 'true';
+  entry.addEventListener('click', () => {
+    const authority = currentProfileAuthority();
+    const canOpen = () => profileAuthorityCurrent(authority)
+      && window.__sub?.features?.adaptive_learning === true;
+    if (!canOpen()) return;
+    nav('aisy-plan', () => {
+      if (!canOpen()) return;
+      const destination = document.getElementById('adaptive_plan_title');
+      if (!destination || destination.closest('[hidden]')) return;
+      destination.focus();
+      destination.scrollIntoView({ block: 'start' });
+    }, { beforeCommit: canOpen });
+  });
 }
 
 function normalizeProfileActionDialog() {
@@ -63,11 +96,16 @@ function resetProfileAction() {
 }
 
 function resetProfileAuthority(authority) {
+  if (!authority || sameProfileAuthority(authority, profileActionAuthority)) resetProfileAction();
   if (authority && !sameProfileAuthority(authority, profileGoalAuthority)) return false;
+  clearAisyPasswordLink(document.getElementById('profile_password_link'));
   profileGoal = null;
   profileGoalAvailable = false;
   profileGoalAuthority = null;
-  resetProfileAction();
+  const planEntry = document.getElementById('profile_adaptive_plan');
+  if (planEntry) { planEntry.hidden = true; planEntry.disabled = true; }
+  const mission = document.getElementById('pf_mission_summary');
+  if (mission) { mission.hidden = true; mission.textContent = ''; }
   drawStudySettings();
   return true;
 }
@@ -89,6 +127,15 @@ function drawStudySettings() {
   if (goalValue) goalValue.textContent = !goalEnabled ? 'План пока не включён' : !profileGoalAvailable
     ? 'Временно недоступна' : profileGoal
       ? 'Цель: ' + profileGoal.targetScore + '+' : 'Не настроена';
+  const date = profileGoal?.examDate;
+  setTxt('pf_goal_date', !goalEnabled || !profileGoalAvailable ? '' : date
+    ? 'Дата цели · ' + new Date(date + 'T12:00:00').toLocaleDateString('ru-RU', {
+      day: 'numeric', month: 'long', year: 'numeric',
+    }) : 'Дата цели пока не выбрана');
+  setTxt('pf_goal_time', profileGoalAvailable && goalEnabled && profileGoal?.weeklyMinutes
+    ? profileGoal.weeklyMinutes + ' мин в неделю · обычно по '
+      + preferences.preferredSessionMinutes + ' мин за занятие'
+    : 'Обычно по ' + preferences.preferredSessionMinutes + ' мин за занятие');
 }
 
 function bindThemePreferences() {
@@ -118,6 +165,7 @@ function bindStudySettings() {
   const form = document.getElementById('profile_preferences_form');
   const editGoal = document.getElementById('profile_goal_edit');
   const knownWords = document.getElementById('profile_known_words');
+  const achievements = document.getElementById('profile_achievements');
   const notice = document.getElementById('profile_preferences_notice');
   if (form && !form.dataset.bound) {
     form.dataset.bound = 'true';
@@ -146,7 +194,7 @@ function bindStudySettings() {
     editGoal.dataset.bound = 'true';
     editGoal.addEventListener('click', () => {
       if (window.__sub?.features?.adaptive_learning !== true) return;
-      nav('scr10', () => window.dispatchEvent(new CustomEvent('adaptive-goal-edit')));
+      nav('aisy-plan', () => window.dispatchEvent(new CustomEvent('adaptive-goal-edit')));
     });
   }
   if (knownWords && !knownWords.dataset.bound) {
@@ -154,6 +202,10 @@ function bindStudySettings() {
     knownWords.addEventListener('click', () => {
       nav('scr2', () => window.wShowKnown?.());
     });
+  }
+  if (achievements && !achievements.dataset.bound) {
+    achievements.dataset.bound = 'true';
+    achievements.addEventListener('click', () => { window.wShowAchievements?.(); });
   }
 }
 
@@ -248,7 +300,9 @@ function openProfileAction(kind, invoker) {
   const definition = PROFILE_ACTIONS[kind];
   const dialog = document.getElementById('profile_action_dialog');
   const authority = currentProfileAuthority();
-  if (!definition || !dialog || !authority) return;
+  if (!definition || !dialog || !TOKEN || !authority || dialog.open) return;
+  bindProfileActions();
+  if (invoker && !invoker.closest('#scr11')) document.body.appendChild(dialog);
   profileAction = kind;
   profileActionOperation += 1;
   profileActionAuthority = Object.freeze({ ...authority });
@@ -272,6 +326,17 @@ function openProfileAction(kind, invoker) {
 }
 
 async function downloadAccountExport(authority) {
+  const nativeExport = window.EasyBoostAndroidRuntime?.exportAccount;
+  if (nativeExport) {
+    try { return await nativeExport(authority.owner); }
+    catch (error) {
+      if (['OWNER_CHANGED', 'SESSION_REVOKED'].includes(error?.code)) {
+        if (profileAuthorityCurrent(authority)) await invalidateLearningAuthority(authority);
+        return false;
+      }
+      throw Object.assign(new Error('Не удалось сохранить файл. Повторите попытку.'), { code: 'ANDROID_EXPORT_FAILED' });
+    }
+  }
   const blob = await window.EasyBoostApi.getBlob('/api/v1/account/export', {
     headers: { 'X-EasyBoost-Expected-Owner': authority.owner },
   });
@@ -313,8 +378,10 @@ async function executeProfileAction() {
   try {
     if (action === 'export') {
       setProfileActionPending(true, 'Готовим файл с данными…');
-      if (await downloadAccountExport(authority) && profileOperationCurrent(operation, action, authority)) {
-        closeProfileAction({ force: true });
+      const saved = await downloadAccountExport(authority);
+      if (profileOperationCurrent(operation, action, authority)) {
+        if (saved) closeProfileAction({ force: true });
+        else status.textContent = 'Сохранение отменено.';
       }
       return;
     }
@@ -324,6 +391,7 @@ async function executeProfileAction() {
       return;
     }
     setProfileActionPending(true, 'Удаляем аккаунт и локальные данные…');
+    let nativeDraftErased = true;
     const cleared = await window.EasyBoostSync?.deleteOwner(async (expectedOwner) => {
       const result = await window.EasyBoostApi.remove('/api/v1/account', {
         confirmation: 'DELETE', owner: expectedOwner,
@@ -335,8 +403,13 @@ async function executeProfileAction() {
           code: 'OWNER_CHANGED', status: 409,
         });
       }
+      nativeDraftErased = result?.nativeReadingDraftErased !== false;
       return result;
     });
+    if (cleared === true && !nativeDraftErased) {
+      showAccountGlobalNoticeWhenSafe('Аккаунт удалён. Android не подтвердил очистку локального черновика.');
+      return;
+    }
     if (cleared !== true) {
       if (cleared?.code === 'GRAMMAR_MASTERY_QUEUE_WRITE_FAILED') {
         const warning = 'Аккаунт удалён на сервере, но часть локальных данных не очищена. Закройте приложение и повторите очистку в поддерживаемом браузере.';
@@ -359,7 +432,7 @@ async function executeProfileAction() {
     window.location.reload();
   } catch (error) {
     if (profileOperationCurrent(operation, action, authority)) {
-      status.textContent = apiMessage(error, 'request');
+      status.textContent = error?.code === 'ANDROID_EXPORT_FAILED' ? error.message : apiMessage(error, 'request');
     }
   } finally {
     if (accept.isConnected && profileOperationCurrent(operation, action, authority)) {
@@ -470,7 +543,43 @@ async function loadAdaptiveGoal(authority) {
   }
 }
 
+async function loadProfileMission(authority) {
+  const anchor = document.getElementById('pf_goal_time');
+  if (!anchor || !authority) return;
+  let row = document.getElementById('pf_mission_summary');
+  if (!row) {
+    row = document.createElement('p'); row.id = 'pf_mission_summary';
+    row.className = 'profile-goal-card__date';
+    row.setAttribute('role', 'status'); anchor.after(row);
+  }
+  row.hidden = true; row.textContent = '';
+  try {
+    const payload = await apiGet('/api/v1/grammar/missions/history?limit=1', {
+      headers: { 'X-EasyBoost-Expected-Owner': authority.owner },
+    });
+    if (!profileAuthorityCurrent(authority)) return;
+    if (apiResponseOwner(payload) !== authority.owner) {
+      await invalidateLearningAuthority(authority); return;
+    }
+    const summary = payload?.items?.[0];
+    const copy = grammarMissionProjectionText(summary);
+    if (copy) { row.textContent = copy; row.hidden = false; }
+  } catch (error) {
+    if (profileAuthorityCurrent(authority) && apiIsAuthorityFailure(error)) {
+      await invalidateLearningAuthority(authority);
+    }
+  }
+}
+
 function renderProfile() {
+  const header = document.querySelector('#scr11 .paper-page-header');
+  if (header && !header.querySelector('[data-profile-art]')) {
+    const art = document.createElement('div');
+    art.className = 'secondary-art-host profile-overview-art';
+    art.dataset.profileArt = 'true';
+    setIllustration(art, 'access', { size: 'small' });
+    header.appendChild(art);
+  }
   const user = profileModule.displayName(window.__sub?.displayName || currentUser);
   setTxt('pf_ava', profileModule.initial(user));
   setTxt('pf_name', user);
@@ -488,8 +597,11 @@ function renderProfile() {
   }
   bindThemePreferences();
   bindStudySettings();
+  syncProfilePlanEntry();
   bindProfileActions();
+  void refreshAisyPasswordLink(document.getElementById('profile_password_link'), currentPasswordBinding);
   drawStudySettings();
+  void loadProfileMission(authority);
   if (SRV && TOKEN && authority) loadAdaptiveGoal(authority);
   runProfileHooks();
 }

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { bindResponseOwner, validateExpectedOwner } from '../middleware/expected-owner.js';
+import { bindResponseOwner, requireExpectedOwner, validateExpectedOwner } from '../middleware/expected-owner.js';
 
 import { SPEAKING_TASK1_CATALOG } from '../public/content/speaking/task1-v1.js';
 import { SPEAKING_TASK2_CATALOG } from '../public/content/speaking/task2-v1.js';
@@ -31,10 +31,17 @@ import {
   speakingCalibrationRubric,
 } from '../speaking/accent-calibration.js';
 import { buildSpeakingLearningReport } from '../speaking/learning-loop.js';
+import { SPEAKING_ESTIMATE_CLIENT } from '../public/speaking-estimate-contract.js';
+import { sendSpeakingAwareResult } from '../middleware/speaking-estimate-client.js';
 
 const emptyBodySchema = z.object({}).strict();
 const assignmentBodySchema = z.object({
   calibrationSetupId: z.string().uuid().optional(),
+  adaptiveAssignment: z.object({
+    sessionId: z.string().uuid(),
+    blockId: z.string().regex(/^asb_[0-9a-f]{16}_[0-9]{2}$/u),
+    expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  }).strict().optional(),
   targetedPractice: z.object({
     sourceAttemptId: z.number().int().positive(),
     reportRevision: z.string().max(80).regex(/^attempt\.[0-9]+\.[0-9]+$/u),
@@ -199,6 +206,8 @@ function catalogMismatchResponse(req, res, error) {
 
 export function createSpeakingRoutes({
   authentication, access, db, pronunciationAssessment = null,
+  assessmentMode = 'azure_pronunciation',
+  textEstimatesEnabled = false,
   pronunciationMaxAudioBytes = 10 * 1024 * 1024,
   pronunciationMaxAudioSeconds = 180,
   now = () => new Date(),
@@ -235,7 +244,7 @@ export function createSpeakingRoutes({
     try {
       const snapshot = await db.getSpeakingLearningReportSnapshot(req.user, { now: now() });
       res.setHeader('Cache-Control', 'no-store');
-      return res.json(buildSpeakingLearningReport(snapshot.attempts, {
+      return sendSpeakingAwareResult(req, res, buildSpeakingLearningReport(snapshot.attempts, {
         quota: snapshot.quota,
         activeAccentLocale: snapshot.accentProfile?.locale || null,
         now: snapshot.effectiveNow,
@@ -316,6 +325,9 @@ export function createSpeakingRoutes({
     if (typeof db.getSpeakingAccentProfile !== 'function') return null;
     const profile = await db.getSpeakingAccentProfile(username);
     if (profile) return profile;
+    // Transcription is language-level evidence, not an accent calibration. Keep
+    // absent preferences absent instead of inventing a learner accent profile.
+    if (assessmentMode === 'xai_transcript') return null;
     const pending = allowCalibration && calibrationSetupId
       && typeof db.getPendingSpeakingAccentCalibration === 'function'
       ? await db.getPendingSpeakingAccentCalibration(username) : null;
@@ -327,6 +339,7 @@ export function createSpeakingRoutes({
 
   async function sessionAcceptsAccent(username, session, locale) {
     if (session.accent_locale) return session.accent_locale === locale;
+    if (assessmentMode === 'xai_transcript') return locale === 'en-GB';
     if (typeof db.getSpeakingAccentProfile !== 'function'
       || typeof db.getPendingSpeakingAccentCalibration !== 'function') return false;
     if (!session.calibration_setup_id) return false;
@@ -447,7 +460,8 @@ export function createSpeakingRoutes({
         const assessment = reservation?.result?.assessment;
         const taskMatch = /^task([1-4]):/u.exec(String(reservation?.context_id || ''));
         if (reservation?.status !== 'finalized' || assessment?.status !== 'success'
-          || assessment?.isFinal !== true || !taskMatch || reservation.locale !== assessment.locale) {
+          || assessment?.isFinal !== true || assessment?.evidenceType === 'transcript_only'
+          || !taskMatch || reservation.locale !== assessment.locale) {
           const error = new Error('SPEAKING_ACCENT_CALIBRATION_EVIDENCE_INVALID');
           error.code = 'SPEAKING_ACCENT_CALIBRATION_EVIDENCE_INVALID';
           throw error;
@@ -520,17 +534,28 @@ export function createSpeakingRoutes({
   });
 
   function unavailableProviderStatus() {
+    if (assessmentMode === 'xai_transcript') return {
+      available: false, provider: 'xai-stt', evidenceType: 'transcript_only',
+      mode: 'xai_transcript', reason: 'provider_not_configured',
+    };
     return { available: false, provider: 'azure-speech', reason: 'provider_not_configured' };
   }
 
   router.get('/api/v1/speaking/pronunciation-assessments/status', auth, requireActiveSubscription, async (req, res, next) => {
     try {
       res.setHeader('Cache-Control', 'no-store');
-      if (pronunciationAssessment) return res.json(await pronunciationAssessment.status(req.user));
+      if (pronunciationAssessment) {
+        const status = await pronunciationAssessment.status(req.user);
+        return res.json({ ...status, provider: { ...status.provider,
+          ...(assessmentMode === 'xai_transcript' ? { textEstimatesEnabled: Boolean(textEstimatesEnabled) } : {}),
+        } });
+      }
       const quota = db.getSpeakingAssessmentQuota
         ? await db.getSpeakingAssessmentQuota(req.user, { now: now() })
         : { tier: 'base', periodStart: null, limitSeconds: 3_600, usedSeconds: 0, heldSeconds: 0, remainingSeconds: 3_600 };
-      return res.json({ provider: unavailableProviderStatus(), quota });
+      return res.json({ provider: { ...unavailableProviderStatus(),
+        ...(assessmentMode === 'xai_transcript' ? { textEstimatesEnabled: Boolean(textEstimatesEnabled) } : {}),
+      }, quota });
     } catch (error) {
       return next(error);
     }
@@ -540,6 +565,9 @@ export function createSpeakingRoutes({
     parseRouteHeaders, invalidParametersMessage, resolveContext, claimContext = null,
     handleRouteError = null, replayOnly = false,
   }) {
+    // Legacy clients coerce feedback-only null scores to zero. Negotiate before
+    // any provider dispatch, reservation or canonical replay reaches that UI.
+    if (assessmentMode === 'xai_transcript' && requireSpeakingFeedbackClient(req, res)) return undefined;
     const sessionId = sessionIdSchema.safeParse(req.params.sessionId);
     const idempotencyKey = pronunciationIdempotencySchema.safeParse(req.get('idempotency-key'));
     const locale = pronunciationLocaleSchema.safeParse(req.get('x-speech-locale'));
@@ -581,7 +609,7 @@ export function createSpeakingRoutes({
       const { assessmentClaimState: _claimState, assessmentBinding: _binding, ...publicContext } = context;
       if (!pronunciationAssessment) return replayOnly ? next() : res.status(503).json({ error: {
         code: 'SPEAKING_PRONUNCIATION_UNAVAILABLE',
-        message: 'Оценка произношения пока не подключена.', requestId: req.requestId,
+        message: 'Проверка записи пока не подключена.', requestId: req.requestId,
       } });
       const assessmentInput = {
         idempotencyKey: idempotencyKey.data,
@@ -595,6 +623,8 @@ export function createSpeakingRoutes({
         const result = typeof pronunciationAssessment.replay === 'function'
           ? await pronunciationAssessment.replay(req.user, assessmentInput) : null;
         if (!result) return next();
+        if (result.assessment?.evidenceType === 'transcript_only'
+          && requireSpeakingFeedbackClient(req, res)) return undefined;
         res.setHeader('Cache-Control', 'no-store');
         return res.json(result);
       }
@@ -604,7 +634,7 @@ export function createSpeakingRoutes({
       if (result.assessment?.status === 'unavailable' && result.billing?.assessmentId == null) {
         return res.status(503).json({ error: {
           code: 'SPEAKING_PRONUNCIATION_UNAVAILABLE',
-          message: 'Оценка произношения сейчас недоступна.', requestId: req.requestId,
+          message: 'Проверка записи сейчас недоступна.', requestId: req.requestId,
         } });
       }
       return res.json(result);
@@ -632,6 +662,17 @@ export function createSpeakingRoutes({
       }
       return next(error);
     }
+  }
+
+  function requireSpeakingFeedbackClient(req, res) {
+    const client = req.get('X-EasyBoost-Speaking-Feedback');
+    if (client === SPEAKING_ESTIMATE_CLIENT || (!textEstimatesEnabled && client === 'transcript-v1')) return false;
+    res.status(428).json({ error: {
+      code: 'SPEAKING_CLIENT_UPDATE_REQUIRED',
+      message: 'Для этой проверки нужна новая версия приложения. Запись пока остаётся на этом экране — её можно прослушать. Обнови приложение перед следующей записью.',
+      requestId: req.requestId,
+    } });
+    return true;
   }
 
   router.post(
@@ -756,7 +797,13 @@ export function createSpeakingRoutes({
   }) {
     router.post(basePath, auth, requireActiveSubscription, async (req, res, next) => {
       const parsed = assignmentBodySchema.safeParse(req.body || {});
-      if (!parsed.success) return validationError(req, res, 'Параметры задания выбирает сервер.');
+      if (!parsed.success || (parsed.data.adaptiveAssignment && (parsed.data.calibrationSetupId || parsed.data.targetedPractice))) {
+        return validationError(req, res, 'Параметры задания выбирает сервер.');
+      }
+      if (parsed.data.adaptiveAssignment) {
+        if (!requireExpectedOwner(req, res, { allowBearerWithoutExpected: false })) return;
+        bindResponseOwner(res, req.user);
+      }
       try {
         res.setHeader('Cache-Control', 'no-store');
         const accentProfile = await assignmentAccentProfile(
@@ -769,11 +816,27 @@ export function createSpeakingRoutes({
           accentProfile,
           calibrationSetupId: accentProfile ? null : parsed.data.calibrationSetupId,
           targetedPracticeRequest: parsed.data.targetedPractice || null,
+          adaptiveAssignment: parsed.data.adaptiveAssignment || null,
           now: now(),
         });
-        return res.status(201).json(response(session));
+        const assignment = response(session);
+        if (parsed.data.adaptiveAssignment && session.status === 'completed'
+          && basePath !== '/api/v1/speaking/task-1/sessions') {
+          const [attempt] = await db.getSpeakingLearningAttempts(req.user, {
+            completedSessionId: session.id, limit: 1,
+          });
+          if (attempt) assignment.adaptiveAssessmentAttemptId = attempt.attemptId;
+        }
+        return res.status(201).json(assignment);
       } catch (error) {
         if (subscriptionRequiredResponse(req, res, error)) return undefined;
+        if (error?.code === 'SPEAKING_ADAPTIVE_ASSIGNMENT_STALE') {
+          return res.status(409).json({ error: {
+            code: error.code,
+            message: 'Учебный блок изменился. Вернитесь к личному маршруту и откройте его снова.',
+            requestId: req.requestId,
+          } });
+        }
         if (error?.code === 'SPEAKING_TARGETED_PRACTICE_STALE') {
           return res.status(409).json({ error: {
             code: error.code,
@@ -915,7 +978,9 @@ export function createSpeakingRoutes({
             code: 'SPEAKING_FULL_CATALOG_REVISION_MISMATCH',
           });
         }
-        if (effectiveFullSpeakingAccentLocale(session) !== locale) {
+        if (effectiveFullSpeakingAccentLocale(session, {
+          transcriptOnly: assessmentMode === 'xai_transcript',
+        }) !== locale) {
           if (replayOnly) return null;
           res.status(409).json({ error: {
             code: 'SPEAKING_ACCENT_PROFILE_MISMATCH',
@@ -1025,7 +1090,7 @@ export function createSpeakingRoutes({
       const session = await db.assignFullSpeakingSession(req.user, {
         catalogs: fullCatalogs, accentProfile, now: now(),
       });
-      return res.status(201).json(fullResponse(session));
+      return sendSpeakingAwareResult(req, res, fullResponse(session), 201);
     } catch (error) {
       if (accentProfileRequired(req, res, error)) return undefined;
       if (fullSessionError(req, res, error)) return undefined;
@@ -1040,7 +1105,7 @@ export function createSpeakingRoutes({
       res.setHeader('Cache-Control', 'no-store');
       const session = await db.getFullSpeakingSession(req.user, sessionId.data);
       if (!session) return res.status(404).json({ error: { code: 'SPEAKING_FULL_SESSION_NOT_FOUND', message: 'Полный вариант не найден.' } });
-      return res.json(fullResponse(session));
+      return sendSpeakingAwareResult(req, res, fullResponse(session));
     } catch (error) {
       if (fullSessionError(req, res, error)) return undefined;
       return next(error);
@@ -1055,7 +1120,7 @@ export function createSpeakingRoutes({
       res.setHeader('Cache-Control', 'no-store');
       const session = await db.advanceFullSpeakingSessionStage(req.user, sessionId.data, { now: now() });
       if (!session) return res.status(404).json({ error: { code: 'SPEAKING_FULL_SESSION_NOT_FOUND', message: 'Полный вариант не найден.' } });
-      return res.json(fullResponse(session));
+      return sendSpeakingAwareResult(req, res, fullResponse(session));
     } catch (error) {
       if (fullSessionError(req, res, error)) return undefined;
       return next(error);
@@ -1073,7 +1138,7 @@ export function createSpeakingRoutes({
         req.user, sessionId.data, parsed.data, { now: now() },
       );
       if (!session) return res.status(404).json({ error: { code: 'SPEAKING_FULL_SESSION_NOT_FOUND', message: 'Полный вариант не найден.' } });
-      return res.json(fullResponse(session));
+      return sendSpeakingAwareResult(req, res, fullResponse(session));
     } catch (error) {
       if (fullSessionError(req, res, error)) return undefined;
       return next(error);
@@ -1091,7 +1156,7 @@ export function createSpeakingRoutes({
         req.user, sessionId.data, parsed.data.idempotencyKey, { now: now() },
       );
       if (!submitted) return res.status(404).json({ error: { code: 'SPEAKING_FULL_SESSION_NOT_FOUND', message: 'Полный вариант не найден.' } });
-      return res.json(submitted.result);
+      return sendSpeakingAwareResult(req, res, submitted.result);
     } catch (error) {
       if (fullSessionError(req, res, error)) return undefined;
       return next(error);
@@ -1099,6 +1164,7 @@ export function createSpeakingRoutes({
   });
 
   router.post('/api/v1/speaking/full-sessions/:sessionId/evaluation', auth, requireActiveSubscription, async (req, res, next) => {
+    if (assessmentMode === 'xai_transcript' && requireSpeakingFeedbackClient(req, res)) return undefined;
     const sessionId = sessionIdSchema.safeParse(req.params.sessionId);
     const parsed = fullEvaluationSchema.safeParse(req.body);
     if (!sessionId.success || !parsed.success) {
@@ -1113,7 +1179,9 @@ export function createSpeakingRoutes({
         code: 'SPEAKING_FULL_SESSION_NOT_FOUND', message: 'Полный вариант не найден.',
         requestId: req.requestId,
       } });
-      return res.json(evaluated.result);
+      if (evaluated.result?.assessment?.status === 'feedback_only'
+        && requireSpeakingFeedbackClient(req, res)) return undefined;
+      return sendSpeakingAwareResult(req, res, evaluated.result);
     } catch (error) {
       if (fullSessionError(req, res, error)) return undefined;
       return next(error);

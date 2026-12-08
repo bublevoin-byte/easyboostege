@@ -26,14 +26,16 @@ const FIRST_LOAD_ONLY = process.argv.includes('--first-load-only');
 // Раздел 4.2 спеки: код этих экранов приезжает по требованию, при первом переходе на него, и не
 // имеет права участвовать в первой загрузке — на этом держится её вес.
 const LAZY_SCREENS = [
-  'screens/listening.js', 'screens/reading.js',
+  'screens/words-runtime.js', 'screens/listening.js', 'screens/reading.js',
   'screens/writing.js', 'screens/speaking.js', 'screens/ege-mock.js',
 ];
 // Эти небольшие общие модули обязаны приехать сразу. Тяжёлый Grammar renderer/catalog остаётся
 // доступным на первом offline-переходе через install-cache service worker, но не разбирается на
 // каждой первой загрузке. Проверяются оба списка, чтобы offline closure и initial graph не
 // подменяли друг друга.
-const SHELL_SCREENS = ['screens/words.js', 'modules/grammar.js', 'modules/exam.js'];
+const SHELL_SCREENS = ['screens/words.js', 'modules/grammar.js', 'modules/exam.js', 'modules/listening.js'];
+const SMALL_SHELL_SCRIPT = 'grammar-mission-review-policy.js';
+const COMPRESSION_THRESHOLD_BYTES = 1024;
 // These capabilities remain reachable and offline-honest, but their implementation is below the
 // first learner screen. Keeping this list executable prevents a later static import from silently
 // making Practice, EGE, Asya or the heavy subject domains part of every session.
@@ -42,7 +44,7 @@ const LAZY_FIRST_LOAD_MODULES = [
   'screens/grammar.js', 'grammar-catalog.js', 'grammar-catalog-content.js',
   'screens/practice.js', 'modules/practice.js',
   'screens/ege-hub.js', 'modules/ege-hub.js',
-  'modules/reading.js', 'modules/listening.js', 'modules/writing.js',
+  'modules/reading.js', 'listening-pilot-v1.js', 'modules/writing.js',
   'modules/speaking.js',
   'screens/progress.js', 'modules/progress.js',
   'screens/profile.js', 'privacy.js',
@@ -75,7 +77,9 @@ async function servedScreenFiles() {
     if (!file) throw new Error(`Манифест сборки не знает, в какой файл попал ${screen}`);
     files.set(screen, `/${file}`);
   }
-  return { files, built: Boolean(modules) };
+  const smallScript = modules ? modules[SMALL_SHELL_SCRIPT] : SMALL_SHELL_SCRIPT;
+  if (!smallScript) throw new Error('Missing built Grammar Missions policy');
+  return { files, built: Boolean(modules), smallScript: `/${smallScript}` };
 }
 
 async function findAvailablePort() {
@@ -175,7 +179,7 @@ const COLLECTOR = `
 // себе все запросы страницы, и тогда `transferSize` равен нулю, `deliveryType` — `cache`, а
 // `encodedBodySize` показывает несжатый размер. Байт по сети в таком замере нет вообще, а запрос
 // чанка в нём не отличить от попадания в кэш.
-async function measureFirstLoad(browser, baseUrl) {
+async function measureFirstLoad(browser, baseUrl, smallScript) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   try {
     const page = await context.newPage();
@@ -207,8 +211,15 @@ async function measureFirstLoad(browser, baseUrl) {
       `gzip first-load probe received a non-success response: ${JSON.stringify(transfers)}`);
     assert.deepEqual(transfers.filter((transfer) => !['gzip', 'identity'].includes(transfer.encoding)), [],
       `gzip first-load probe received another encoding: ${JSON.stringify(transfers)}`);
-    assert.deepEqual(transfers.filter((transfer) => transfer.encoding === 'identity').map((transfer) => transfer.pathname),
-      ['/theme-prepaint.js'], 'only the sub-threshold classic prepaint script may remain identity encoded');
+    // The tiny shared Grammar Missions policy is preloaded by the receipt outbox and album.
+    // Express serves scripts smaller than 1 KiB without compression. Count those bytes too.
+    const uncompressedPaths = ['/theme-prepaint.js', smallScript];
+    const uncompressed = transfers.filter(({ encoding }) => encoding === 'identity');
+    assert.deepEqual(uncompressed.filter(({ pathname, bytes }) => (
+      !uncompressedPaths.includes(pathname) || bytes >= COMPRESSION_THRESHOLD_BYTES
+    )), [], 'only the identified shell scripts may remain identity encoded below the compression threshold');
+    assert.ok(uncompressed.some(({ pathname }) => pathname === '/theme-prepaint.js'),
+      'the classic prepaint script must be delivered at startup');
     assert.ok(transfers.some((transfer) => transfer.encoding === 'gzip'),
       'the initial module entry was not served with the requested gzip encoding');
     return {
@@ -292,9 +303,10 @@ async function measureAiLoadingState(browser, baseUrl, jwtSecret) {
       );
     });
     assert.equal(diagnostic.status, 201, `adaptive performance diagnostic failed: ${JSON.stringify(diagnostic.body)}`);
+    await page.locator('#aisy-shell-profile').click();
+    await page.locator('#scr11.on #profile_adaptive_plan').waitFor({ state: 'visible', timeout: 5_000 });
     const overviewStartedAt = Date.now();
-    await page.getByRole('navigation', { name: 'Основные разделы' })
-      .getByRole('button', { name: 'Прогресс', exact: true }).click();
+    await page.locator('#profile_adaptive_plan').click();
     await page.locator('#adaptive_forecast:not([hidden])').waitFor({ state: 'visible', timeout: 5_000 });
     await page.waitForFunction(() => document.querySelectorAll('#adaptive_weekly_allocation > div').length === 6);
     const adaptiveOverviewMs = Date.now() - overviewStartedAt;
@@ -322,11 +334,40 @@ async function measureAiLoadingState(browser, baseUrl, jwtSecret) {
     await page.getByRole('textbox', { name: 'Письменный ответ' })
       .fill(Array.from({ length: 105 }, (_, index) => `word${index + 1}`).join(' '));
 
-    const clickedAt = Date.now();
-    await page.getByRole('button', { name: 'Проверить с ИИ' }).click();
+    const evaluateButton = page.getByRole('button', { name: 'Проверить с ИИ' });
+    await evaluateButton.evaluate((button) => {
+      window.__writingLoadingTiming = { inputAt: null, observedFrameAt: null };
+      button.addEventListener('click', (event) => {
+        const timing = window.__writingLoadingTiming;
+        timing.inputAt = event.timeStamp;
+        const visible = () => {
+          const waiting = document.querySelector('#scr13.on');
+          if (!waiting?.getClientRects().length) return false;
+          const style = getComputedStyle(waiting);
+          return style.visibility !== 'hidden' && Number(style.opacity) > 0;
+        };
+        const observeFrame = () => {
+          if (visible()) requestAnimationFrame(() => {
+            if (visible()) timing.observedFrameAt = performance.now();
+            else if (performance.now() - timing.inputAt < 3000) requestAnimationFrame(observeFrame);
+          });
+          else if (performance.now() - timing.inputAt < 3000) requestAnimationFrame(observeFrame);
+        };
+        requestAnimationFrame(observeFrame);
+      }, { once: true, capture: true });
+    });
+    const driverStartedAt = Date.now();
+    await evaluateButton.click();
     await page.locator('#scr13.on').waitFor({ state: 'visible', timeout: 3_000 });
+    await page.waitForFunction(() => Number.isFinite(window.__writingLoadingTiming?.observedFrameAt), null, { timeout: 3_000 });
+    const loadingDelayMs = await page.evaluate(() => window.__writingLoadingTiming.observedFrameAt - window.__writingLoadingTiming.inputAt);
+    assert.ok(Number.isFinite(loadingDelayMs) && loadingDelayMs >= 0, 'the input timestamp and frame must share the browser clock');
+    // Playwright may wait for the preceding route animation before dispatching a
+    // click. event.timeStamp retains input-queue delay; two RAFs give the visible
+    // state a rendering opportunity before the second-frame observation.
+    console.log(`performance: вызов драйвера до наблюдения экрана ${Date.now() - driverStartedAt}ms; от input timestamp до второго видимого кадра ${loadingDelayMs.toFixed(1)}ms`);
     return {
-      loadingDelayMs: Date.now() - clickedAt,
+      loadingDelayMs,
       adaptiveOverviewMs,
       adaptivePreviewMs,
     };
@@ -392,8 +433,8 @@ async function run() {
     await page.addInitScript(COLLECTOR);
 
     // Первым делом — вес первой загрузки, на чистом контексте, пока ни один экран не открывали.
-    const { files: screenFiles, built } = await servedScreenFiles();
-    const firstLoad = await measureFirstLoad(browser, baseUrl);
+    const { files: screenFiles, built, smallScript } = await servedScreenFiles();
+    const firstLoad = await measureFirstLoad(browser, baseUrl, smallScript);
     const screensAtStart = [...LAZY_SCREENS, ...SHELL_SCREENS, ...LAZY_FIRST_LOAD_MODULES]
       .filter((screen) => firstLoad.requestedScripts.has(screenFiles.get(screen)));
 

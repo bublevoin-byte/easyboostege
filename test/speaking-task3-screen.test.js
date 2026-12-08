@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {englishTextHelpMarkup} from '../public/english-text-help.js';
 
 const rawSource = await fs.readFile(new URL('../public/screens/speaking.js', import.meta.url), 'utf8');
 const executableSource = `${rawSource
@@ -60,7 +61,7 @@ function harness({ recovered = null, restoreError = null, deferQuestion = false 
     SPEAKING_TASK1_CATALOG: { tasks: [{ id: 'speaking-pilot-v1.task1.one', revision: 1 }] },
     SPEAKING_TASK2_CATALOG: { tasks: [{ id: 'speaking-pilot-v1.task2.one', revision: 1 }] },
     SPEAKING_TASK3_CATALOG: { tasks: [{ id: session.task.id, revision: 1 }] },
-    registerRouteHook() {}, lPlayRaw() { return questionPlayback; }, lStop() {},
+    registerRouteHook() {}, lPlayRaw() { return questionPlayback; }, lStop() {}, closeReadingWordPopover() {},
     S: { spk: { t1: { n: 0 }, t2: { n: 0 }, t3: { n: 0 }, t4: { n: 0 } },
       ...(recovered ? { speakingTask3SessionId: recovered.id } : {}) },
     SRV: true, TOKEN: 'cookie-session', WBTN: 'width:100%;',
@@ -69,6 +70,7 @@ function harness({ recovered = null, restoreError = null, deferQuestion = false 
     apiPost: async () => ({}), apiPostBinary() {}, examModule: {}, generateAiContent() {}, save() {},
     setTxt(id, text) { const element = elements.get(id); if (element) element.textContent = text; },
     spSt() { return context.S.spk; }, spSync() {}, speakingModule, toast() {},
+    attachEnglishTextHelp() {},englishTextHelpMarkup,
     ui: { escapeHtml: (value) => String(value), animate() {}, AI_DISCLAIMER: '' }, wDeco: () => '',
     adaptiveRuntimeSnapshot: () => ({ active: null }), completeAdaptiveServerAttempt() {}, openAdaptivePlan() {},
     adaptiveSpeakingTask: (reference) => reference.includes(':2:')

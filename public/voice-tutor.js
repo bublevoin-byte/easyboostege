@@ -1,3 +1,4 @@
+import {setIllustration} from './aisy-illustrations.js';
 import { browserRealtimeTransport } from './realtime-transport.js';
 import {
   canStartVoiceTutor,
@@ -19,6 +20,7 @@ export {
 const browser = globalThis.window || globalThis;
 
 let currentSession = null;
+let currentSessionOwner = null;
 let returnFocus = null;
 let timerId = null;
 let mediaStream = null;
@@ -32,6 +34,7 @@ let reportSequence = 0;
 let reportOperation = null;
 let lastMinuteAnnounced = false;
 let currentSessionRecovery = null;
+let consentRecovery = null;
 const transientCaptions = [];
 const pendingSessionKeys = new Map();
 let runtime = {
@@ -257,7 +260,9 @@ function ensureSheet() {
     <div class="vtCapsule"><b id="voiceTutorSkill">Готовим контекст…</b><span id="voiceTutorPrompt"></span><span id="voiceTutorContext" class="vtContext" hidden></span></div>
     <div id="voiceTutorSources" class="vtSources" hidden></div>
     <div id="voiceTutorCaptions" class="vtCaptions" aria-live="polite" aria-atomic="false"></div>
-    <div id="voiceTutorStatus" class="vtStatus" data-state="connecting" role="status" aria-live="polite" aria-atomic="true" aria-busy="true"><span class="vtStatusSignal" aria-hidden="true"></span><div class="vtStatusCopy"><strong id="voiceTutorStateTitle">Подключение</strong><span id="voiceTutorState" class="vtState">Подключаем репетитора…</span></div></div>
+    <div class="vtPresence"><div id="voiceTutorIllustration"></div><div id="voiceTutorStatus" class="vtStatus" data-state="connecting" role="status" aria-live="polite" aria-atomic="true" aria-busy="true"><span class="vtStatusSignal" aria-hidden="true"></span><div class="vtStatusCopy"><strong id="voiceTutorStateTitle">Подключение</strong><span id="voiceTutorState" class="vtState">Подключаем репетитора…</span></div></div></div>
+    <p id="voiceTutorAvailability" class="asya-assistant__disclosure" hidden></p>
+    <div id="voiceTutorConsent" class="asya-assistant__consent-panel" hidden><p>После включения голос передаётся xAI. Aisy не сохраняет исходное аудио и полный текст разговора. <a href="/privacy.html" target="_blank" rel="noopener">Политика приватности</a></p><label class="asya-assistant__consent"><input id="voiceTutorConsentCheck" type="checkbox"><span>Разрешаю обработку голоса по текущей политике</span></label><button id="voiceTutorConsentSave" class="aisy-button aisy-button--secondary" type="button" disabled>Сохранить и вернуться к этой ошибке</button></div>
     <div class="vtControls"><button id="voiceTutorMic" class="vtMic" type="button" aria-label="Включить или выключить микрофон" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm-7-3a7 7 0 0 0 14 0M12 19v3M9 22h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="voiceTutorRetry" class="aisy-button aisy-button--secondary vtRetry" type="button" hidden>Повторить подключение</button><button id="voiceTutorUseText" class="aisy-button aisy-button--secondary vtUseText" type="button" hidden>Продолжить текстом</button></div>
     <form id="voiceTutorAnswer" class="vtAnswer" hidden><label for="voiceTutorInput">Ваш ответ репетитору</label><input id="voiceTutorInput" maxlength="200" autocomplete="off"><button type="submit" class="aisy-button">Продолжить</button></form>
     <div class="vtQuick" hidden><button id="voiceTutorClarify" class="aisy-button aisy-button--secondary" type="button">Уточнить вопросом</button><button id="voiceTutorExplainDifferently" class="aisy-button aisy-button--secondary" type="button">Объясни иначе</button></div>
@@ -266,9 +271,11 @@ function ensureSheet() {
   document.body.appendChild(sheet);
   sheet.querySelector('.vtBackdrop').addEventListener('click', finishVoiceTutor);
   document.getElementById('voiceTutorClose').addEventListener('click', finishVoiceTutor);
-  document.getElementById('voiceTutorFinish').addEventListener('click', finishVoiceTutor);
+  document.getElementById('voiceTutorFinish').addEventListener('click', finishRevisionRequired);
   document.getElementById('voiceTutorMic').addEventListener('click', toggleMicrophone);
   document.getElementById('voiceTutorRetry').addEventListener('click', retryVoiceTutor);
+  document.getElementById('voiceTutorConsentCheck')?.addEventListener('change', () => { document.getElementById('voiceTutorConsentSave').disabled = !document.getElementById('voiceTutorConsentCheck').checked; });
+  document.getElementById('voiceTutorConsentSave')?.addEventListener('click', saveVoiceTutorConsent);
   document.getElementById('voiceTutorUseText').addEventListener('click', () => switchToFallback('microphone_unavailable'));
   document.getElementById('voiceTutorAnswer').addEventListener('submit', submitTutorStep);
   document.getElementById('voiceTutorClarify').addEventListener('click', submitClarification);
@@ -300,6 +307,7 @@ function setVoiceTutorUiState(state, message, {
   if (!sheet) return;
   const normalized = Object.hasOwn(VOICE_TUTOR_UI_TITLES, state) ? state : 'idle';
   sheet.dataset.state = normalized;
+  setIllustration(browser.document.getElementById('voiceTutorIllustration'), {idle:'access',connecting:'thinking',recovering:'recovery',voice:'listen-portrait','text-fallback':'explain',quota:'access',complete:'progress-folder',error:'recovery'}[normalized], {size:'small'});
   sheet.setAttribute('aria-busy', String(busy));
   const panel = sheet.querySelector?.('.vtPanel');
   panel?.setAttribute('aria-busy', String(busy));
@@ -334,6 +342,27 @@ function isVoiceTutorQuota(value) {
 }
 
 function showVoiceTutorError(error, { allowRetry = error?.code === 'NETWORK_ERROR' || Boolean(currentSession?.session?.id) } = {}) {
+  if (error?.code === 'VOICE_TUTOR_REVISION_MISMATCH') {
+    sessionOperation += 1;
+    cancelInteraction();
+    browser.clearInterval(timerId);
+    timerId = null;
+    currentSessionRecovery = null;
+    fallbackPending = false;
+    if (currentSession) currentSession = { ...currentSession, nonce: null };
+    void stopMedia({ clean: true }).catch(() => {});
+    const answer = browser.document?.getElementById('voiceTutorAnswer');
+    const quick = browser.document?.querySelector?.('.vtQuick');
+    if (answer) answer.hidden = true;
+    if (quick) quick.hidden = true;
+    setVoiceTutorUiState('error', 'Разбор обновился. Заверши его и снова открой выбранную ошибку.');
+    return;
+  }
+  if (error?.code === 'PRIVACY_CONSENT_REQUIRED' && consentRecovery) {
+    browser.document.getElementById('voiceTutorConsent').hidden = false;
+    setVoiceTutorUiState('error', 'Подтвердите обработку голоса здесь. После сохранения вернёмся к выбранной ошибке.');
+    return;
+  }
   if (isVoiceTutorQuota(error)) {
     setVoiceTutorUiState('quota', api().messageFor(error));
     return;
@@ -342,6 +371,28 @@ function showVoiceTutorError(error, { allowRetry = error?.code === 'NETWORK_ERRO
     allowRetry,
     allowTextFallback: currentSession?.mode === 'voice' && Boolean(currentSession?.nonce),
   });
+}
+
+async function saveVoiceTutorConsent() {
+  const captured = consentRecovery, operation = sessionOperation;
+  const checkbox = browser.document.getElementById('voiceTutorConsentCheck');
+  if (!captured || !checkbox?.checked) return;
+  const valid = () => operationActive(operation) && consentRecovery === captured
+    && browser.EasyBoostSync?.currentOwnerBinding?.()?.username === captured.owner.username
+    && browser.EasyBoostSync?.currentOwnerBinding?.()?.generation === captured.owner.generation;
+  const button = browser.document.getElementById('voiceTutorConsentSave');
+  checkbox.disabled = true; button.disabled = true;
+  try {
+    const headers = { 'X-EasyBoost-Expected-Owner': captured.owner.username };
+    const current = await api().get('/api/v1/privacy/consent', { headers });
+    if (!valid() || api().responseOwner(current) !== captured.owner.username) return;
+    if (current.current_policy_version !== captured.policyVersion) throw new Error('Политика обновилась. Обновите доступность и подтвердите её ещё раз.');
+    const saved = await api().put('/api/v1/privacy/consent', { text_processing: current.text_processing === true, voice_processing: true }, headers);
+    if (!valid() || api().responseOwner(saved) !== captured.owner.username) return;
+    browser.document.getElementById('voiceTutorConsent').hidden = true;
+    await retryVoiceTutor();
+  } catch (error) { if (valid()) setVoiceTutorUiState('error', error.message || 'Не удалось сохранить согласие.', { allowRetry: true }); }
+  finally { if (valid()) { checkbox.disabled = false; button.disabled = !checkbox.checked; } }
 }
 
 function addCaption(value) {
@@ -365,6 +416,13 @@ function updateProfileAccess(result) {
 
 function statePrompt(session) {
   if (!session) return '';
+  if (currentSession?.capsule?.learning_mode === 'revision_required') {
+    if (session.state === 'diagnose') return 'Что в этом критерии или замечании пока непонятно?';
+    if (session.state === 'ended' && currentSession.capsule.source?.attempt_type === 'speaking') {
+      return 'Попробуй применить этот совет в следующей записи. Этот разбор не меняет выставленный балл.';
+    }
+    if (session.state === 'ended') return 'Теперь самостоятельно исправь свою работу и отправь её на новую проверку. Этот разбор не меняет выставленный балл.';
+  }
   if (session.state === 'diagnose') return 'Сначала уточним, почему выбран этот ответ.';
   if (session.state === 'explain') return currentSession.capsule.rule.explanation;
   if (session.state === 'micro_check') return currentSession.capsule.checks.micro_check.prompt;
@@ -386,12 +444,19 @@ function renderSession(result) {
   }
   text('voiceTutorQuota', quotaText(currentSession.voice_tutor));
   updateProfileAccess(currentSession);
-  const message = result.text_turn?.message || statePrompt(currentSession.session);
+  const revisionRequired = currentSession.capsule.learning_mode === 'revision_required';
+  const speakingRevision = revisionRequired && currentSession.capsule.source?.attempt_type === 'speaking';
+  const message = revisionRequired && currentSession.session.state === 'ended'
+    ? statePrompt(currentSession.session) : result.text_turn?.message || statePrompt(currentSession.session);
   addCaption(message);
   const terminal = ['resolved', 'fallback', 'ended'].includes(currentSession.session.state);
   const quotaExhausted = isVoiceTutorQuota(currentSession);
   const form = browser.document.getElementById('voiceTutorAnswer');
   if (form) form.hidden = currentSession.mode === 'voice' || terminal;
+  const submit = form?.querySelector?.('button[type="submit"]');
+  if (submit) submit.textContent = revisionRequired && currentSession.session.state === 'explain'
+    ? speakingRevision ? 'Завершить разбор' : 'Перейти к доработке' : 'Продолжить';
+  text('voiceTutorFinish', speakingRevision ? 'Закрыть разбор' : revisionRequired ? 'Вернуться к своей работе' : 'Завершить и вернуться в упражнение');
   const quick = browser.document.querySelector?.('.vtQuick');
   if (quick) quick.hidden = !(currentSession.mode === 'text' && ['diagnose', 'explain'].includes(currentSession.session.state));
   if (quotaExhausted) {
@@ -401,7 +466,7 @@ function renderSession(result) {
   } else if (currentSession.mode === 'voice') {
     setVoiceTutorUiState('voice', message, { allowTextFallback: !terminal });
   } else {
-    setVoiceTutorUiState('text-fallback', message);
+    setVoiceTutorUiState('text-fallback', [currentSession.voice_unavailable?.message, message].filter(Boolean).join(' '));
   }
 }
 
@@ -538,7 +603,7 @@ async function startMicrophone(operation = sessionOperation) {
       return;
     }
     mediaStream = stream;
-    connection.activate(stream);
+    await connection.activate(stream);
     browser.document.getElementById('voiceTutorMic')?.setAttribute('aria-pressed', 'true');
     setVoiceTutorUiState('voice', 'Голосовой репетитор подключён. Микрофон работает только в этой сессии.', {
       allowTextFallback: true,
@@ -737,6 +802,10 @@ function closeSheet({ clean = false } = {}) {
   const closing = stopMedia({ clean });
   transientCaptions.length = 0;
   text('voiceTutorCaptions', '');
+  const consentPanel = browser.document?.getElementById('voiceTutorConsent');
+  if (consentPanel) { consentPanel.hidden = true; const checkbox = browser.document.getElementById('voiceTutorConsentCheck'); if (checkbox) { checkbox.checked = false; checkbox.disabled = false; } const consentSave = browser.document.getElementById('voiceTutorConsentSave'); if (consentSave) consentSave.disabled = true; }
+  consentRecovery = null;
+  const availability = browser.document?.getElementById('voiceTutorAvailability'); if (availability) { availability.textContent = ''; availability.hidden = true; }
   const sources = browser.document?.getElementById('voiceTutorSources');
   if (sources) { sources.replaceChildren(); sources.hidden = true; }
   const sheet = browser.document?.getElementById('voiceTutorSheet');
@@ -748,6 +817,7 @@ function closeSheet({ clean = false } = {}) {
   }
   const focus = returnFocus;
   currentSession = null;
+  currentSessionOwner = null;
   currentSessionRecovery = null;
   fallbackPending = false;
   lastMinuteAnnounced = false;
@@ -764,6 +834,23 @@ export async function finishVoiceTutor() {
   }
 }
 
+async function finishRevisionRequired() {
+  const capsule = currentSession?.capsule;
+  const owner = currentSessionOwner;
+  const source = capsule?.source?.attempt_type;
+  const attemptId = Number(capsule?.source?.attempt_id);
+  const revision = capsule?.learning_mode === 'revision_required'
+    && source === 'writing' && Number.isSafeInteger(attemptId) && attemptId > 0 && owner;
+  const expectedOperation = sessionOperation + 1;
+  await finishVoiceTutor();
+  const activeOwner = browser.EasyBoostSync?.currentOwnerBinding?.();
+  if (!revision || sessionOperation !== expectedOperation
+    || activeOwner?.username !== owner.username || activeOwner?.generation !== owner.generation) return;
+  browser.document?.dispatchEvent?.(new browser.CustomEvent('asya:revision-required', {
+    detail: { source, attemptId, owner: { ...owner } },
+  }));
+}
+
 export async function openVoiceTutorError(buttonOrDetails, recoveryEnvelope = null) {
   ensureSheet();
   const details = buttonOrDetails?.dataset ? {
@@ -776,6 +863,8 @@ export async function openVoiceTutorError(buttonOrDetails, recoveryEnvelope = nu
         ? Number(buttonOrDetails.dataset.criterionIndex) : undefined }),
   } : buttonOrDetails;
   if (!canStartVoiceTutor() || !details) return;
+  const openingOwner = browser.EasyBoostSync?.currentOwnerBinding?.();
+  currentSessionOwner = openingOwner ? Object.freeze({ username: openingOwner.username, generation: openingOwner.generation }) : null;
   const operation = ++sessionOperation;
   cancelInteraction();
   cancelTutorReport();
@@ -786,6 +875,10 @@ export async function openVoiceTutorError(buttonOrDetails, recoveryEnvelope = nu
   sheet.classList.add('open');
   transientCaptions.length = 0;
   text('voiceTutorCaptions', '');
+  const consentPanel = browser.document?.getElementById('voiceTutorConsent');
+  if (consentPanel) { consentPanel.hidden = true; const checkbox = browser.document.getElementById('voiceTutorConsentCheck'); if (checkbox) { checkbox.checked = false; checkbox.disabled = false; } const consentSave = browser.document.getElementById('voiceTutorConsentSave'); if (consentSave) consentSave.disabled = true; }
+  consentRecovery = null;
+  const availability = browser.document?.getElementById('voiceTutorAvailability'); if (availability) { availability.textContent = ''; availability.hidden = true; }
   const sources = browser.document.getElementById('voiceTutorSources');
   if (sources) { sources.replaceChildren(); sources.hidden = true; }
   setTutorReportStatus('idle', '');
@@ -817,6 +910,18 @@ export async function openVoiceTutorError(buttonOrDetails, recoveryEnvelope = nu
       details: Object.freeze({ ...details }), fingerprint, key: createKey,
     });
     currentSessionRecovery = recovery;
+    const owner = browser.EasyBoostSync?.currentOwnerBinding?.();
+    if (owner && typeof api().get === 'function') {
+      const capability = await api().get('/api/v1/asya/capability', { headers: { 'X-EasyBoost-Expected-Owner': owner.username } });
+      if (!operationActive(operation)) return;
+      const currentOwner = browser.EasyBoostSync?.currentOwnerBinding?.();
+      if (currentOwner?.username !== owner.username || currentOwner?.generation !== owner.generation || api().responseOwner(capability) !== owner.username) throw new Error('OWNER_CHANGED');
+      const availability = browser.document.getElementById('voiceTutorAvailability');
+      if (availability) { availability.textContent = capability.reasons.map(reason => reason.message).join(' '); availability.hidden = !capability.reasons.length; }
+      consentRecovery = { owner, policyVersion: capability.policy_version };
+      if (capability.reasons.some(reason => reason.code === 'ASYA_STRICT_SESSION_ACTIVE')) throw new Error('Сначала завершите диагностику или пробный ЕГЭ.');
+      if (capability.consent_required) throw Object.assign(new Error('PRIVACY_CONSENT_REQUIRED'), { code: 'PRIVACY_CONSENT_REQUIRED' });
+    }
     let result = await postIdempotentWithNetworkRetry('/api/v1/voice-tutor/sessions', body, createKey, operation);
     if (!operationActive(operation)) {
       if (!pendingKeyClaimedByAnotherOperation(fingerprint, createKey, operation)) await finishCancelledSession(result);

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { normalizeVocabularyWord } from '../public/vocabulary-domain.js';
+import { ESSENTIAL_WORDS } from '../public/essential-word-dictionary.js';
+import {enqueueWordProgress,mergeWordProgressOutboxes,readWordProgressOutbox,readWordRewardChecks,recoverWordProgress} from '../public/word-progress-outbox.js';
+import { learningActivityPool, learningActivitySource, listeningActivityId, splitLearningActivityDuration } from '../public/learning-activity-contract.js';
 
 /*
  * Section 6.2 of the specification lists six operations that are online only:
@@ -17,13 +21,14 @@ import vm from 'node:vm';
 
 const apiSource = await fs.readFile(new URL('../public/api.js', import.meta.url), 'utf8');
 const syncSource = await fs.readFile(new URL('../public/sync.js', import.meta.url), 'utf8');
+const storeSource = await fs.readFile(new URL('../public/store.js', import.meta.url), 'utf8');
 const ownerIncarnationSource = await fs.readFile(new URL('../public/owner-incarnation.js', import.meta.url), 'utf8');
 const workerSource = await fs.readFile(new URL('../public/service-worker.js', import.meta.url), 'utf8');
 const frontendBuildSource = await fs.readFile(new URL('../scripts/build-frontend.js', import.meta.url), 'utf8');
 const readingPilotSource = await fs.readFile(new URL('../public/reading-pilot-v1.js', import.meta.url), 'utf8');
 const entrySource = await fs.readFile(new URL('../public/main.js', import.meta.url), 'utf8');
 const screenLoaderSource = await fs.readFile(new URL('../public/screens.js', import.meta.url), 'utf8');
-const appSource = await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+const appSource = (await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8')).replace(/\r\n/gu, '\n');
 const privacySource = await fs.readFile(new URL('../public/privacy.js', import.meta.url), 'utf8');
 const profileSource = await fs.readFile(new URL('../public/screens/profile.js', import.meta.url), 'utf8');
 const dictionaryLookupSource = appSource.match(
@@ -100,6 +105,7 @@ function createDictionaryLookup({ generate, owner = 'owner-a', ownerGeneration =
   };
   const requests = [];
   const context = vm.createContext({
+    normalizeVocabularyWord,EGE_WORDS:[],ESSENTIAL_WORDS,
     apiCanUseOfflineFallback: api.canUseOfflineFallback,
     apiIsAuthorityFailure: api.isAuthorityFailure,
     apiResponseOwner(result) { return result?.responseOwner || ''; },
@@ -434,7 +440,11 @@ test('word response-owner mismatch invalidates only its captured incarnation and
     const current = { owner: authority.owner, ownerGeneration: authority.ownerGeneration };
     const invalidations = [];
     const context = vm.createContext({
-      W_SYNC: new Map([[key, pending]]), W_SYNC_T: new Map([[key, 1]]),
+      W_SYNC: new Map([[key, pending]]), W_SYNC_T: new Map([[key, 1]]), W_SYNC_FLUSHING: new Set(),
+      navigator: { onLine: true }, S: {},
+      ordinaryProgress: (state) => state,
+      store: {loadLocal:()=>({wordProgressOutbox:enqueueWordProgress(null,authority,'word',{word:'word',stage:1})}), sync: { queueProgress: async () => true, flush() {} } },
+      mergeWordProgressOutboxes,readWordProgressOutbox,readWordRewardChecks,recoverWordProgress,
       wAuthorityKey(value) { return `${value.owner}\u0000${value.ownerGeneration}`; },
       wAuthorityCurrent(value) { return current.owner === value.owner && current.ownerGeneration === value.ownerGeneration; },
       apiPut() { return request.promise; },
@@ -620,13 +630,15 @@ function createDeferredBroadcastHub() {
 function createSync({
   online = false, failRequest = true, sharedValues = null, lockManager = createLockManager(),
   BroadcastChannel, failSetKey = null, failSetKeys = [], cacheNames = [], cacheStorage = null,
-  indexedDB = null,
+  indexedDB = null, postAttempt = null, postReadingFull = null, loadStore = false,
 } = {}) {
   const values = sharedValues || new Map();
   const cacheStore = new Set(cacheNames);
   const posts = [];
   let uuid = 500;
   const localStorage = {
+    get length() { return values.size; },
+    key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => {
       if (key === failSetKey || failSetKeys.includes(key)) throw new Error('quota exceeded');
@@ -646,8 +658,10 @@ function createSync({
     indexedDB,
     addEventListener() {},
     EasyBoostApi: {
-      async post(path, body) {
+      async post(path, body, headers) {
         posts.push({ path, body });
+        if (path === '/api/v1/module-attempts' && postAttempt) return postAttempt(body);
+        if (path === '/api/v1/reading/full-submissions' && postReadingFull) return postReadingFull(body, headers);
         if (failRequest) {
           const error = new Error('Нет подключения к интернету.');
           error.code = 'NETWORK_ERROR';
@@ -662,6 +676,7 @@ function createSync({
         }
         return { ok: true };
       },
+      responseOwner: (payload) => payload?.__owner || '',
     },
   };
   const context = vm.createContext({
@@ -676,9 +691,11 @@ function createSync({
     crypto: window.crypto,
     BroadcastChannel,
     indexedDB,
+    queueMicrotask,
   });
   vm.runInContext(ownerIncarnationSource, context);
   vm.runInContext(syncSource, context);
+  if (loadStore) vm.runInContext(storeSource, context);
   return { sync: window.EasyBoostSync, posts, values, window, cacheStore };
 }
 
@@ -779,6 +796,115 @@ test('server-owned Grammar and Writing progress are excluded from generic synchr
     path: '/api/v1/progress/modules',
     body: { owner: 'grammar-owner', modules: { words: { learned: 3 } } },
   }]);
+});
+
+test('new device-local reading listening and vocabulary runners never enter a progress POST or offline queue', async () => {
+  const runners = {
+    readingTrainingDraft: { answers: { 0: 0 }, sourceText: 'private reading response' },
+    listeningRunner: { stage: 2, answers: { 0: 0 }, playCounts: [1, 0, 0] },
+    listeningReviewHistory: [{ answers: [[1, 0, 2]] }],
+    listeningWorkflow: { runner: { answers: [[1, 0, 2]] } },
+    listeningCompletionOutbox: [{ evidence: { id: 'private-attempt' } }],
+    vocabularyRunner: { mode: 'translate', queue: ['apple'], input: 'private translation' },
+    wordProgressOutbox: { version: 1, owner: 'learner-a', ownerGeneration: 0, entries: [] },
+  };
+  for (const online of [false, true]) {
+    const active = createSync({ online, failRequest: false });
+    active.sync.setOwner('learner-a');
+    await active.sync.setBaseline({ words: { learned: 2 } });
+    assert.equal(await active.sync.saveProgress({ ...runners, vocabularyRunner: null }), true,
+      'a device-only update needs no network write even while offline');
+    assert.equal(active.posts.length, 0);
+    assert.equal(active.sync.hasPending(), false);
+    const progress = structuredClone({ ...runners, words: { learned: 3 } });
+    assert.equal(await active.sync.saveProgress(progress), online);
+    assert.deepEqual(progress, { ...runners, words: { learned: 3 } }, 'transport filtering cannot mutate local answers');
+    if (online) {
+      assert.deepEqual(JSON.parse(JSON.stringify(active.posts)), [{
+        path: '/api/v1/progress/modules', body: { owner: 'learner-a', modules: { words: { learned: 3 } } },
+      }]);
+    } else {
+      assert.equal(active.posts.length, 0);
+      const durable = JSON.parse(active.values.get('easyboost_pending_modules_v3'));
+      assert.deepEqual(durable.owners['learner-a'].modules, { words: { learned: 3 } },
+        'private responses must never be queued for a later upload');
+    }
+  }
+});
+
+test('Listening progress queues the durable aggregates even when an older tab supplies stale ones', async () => {
+  const active = createSync({ online: true, failRequest: false, loadStore: true });
+  const { sync, window, posts } = active;
+  const listeningSource = (await fs.readFile(new URL('../public/modules/listening.js', import.meta.url), 'utf8'))
+    .replace(/^import .*;\r?\n/mu, '');
+  vm.runInNewContext(listeningSource, {
+    window, learningActivityPool, learningActivitySource, listeningActivityId, splitLearningActivityDuration,
+  });
+  const store = window.EasyBoostStore;
+  const owner = { username: 'grammar-owner', generation: 0 };
+  sync.setOwner(owner.username);
+  const id = '00000000-0000-4000-8000-000000000022';
+  const runner = { schema: 'listening-runner-v1', kind: 'matching', owner, phase: 'question',
+    evidence: { id }, answers: [[1]], plays: [1] };
+  const commit = (proposal) => store.withListeningWorkflow(owner, (current, lockToken) =>
+    store.commitListeningWorkflow(owner, current.revision, proposal, lockToken));
+  assert.equal((await commit({ runner, progress: { lis: { done: 1 } }, pending: [] })).status, 'saved');
+  const completed = { ...runner, phase: 'result' };
+  const progress = {
+    lis: { done: 2, m: { ok: 0, tot: 0 }, tf: { ok: 0, tot: 0 }, iq: { ok: 2, tot: 7 } },
+    lisExam: { n: 1, last: 5, best: 5 },
+    listeningPilotHistory: { version: 1 },
+  };
+  const evidence = { id, module: 'listening', ownerBinding: owner };
+  assert.equal((await commit({ runner: completed, progress,
+    pending: [{ id, evidence, result: { score: 1, maxScore: 1, durationMs: 980 } }] })).status, 'saved');
+
+  await sync.setBaseline({ ...progress, prog: { read: 20, words: 61, listen: 0 } });
+  assert.equal(await sync.queueProgress(progress, { forceModules: Object.keys(progress), ownerBinding: owner }), true,
+    'startup can enqueue the durable aggregate even after adopting it as the baseline');
+  assert.equal(await sync.queueProgress({ lis: { done: 0 }, lisExam: { n: 0 }, listeningRunner: runner,
+    listeningReviewHistory: [completed], prog: { read: 75, words: 61, listen: 0 }, words: { learned: 3 } }), true);
+  const expected = { ...progress, prog: { listen: 29, read: 75 }, words: { learned: 3 } };
+  assert.deepEqual(JSON.parse(JSON.stringify(sync.pendingModules())), expected);
+  assert.equal(await sync.flush(), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ path: '/api/v1/progress/modules',
+    body: { owner: owner.username, modules: expected } }]);
+  assert.equal(store.readListeningWorkflow(owner).pending.length, 1, 'progress transport cannot acknowledge evidence');
+
+  active.values.set('easyboost_pending_modules_v3', JSON.stringify({ version: 3, owners: {
+    [owner.username]: { ownerGeneration: 0, queuedAt: 1, modules: { lis: { done: 1 }, listeningRunner: runner } },
+  } }));
+  assert.equal(await sync.flush(), true, 'an older queued aggregate can be safely replayed after reload');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts.at(-1))), { path: '/api/v1/progress/modules',
+    body: { owner: owner.username, modules: { lis: progress.lis, prog: { listen: 29 } } } });
+  assert.equal(sync.hasPending(), true, 'an unacknowledged result stays pending after its aggregate is sent');
+});
+
+test('a stale pending queue cannot reintroduce private runner data through flush or another save', async () => {
+  const runners = {
+    readingTrainingDraft: { answer: 'stale reading answer' },
+    listeningRunner: { answer: 'stale listening answer' },
+    listeningReviewHistory: [{ responses: 'private Listening answers' }],
+    vocabularyRunner: { input: 'stale translation' },
+    wordProgressOutbox: { version: 1, owner: 'learner-a', ownerGeneration: 0, entries: [] },
+  };
+  for (const operation of ['flush', 'save']) {
+    const active = createSync({ online: true, failRequest: false });
+    active.values.set('easyboost_pending_modules_v3', JSON.stringify({ version: 3, owners: {
+      'learner-a': { ownerGeneration: 0, queuedAt: 1, modules: { ...runners, words: { learned: 3 } } },
+    } }));
+    active.sync.setOwner('learner-a');
+    assert.deepEqual(active.sync.pendingModules(), { words: { learned: 3 } },
+      'startup consumers must never receive a private runner from the generic queue');
+    assert.equal(operation === 'flush'
+      ? await active.sync.flush()
+      : await active.sync.saveProgress({ words: { learned: 4 } }), true);
+    assert.deepEqual(JSON.parse(JSON.stringify(active.posts)), [{
+      path: '/api/v1/progress/modules',
+      body: { owner: 'learner-a', modules: { words: { learned: operation === 'flush' ? 3 : 4 } } },
+    }]);
+    assert.equal(active.sync.hasPending(), false, 'filtered stale private bytes cannot remain actionable work');
+  }
 });
 
 test('Grammar mastery event changed offline replays once and only for its owner', async () => {
@@ -1312,6 +1438,53 @@ test('account deletion purges the exact EGE owner continuation and immutable cac
   assert.deepEqual([...active.cacheStore], ['easyboost-static-keep']);
 });
 
+test('account deletion purges actual Listening archive entries only for the deleted owner generation', async () => {
+  const active = createSync({ online: true, failRequest: false, loadStore: true });
+  const archive = active.window.EasyBoostStore;
+  const learner = 'listening owner', other = 'other-owner';
+  const review = (username, generation, index) => ({
+    schema: 'listening-runner-v1', kind: 'matching', phase: 'result',
+    owner: { username, generation },
+    evidence: { id: '00000000-0000-4000-8000-' + String(index).padStart(12, '0') },
+    finishedAt: 100 + index,
+  });
+  const a = review(learner, 0, 1), b = review(other, 0, 2), future = review(learner, 1, 3);
+  active.sync.setOwner(learner);
+  assert.equal(archive.saveLocal(learner, { listeningReviewHistory: [a] }, 0), true);
+  assert.equal(archive.saveLocal(other, { listeningReviewHistory: [b] }, 0), true);
+  const storeWorkflow = (record) => {
+    active.sync.setOwner(record.owner.username);
+    return archive.withListeningWorkflow(record.owner, (current, lockToken) =>
+      archive.commitListeningWorkflow(record.owner, current.revision,
+        { runner: { ...record, phase: 'question' }, progress: {}, pending: [] }, lockToken));
+  };
+  assert.equal((await storeWorkflow(a)).status, 'saved');
+  assert.equal((await storeWorkflow(b)).status, 'saved');
+  active.sync.setOwner(learner);
+  const prefix = 'easyboost.listening-review.v1:';
+  const aKey = prefix + 'listening%20owner:0:' + a.evidence.id;
+  const bKey = prefix + 'other-owner:0:' + b.evidence.id;
+  const futureKey = prefix + 'listening%20owner:1:' + future.evidence.id;
+  active.values.set(futureKey, JSON.stringify(future));
+  const workflowPrefix = 'easyboost.listening-workflow.v1:';
+  const aWorkflow = workflowPrefix + 'listening%20owner:0';
+  const bWorkflow = workflowPrefix + 'other-owner:0';
+  const futureWorkflow = workflowPrefix + 'listening%20owner:1';
+  active.values.set(futureWorkflow, JSON.stringify({ version: 1, revision: 1, runner: future, progress: {}, pending: [] }));
+  assert.equal(active.values.has(aKey), true);
+  assert.equal(active.values.has(bKey), true);
+
+  assert.equal(await active.sync.deleteOwner(async () => {}), true);
+  assert.equal(active.values.has(aKey), false);
+  assert.equal(active.values.has(bKey), true);
+  assert.equal(active.values.has(futureKey), true);
+  assert.equal(active.values.has(aWorkflow), false);
+  assert.equal(active.values.has(bWorkflow), true);
+  assert.equal(active.values.has(futureWorkflow), true);
+  assert.equal(archive.loadLocal(learner, 0).listeningReviewHistory, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.loadLocal(other, 0).listeningReviewHistory)), [b]);
+});
+
 test('account deletion purges the exact Writing retry payload without loading the Writing chunk', async () => {
   const active = createSync({ online: true, failRequest: false });
   active.sync.setOwner('writing owner');
@@ -1746,6 +1919,47 @@ test('profile submit can durably queue preferences before its deferred network f
   assert.equal(posts.length, 0, 'durable queueing must not itself start the deferred network flush');
 });
 
+test('word outbox can force durable SRS after baseline recovery without forcing authority or local-only modules', async () => {
+  const { sync, posts } = createSync({ online: false, failRequest: false });
+  sync.setOwner('learner-a');
+  const state = { srs: { abroad: { n: 1, s: 1 } }, grammarMastery: { unsafe: true },
+    works: [{ unsafe: true }], wordProgressOutbox: { entries: [{ private: true }] } };
+  await sync.setBaseline(state);
+  assert.equal(await sync.queueProgress(state), false, 'baseline equality alone has no delta');
+  assert.equal(await sync.queueProgress(state, { forceModules: ['srs', 'grammarMastery', 'works', 'wordProgressOutbox'] }), true);
+  assert.deepEqual(sync.pendingModules(), { srs: state.srs });
+  assert.equal(posts.length, 0);
+  sync.setOwner('other-owner');
+  assert.deepEqual(JSON.parse(JSON.stringify(sync.pendingModules())), {});
+});
+
+test('Reading can durably keep absolute progress at baseline under the exact owner binding', async () => {
+  const { sync, posts } = createSync({ online: true, failRequest: false });
+  sync.setOwner('learner-a');
+  const state = { readingPilot: { completedSets: 3 }, personalWords: [{ word: 'bridge' }],
+    wstatus: { bridge: 'learn' }, personalWordTombstones: [] };
+  const forceModules = Object.keys(state);
+  await sync.setBaseline(state);
+  assert.equal(await sync.queueProgress(state, { forceModules, ownerBinding: { username: 'learner-a', generation: 1 } }), false);
+  assert.equal(sync.hasPending(), false);
+  assert.equal(await sync.queueProgress(state, { forceModules, ownerBinding: sync.currentOwnerBinding() }), true);
+  assert.deepEqual(sync.pendingModules(), state);
+  assert.deepEqual(posts, []);
+});
+
+test('a legacy pending full-reading draft cannot push a stale snapshot or server-owned full progress', async () => {
+  const { sync, values, posts } = createSync({ online: true, failRequest: false });
+  sync.setOwner('learner-a');
+  values.set('easyboost_pending_modules_v3', JSON.stringify({ version: 3, owners: { 'learner-a': {
+    ownerGeneration: 0, modules: { readingPilotDraft: { id: 'legacy-draft' }, readingFullProgress: { completedSections: 9 },
+      readingPilot: { completedSets: 2 } },
+  } } }));
+  assert.deepEqual(sync.pendingModules(), { readingPilot: { completedSets: 2 } });
+  assert.equal(await sync.flush(), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].body)), { owner: 'learner-a', modules: { readingPilot: { completedSets: 2 } } });
+  assert.deepEqual(sync.pendingModules(), {});
+});
+
 test('the learner preferences screen is lazy in initial JS but available on a first offline open', () => {
   assert.doesNotMatch(entrySource, /from '\.\/screens\/profile\.js'/u);
   assert.match(screenLoaderSource, /import\('\.\/screens\/profile\.js'\)/u);
@@ -1764,6 +1978,92 @@ test('a failed online attempt keeps the change queued rather than dropping it', 
   assert.equal(result, false);
   assert.equal(posts.length, 1, 'при onLine === true попытка делается');
   assert.equal(sync.hasPending(), true, 'сорвавшийся запрос не должен стоить ученику прогресса');
+});
+
+for (const status of [503, 200]) test(`progress HTTP ${status} cannot reorder absolute word updates across two tabs`, async () => {
+  const sharedValues = new Map(), lockManager = createLockManager();
+  const first = createSync({ online: true, failRequest: false, sharedValues, lockManager });
+  const second = createSync({ online: true, failRequest: false, sharedValues, lockManager });
+  first.sync.setOwner('learner-a');
+  second.sync.setOwner('learner-a');
+  const response = deferred(), started = deferred(), laterStarted = deferred(), later = deferred();
+  const posts = [];
+  first.window.EasyBoostApi.post = async (_path, body) => {
+    posts.push(body);
+    started.resolve();
+    return response.promise;
+  };
+  second.window.EasyBoostApi.post = async (_path, body) => {
+    posts.push(body);
+    laterStarted.resolve();
+    return later.promise;
+  };
+  const firstCard = { word: 'bridge' }, secondCard = { word: 'travel' };
+  const before = first.sync.saveProgress({ personalWords: [firstCard] });
+  await started.promise;
+  const latest = { personalWords: [firstCard, secondCard], personalWordTombstones: [] };
+  assert.equal(await second.sync.queueProgress(latest), true);
+  const after = second.sync.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(posts.length, 1, 'newer progress can be queued but cannot POST past an older write');
+  assert.deepEqual(second.sync.pendingModules(), latest);
+  if (status === 503) response.reject(Object.assign(new Error('temporary error'), { status }));
+  else response.resolve({ ok: true });
+  assert.equal(await before, status === 200);
+  await laterStarted.promise;
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[1])), { owner: 'learner-a', modules: latest });
+  assert.deepEqual(second.sync.pendingModules(), latest);
+  later.resolve({ ok: true });
+  assert.equal(await after, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.sync.pendingModules())), {});
+});
+
+test('a concurrent progress write does not copy an old queued value for another module', async () => {
+  const sharedValues = new Map(), lockManager = createLockManager();
+  const first = createSync({ online: false, failRequest: false, sharedValues, lockManager });
+  const second = createSync({ online: false, failRequest: false, sharedValues, lockManager });
+  first.sync.setOwner('learner-a');
+  second.sync.setOwner('learner-a');
+  assert.equal(await first.sync.queueProgress({ personalWords: [{ word: 'bridge' }] }), true);
+  const held = deferred(), ready = deferred();
+  const gate = lockManager.request('easyboost-owner-incarnation:global', { mode: 'exclusive' }, () => {
+    ready.resolve();
+    return held.promise;
+  });
+  await ready.promise;
+  const word = first.sync.queueProgress({ personalWords: [] });
+  const reading = second.sync.queueProgress({ readingPilot: { completedSets: 3 } });
+  held.resolve();
+  await gate;
+  assert.deepEqual(await Promise.all([word, reading]), [true, true]);
+  assert.deepEqual(first.sync.pendingModules(), { personalWords: [], readingPilot: { completedSets: 3 } });
+});
+
+test('a delayed progress error cannot revive another owner or swallow an explicit empty word list', async () => {
+  const active = createSync({ online: true, failRequest: false });
+  active.sync.setOwner('learner-a');
+  const started = deferred(), response = deferred();
+  const posts = [];
+  active.window.EasyBoostApi.post = async (_path, body) => {
+    posts.push(body);
+    if (posts.length === 1) { started.resolve(); return response.promise; }
+    return { ok: true };
+  };
+  await active.sync.setBaseline({ personalWords: [] });
+  const sending = active.sync.saveProgress({ personalWords: [{ word: 'bridge' }] });
+  await started.promise;
+  const removal = { personalWords: [], personalWordTombstones: ['personal:bridge'], wstatus: {} };
+  assert.equal(await active.sync.queueProgress(removal, { forceModules: Object.keys(removal) }), true);
+  active.sync.setOwner('learner-b');
+  assert.equal(await active.sync.saveProgress({ personalWords: [{ word: 'garden' }] }), true);
+  response.reject(Object.assign(new Error('temporary error'), { status: 503 }));
+  assert.equal(await sending, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(active.sync.pendingModules())), {});
+  assert.equal(posts[1].owner, 'learner-b');
+  active.sync.setOwner('learner-a');
+  assert.deepEqual(active.sync.pendingModules(), removal);
+  assert.equal(await active.sync.flush(), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[2])), { owner: 'learner-a', modules: removal });
 });
 
 test('generic progress and attempt sends bind their intended owner to the authenticated request', async () => {
@@ -1826,6 +2126,315 @@ test('an offline vocabulary attempt is owner-bound, durable and first-write-wins
   assert.equal(sync.pendingModuleAttempts().length, 0, 'account deletion must clear its local attempt queue');
   assert.equal(await sync.saveModuleAttempt({ ...attempt, id: 'oversized', metadata: { value: 'x'.repeat(21_000) } }), false);
   assert.equal(sync.pendingModuleAttempts().length, 0, 'oversized local attempts fail closed');
+});
+
+test('a full offline attempt queue refuses a new result without evicting older evidence',async()=>{
+  const {sync}=createSync({online:false});sync.setOwner('learner-a');
+  const attempt=(index)=>({id:`vocabulary-session-${index}`,module:'vocabulary',
+    activity:'vocabulary_active_recall_session',score:1,maxScore:1,durationMs:60_000,
+    metadata:{summaryVersion:'vocabulary-session-summary-v1',objectiveAttempts:1}});
+  for(let index=0;index<20;index++)await sync.saveModuleAttempt(attempt(index));
+  const before=sync.pendingModuleAttempts().map(row=>row.id);
+  assert.equal(before.length,20);
+  const result=await sync.saveModuleAttempt(attempt(20),{owner:'learner-a',ownerGeneration:0});
+  assert.equal(result.status,'queue_full');
+  assert.equal(result.code,'MODULE_ATTEMPT_QUEUE_FULL');
+  assert.deepEqual(sync.pendingModuleAttempts().map(row=>row.id),before);
+});
+
+function stagedReadingRows() {
+  const readingAttemptId = 'reading-full-00000000-0000-4000-8000-000000000075';
+  return [
+    { id: '00000000-0000-4000-8000-000000000076', module: 'reading', activity: 'reading_headings',
+      score: 6, maxScore: 7, durationMs: 300, metadata: { readingAttemptId, readingSlice: 'gist' } },
+    { id: '00000000-0000-4000-8000-000000000077', module: 'reading', activity: 'reading_detail',
+      score: 12, maxScore: 13, durationMs: 600, metadata: { readingAttemptId, readingSlice: 'detail' } },
+  ];
+}
+
+function atomicReadingReceipt(rows, username, overrides = {}) {
+  return {
+    __owner: username,
+    work: { attemptId: rows[0].metadata.readingAttemptId, catalogRevision: 1, durationMs: 900,
+      sets: ['task10', 'task11', 'task12_18'].map((kind) => ({ kind, revision: 1, id: `reading-pilot-v1.${kind}.sample`, answers: [] })) },
+    incomplete: false, duplicate: false, conflict: false,
+    readingFullProgress: { version: 1, completedSections: 1, totals: {}, sets: [] }, ...overrides,
+  };
+}
+
+test('one atomic Reading work shares the capped outbox budget without entering the legacy queue', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const { sync, values, posts } = createSync();
+  sync.setOwner(guard.owner);
+  for (let index = 0; index < 19; index += 1) await sync.saveModuleAttempt({ id: `existing-${index}`, module: 'vocabulary' });
+  assert.equal((await sync.queueReadingFullSubmission(rows, guard)).code, 'MODULE_ATTEMPT_QUEUE_FULL');
+  assert.equal(values.has('easyboost_pending_reading_full_submissions_v1'), false);
+
+  const ordinary = JSON.parse(values.get('easyboost_pending_module_attempts_v1'));
+  ordinary.owners[guard.owner].pop();
+  const existing = JSON.stringify(ordinary);
+  values.set('easyboost_pending_module_attempts_v1', existing);
+  assert.equal((await sync.queueReadingFullSubmission(rows, guard)).queued, true);
+  assert.equal(sync.availableModuleAttemptSlots(), 0);
+  assert.equal((await sync.saveModuleAttempt({ id: 'outside-cap', module: 'vocabulary' }, guard)).code, 'MODULE_ATTEMPT_QUEUE_FULL');
+  assert.equal((await sync.queueReadingFullSubmission(rows, guard)).localConflict, false);
+  assert.equal((await sync.queueReadingFullSubmission([rows[0], { ...rows[1], score: 2 }], guard)).localConflict, true);
+  assert.equal(values.get('easyboost_pending_module_attempts_v1'), existing);
+  assert.deepEqual(sync.pendingReadingFullSubmissions(), [{ id: rows[0].metadata.readingAttemptId, attempts: rows }]);
+  assert.deepEqual(posts, []);
+  assert.equal(await sync.ackReadingFullSubmission(rows[0].metadata.readingAttemptId, guard), false);
+  const failing = createSync({ failSetKey: 'easyboost_pending_reading_full_submissions_v1' });
+  failing.sync.setOwner(guard.owner);
+  assert.equal((await failing.sync.queueReadingFullSubmission(rows, guard)).code, 'MODULE_ATTEMPT_QUEUE_WRITE_FAILED');
+  assert.deepEqual(failing.sync.pendingReadingFullSubmissions(), []);
+});
+
+test('atomic Reading cold replay sends both rows on one endpoint and retains a receipt until the screen acks it', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const id = rows[0].metadata.readingAttemptId;
+  const sent = [];
+  function record(body, headers) {
+    assert.deepEqual(JSON.parse(JSON.stringify(body)), { attempts: rows });
+    assert.equal(headers['X-EasyBoost-Expected-Owner'], guard.owner);
+    sent.push(id);
+  }
+  const first = createSync({ online: true, postReadingFull(body, headers) {
+    record(body, headers);
+    throw new Error('simulated accepted write whose response was lost');
+  } });
+  first.sync.setOwner(guard.owner);
+  first.window.__sub = { username: guard.owner, capabilities: { readingFullCommit: true } };
+  assert.equal((await first.sync.queueReadingFullSubmission(rows, guard)).queued, true);
+  assert.deepEqual(first.posts, []);
+  assert.equal((await first.sync.flushReadingFullSubmission(id, guard)).status, 'queued_retry');
+  assert.deepEqual(sent, [id]);
+
+  const receipt = atomicReadingReceipt(rows, guard.owner, { duplicate: true });
+  const cold = createSync({ online: true, sharedValues: first.values, postReadingFull(body, headers) {
+    record(body, headers);
+    return receipt;
+  } });
+  cold.sync.setOwner(guard.owner);
+  cold.window.__sub = { username: guard.owner };
+  assert.equal(await cold.sync.setBaseline({}), false);
+  assert.equal((await cold.sync.flushReadingFullSubmission(id, guard)).code, 'READING_FULL_COMMIT_UNAVAILABLE');
+  assert.deepEqual(cold.posts, []);
+  cold.window.__sub = { username: 'different-owner', capabilities: { readingFullCommit: true } };
+  assert.equal(await cold.sync.flush(), false);
+  assert.deepEqual(cold.posts, []);
+  cold.window.__sub = { username: guard.owner, capabilities: { readingFullCommit: true } };
+  assert.equal(await cold.sync.flush(), true);
+  assert.deepEqual(sent, [id, id]);
+  assert.deepEqual(cold.posts.map(({ path }) => path), ['/api/v1/reading/full-submissions']);
+  assert.deepEqual(cold.sync.pendingReadingFullSubmissions()[0].receipt, receipt);
+
+  const offline = createSync({ sharedValues: cold.values });
+  offline.sync.setOwner(guard.owner);
+  const accepted = await offline.sync.flushReadingFullSubmission(id, guard);
+  assert.equal(accepted.status, 'confirmed');
+  assert.deepEqual(accepted.receipt, receipt);
+  assert.deepEqual(offline.posts, []);
+  assert.equal(await offline.sync.ackReadingFullSubmission(id, { ...guard, ownerGeneration: 1 }), false);
+  assert.equal(await offline.sync.ackReadingFullSubmission(id, guard), true);
+  assert.deepEqual(offline.sync.pendingReadingFullSubmissions(), []);
+});
+
+test('atomic Reading delivers the authoritative conflict receipt and never falls back to two legacy posts', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const id = rows[0].metadata.readingAttemptId;
+  let replyStatus = 409;
+  let replyOwner = 'wrong-owner';
+  const { sync, window, posts } = createSync({ online: true, postReadingFull() {
+    if (replyStatus === 409) throw Object.assign(new Error('legacy partial'), { status: 409, code: 'READING_LEGACY_PARTIAL_CONFLICT' });
+    if (replyStatus === 404) throw Object.assign(new Error('unavailable'), { status: 404 });
+    return atomicReadingReceipt(rows, replyOwner, { duplicate: true, conflict: true, incomplete: true });
+  } });
+  sync.setOwner(guard.owner);
+  window.__sub = { username: guard.owner, capabilities: { readingFullCommit: true } };
+  assert.equal((await sync.queueReadingFullSubmission(rows, guard)).queued, true);
+  assert.equal((await sync.flushReadingFullSubmission(id, guard)).code, 'READING_LEGACY_PARTIAL_CONFLICT');
+  replyStatus = 404;
+  assert.equal((await sync.flushReadingFullSubmission(id, guard)).code, 'READING_FULL_COMMIT_UNAVAILABLE');
+  replyStatus = 200;
+  assert.equal((await sync.flushReadingFullSubmission(id, guard)).status, 'owner_conflict');
+  assert.deepEqual(sync.pendingReadingFullSubmissions()[0].attempts, rows);
+  replyOwner = guard.owner;
+  const accepted = await sync.flushReadingFullSubmission(id, guard);
+  assert.equal(accepted.status, 'confirmed');
+  assert.equal(accepted.receipt.conflict, true);
+  assert.equal(accepted.receipt.incomplete, true);
+  assert.equal(posts.length, 4);
+  assert.equal(posts.every(({ path }) => path === '/api/v1/reading/full-submissions'), true);
+  assert.deepEqual(sync.pendingModuleAttempts(), []);
+  assert.equal(await sync.clearOwner(), true);
+  sync.setOwner(guard.owner);
+  assert.deepEqual(sync.pendingReadingFullSubmissions(), []);
+});
+
+test('a late atomic Reading receipt cannot attach after the active owner changes', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const receipt = atomicReadingReceipt(rows, guard.owner);
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const { sync, window, posts } = createSync({ online: true, postReadingFull: () => blocked });
+  sync.setOwner(guard.owner);
+  window.__sub = { username: guard.owner, capabilities: { readingFullCommit: true } };
+  const id = rows[0].metadata.readingAttemptId;
+  assert.equal((await sync.queueReadingFullSubmission(rows, guard)).queued, true);
+  const background = sync.flush();
+  const requested = sync.flushReadingFullSubmission(id, guard);
+  assert.equal(posts.length, 1, 'background and explicit same-tab flush share the in-flight request');
+
+  sync.setOwner('learner-b');
+  window.__sub = { username: 'learner-b', capabilities: { readingFullCommit: true } };
+  release(receipt);
+  assert.equal(await background, false);
+  assert.equal((await requested).status, 'owner_conflict');
+  assert.deepEqual(sync.pendingReadingFullSubmissions(), []);
+  sync.setOwner(guard.owner);
+  assert.equal(sync.pendingReadingFullSubmissions()[0].receipt, undefined);
+});
+
+test('a full Reading stage is all-or-none at capacity, on a write failure, and after owner change', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const full = createSync();
+  full.sync.setOwner(guard.owner);
+  for (let index = 0; index < 19; index += 1) {
+    await full.sync.saveModuleAttempt({ id: `existing-${index}`, module: 'vocabulary' });
+  }
+  const originalQueue = full.values.get('easyboost_pending_module_attempts_v1');
+  const refused = await full.sync.queueReadingSection(rows, guard);
+  assert.equal(refused.code, 'MODULE_ATTEMPT_QUEUE_FULL');
+  assert.equal(full.values.get('easyboost_pending_module_attempts_v1'), originalQueue);
+  assert.deepEqual(full.posts, []);
+
+  const failing = createSync({ online: true, failSetKey: 'easyboost_pending_module_attempts_v1' });
+  failing.sync.setOwner(guard.owner);
+  assert.equal((await failing.sync.queueReadingSection(rows, guard)).code, 'MODULE_ATTEMPT_QUEUE_WRITE_FAILED');
+  assert.equal(failing.sync.pendingModuleAttempts().length, 0);
+  assert.deepEqual(failing.posts, []);
+  failing.sync.setOwner('learner-b');
+  assert.equal((await failing.sync.queueReadingSection(rows, guard)).code, 'OWNER_CHANGED');
+  assert.equal(await failing.sync.flushReadingSection(rows.map(({ id }) => id), guard), false);
+  assert.deepEqual(failing.posts, []);
+});
+
+test('a cold Reading flush replays both exact rows after an accepted request whose response was lost', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const server = new Map();
+  function record(body) {
+    const request = JSON.parse(JSON.stringify(body));
+    if (server.has(body.id)) assert.deepEqual(request, server.get(body.id));
+    else server.set(body.id, request);
+    return { ok: true };
+  }
+  const first = createSync({ online: true, postAttempt(body) { record(body); throw new Error('lost response'); } });
+  first.sync.setOwner(guard.owner);
+  assert.equal((await first.sync.queueReadingSection(rows, guard)).queued, true);
+  assert.equal((await first.sync.queueReadingSection(rows, guard)).queued, true, 'exact staging replays without adding rows');
+  assert.equal((await first.sync.queueReadingSection([rows[0], { ...rows[1], score: 1 }], guard)).code, 'MODULE_ATTEMPT_CONFLICT');
+  assert.deepEqual(first.sync.pendingModuleAttempts(), rows);
+  assert.deepEqual(first.posts, [], 'staging never sends a request');
+
+  assert.equal(await first.sync.flushReadingSection(rows.map(({ id }) => id), guard), false);
+  assert.deepEqual([...server.keys()], [rows[0].id]);
+  assert.deepEqual(first.sync.pendingModuleAttempts(), rows, 'neither row was acknowledged locally');
+  const cold = createSync({ online: true, sharedValues: first.values, postAttempt: record });
+  cold.sync.setOwner(guard.owner);
+  assert.equal(await cold.sync.setBaseline({}), true);
+  assert.deepEqual(cold.posts.map(({ body }) => body.id), rows.map(({ id }) => id));
+  assert.deepEqual([...server.keys()], rows.map(({ id }) => id));
+  assert.equal(cold.sync.pendingModuleAttempts().length, 0);
+});
+
+test('a temporarily rate-limited Reading slice remains durable after the other slice was accepted', async () => {
+  const rows = stagedReadingRows();
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  let throttled = true;
+  const { sync, posts } = createSync({ online: true, postAttempt({ id }) {
+    if (throttled && id === rows[1].id) throw Object.assign(new Error('limited'), { status: 429 });
+    return { ok: true };
+  } });
+  sync.setOwner(guard.owner);
+  assert.equal((await sync.queueReadingSection(rows, guard)).queued, true);
+  assert.equal(await sync.flushReadingSection(rows.map(({ id }) => id), guard), true);
+  assert.deepEqual(sync.pendingModuleAttempts(), [rows[1]]);
+  throttled = false;
+  assert.equal(await sync.flush(), true);
+  assert.deepEqual(posts.map(({ body }) => body.id), [rows[0].id, rows[1].id, rows[1].id]);
+  assert.equal(sync.pendingModuleAttempts().length, 0);
+});
+
+test('partial Reading waits for a verified current-owner server capability without blocking another result', async () => {
+  const rows = stagedReadingRows().map((row) => ({
+    ...row, metadata: { ...row.metadata, readingIncomplete: true },
+  }));
+  const guard = { owner: 'learner-a', ownerGeneration: 0 };
+  const earlier = createSync();
+  earlier.sync.setOwner(guard.owner);
+  assert.equal((await earlier.sync.queueReadingSection(rows, guard)).queued, true);
+  const vocabulary = { id: 'later-vocabulary', module: 'vocabulary', activity: 'vocabulary_active_recall_session' };
+  await earlier.sync.saveModuleAttempt(vocabulary);
+
+  const cold = createSync({ online: true, failRequest: false, sharedValues: earlier.values });
+  cold.sync.setOwner(guard.owner);
+  cold.window.__sub = { username: guard.owner, active: true };
+  assert.equal(await cold.sync.setBaseline({}), true);
+  assert.deepEqual(cold.posts.map(({ body }) => body.id), [vocabulary.id]);
+  assert.deepEqual(cold.sync.pendingModuleAttempts(), rows);
+
+  cold.window.__sub = { username: 'learner-b', active: true, capabilities: { readingIncompleteHistory: true } };
+  assert.equal(await cold.sync.flush(), false);
+  assert.equal(cold.posts.length, 1);
+  cold.window.__sub = { username: guard.owner, active: true, capabilities: { readingIncompleteHistory: true } };
+  assert.equal(await cold.sync.flush(), true);
+  assert.deepEqual(cold.posts.map(({ body }) => body.id), [vocabulary.id, ...rows.map(({ id }) => id)]);
+  assert.equal(cold.sync.pendingModuleAttempts().length, 0);
+});
+
+test('a refused Grammar history attempt reaches its original server once after queue space opens', async () => {
+  const quota = createSync({ online: false, failSetKey: 'easyboost_pending_module_attempts_v1' });
+  quota.sync.setOwner('learner-a');
+  const quotaAttempt = { id: 'grammar-history-quota', module: 'grammar',
+    activity: 'grammar_forms_topic_1', score: 1, maxScore: 1, durationMs: 1_000,
+    metadata: { mode: 'topic_practice', source: 'builtin', grammarTopicId: 1 } };
+  const quotaFailure = await quota.sync.saveModuleAttempt(quotaAttempt,
+    { owner: 'learner-a', ownerGeneration: 0 });
+  assert.equal(quotaFailure.status, 'storage_unavailable');
+  assert.equal(quotaFailure.code, 'MODULE_ATTEMPT_QUEUE_WRITE_FAILED');
+  assert.equal(quota.sync.pendingModuleAttempts().length, 0,
+    'a failed local write cannot be called durable');
+
+  const values = new Map();
+  const offline = createSync({ online: false, sharedValues: values });
+  offline.sync.setOwner('learner-a');
+  const attempt = (index) => ({ id: `grammar-history-${index}`, module: 'grammar',
+    activity: 'grammar_forms_topic_1', score: 1, maxScore: 1, durationMs: 1_000,
+    metadata: { mode: 'topic_practice', source: 'builtin', grammarTopicId: 1 } });
+  for (let index = 0; index < 20; index += 1) await offline.sync.saveModuleAttempt(attempt(index));
+  const refused = await offline.sync.saveModuleAttempt(attempt(20), { owner: 'learner-a', ownerGeneration: 0 });
+  assert.equal(refused.code, 'MODULE_ATTEMPT_QUEUE_FULL');
+  assert.equal(offline.sync.pendingModuleAttempts().length, 20);
+
+  const online = createSync({ online: true, failRequest: false, sharedValues: values });
+  online.sync.setOwner('learner-b');
+  assert.equal(await online.sync.flush(), false);
+  assert.equal(online.posts.length, 0);
+  online.sync.setOwner('learner-a');
+  assert.equal(await online.sync.flush(), true);
+  assert.equal(online.posts.length, 20);
+  const retry = await online.sync.saveModuleAttempt(attempt(20), { owner: 'learner-a', ownerGeneration: 0 });
+  assert.equal(retry.status, 'delivered');
+  assert.equal(online.posts.filter((request) => request.body.id === attempt(20).id).length, 1);
+  assert.equal(online.sync.pendingModuleAttempts().length, 0);
+  assert.equal(await online.sync.flush(), false);
+  assert.equal(online.posts.filter((request) => request.body.id === attempt(20).id).length, 1);
 });
 
 test('a queued vocabulary attempt syncs exactly once after the same owner returns online', async () => {

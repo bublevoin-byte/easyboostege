@@ -250,7 +250,16 @@ test('the accessible Asya mark and shared theme stay inside the offline public s
   assert.match(html, /<img[^>]*src="\/assets\/opening\/logo\.webp"/u);
   assert.match(worker, /['"]\/assets\/opening\/logo\.webp['"]/u);
   assert.match(launcher, /setAttribute\('aria-label','Открыть Асю'\)/u);
-  assert.match(privacyScript, /голосового разбора с Асей/u);
+  assert.match(privacyScript, /реплик с клавиатуры в разговоре с Асей/u,
+    'text consent must explicitly cover keyboard messages in the general conversation');
+  assert.match(privacyScript, /Разрешить передачу голоса xAI для разговора с Асей и проверки устных ответов/u,
+    'voice consent must cover both an explicitly started conversation and submitted speaking recordings');
+  assert.match(privacyScript, /запись учебного ответа отправляется по нажатию кнопки проверки/u,
+    'recording locally must not imply immediate provider transmission');
+  assert.match(privacyScript, /Расшифровка учебного ответа и разбор сохраняются в истории; полный текст свободного разговора — нет/u,
+    'stored learning answers must not inherit the no-transcript claim of ephemeral conversations');
+  assert.match(privacy, /Этот режим не оценивает произношение и не выдаёт полный балл ЕГЭ/u,
+    'the privacy disclosure must describe the selected transcript-only mode honestly');
   assert.match(privacyScript, /global\.EasyBoostApi/u, 'internal frontend namespace must remain stable');
   assert.doesNotMatch(privacyScript, /Easy Boost не сохраняет/u);
   assert.doesNotMatch(privacyScript, /document\.createElement\(['"]style['"]\)|\.style\./u);

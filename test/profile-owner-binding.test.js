@@ -11,7 +11,7 @@ import { createUserRoutes } from '../routes/users.js';
 
 const SECRET = 'profile-owner-binding-test-secret-32-characters';
 
-async function withOwnerBoundApp(run) {
+async function withOwnerBoundApp(run, { workshop = false, inactiveOwner = null } = {}) {
   const calls = {
     calibrationReads: 0, calibrationWrites: 0, clearedCookies: 0, deletes: 0, exports: 0,
     paymentReads: 0, paymentWrites: 0, privacyReads: 0, privacyWrites: 0, revokedSessions: 0,
@@ -33,7 +33,7 @@ async function withOwnerBoundApp(run) {
   };
   const db = {
     async getUser(owner) { return { username: owner, display_name: owner }; },
-    async getSub() { return { active: true, until: Date.now() + 86_400_000 }; },
+    async getSub(owner) { return { active: owner !== inactiveOwner, until: Date.now() + 86_400_000 }; },
     async getPrivacyConsent(owner) {
       calls.privacyReads += 1;
       return { text_processing: owner === 'owner-b', voice_processing: false, policy_version: 'test-v1' };
@@ -78,6 +78,7 @@ async function withOwnerBoundApp(run) {
     buildMonitoringSnapshot: async () => ({}),
     promoteConfiguredAdmin: async () => {},
     db,
+    featureFlags: { workshop },
     newPaymentRequestId: () => '7ee5be14-d2b6-4f73-b5af-339131231985',
   }));
   app.use(createSpeakingRoutes({
@@ -154,6 +155,8 @@ test('Profile owner-bound success responses identify the exact authenticated own
       assert.ok(response.ok, `${options.method || 'GET'} ${pathname}: ${response.status}`);
       assert.equal(response.headers.get('x-easyboost-response-owner'), 'owner-b');
       if ((options.method || 'GET') === 'GET') assert.match(response.headers.get('cache-control') || '', /no-store/u);
+      if (pathname === '/api/v1/me') assert.deepEqual((await response.json()).capabilities,
+        { readingIncompleteHistory: true, readingFullCommit: true });
     }
     assert.equal(calls.privacyReads, 1);
     assert.equal(calls.privacyWrites, 1);
@@ -166,6 +169,26 @@ test('Profile owner-bound success responses identify the exact authenticated own
     assert.equal(calls.revokedSessions, 1);
     assert.equal(calls.clearedCookies, 2);
   });
+});
+
+test('active authenticated sessions advertise Reading participation storage independently of Workshop rollout', async () => {
+  await withOwnerBoundApp(async ({ request }) => {
+    const active = await request('/api/v1/me', { expectedOwner: 'owner-b' });
+    assert.equal(active.status, 200);
+    assert.equal(active.headers.get('x-easyboost-response-owner'), 'owner-b');
+    assert.deepEqual((await active.json()).capabilities,
+      { readingIncompleteHistory: true, readingFullCommit: true, workshop: true });
+
+    const inactive = await request('/api/v1/me', { authenticatedOwner: 'inactive', expectedOwner: 'inactive' });
+    assert.equal(inactive.status, 200);
+    const subscription = await inactive.json();
+    assert.equal(subscription.active, false);
+    assert.equal(Object.hasOwn(subscription, 'capabilities'), false);
+
+    const unauthenticated = await request('/api/v1/me', { authenticatedOwner: '', expectedOwner: null });
+    assert.equal(unauthenticated.status, 401);
+    assert.deepEqual(await unauthenticated.json(), { error: { code: 'UNAUTHORIZED' } });
+  }, { workshop: true, inactiveOwner: 'inactive' });
 });
 
 test('legacy authenticated Profile contracts work without ExpectedOwner while still binding response owner', async () => {

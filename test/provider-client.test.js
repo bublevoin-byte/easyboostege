@@ -143,6 +143,18 @@ test('xAI speaking evaluation sends the official strict json_schema response for
   assert.deepEqual(calls[0].body.response_format, responseFormat);
 });
 
+test('preliminary text scoring uses low reasoning only on supported xAI models', async () => {
+  const client = createProviderClient();
+  const calls = stubFetch(() => answer('{"ok":true}'));
+  await client.askProvider({ ...GROK, model: 'grok-4.5' }, 'system', 'user', 'evaluate_speaking_estimate');
+  await client.askProvider({ ...GROK, model: 'grok-4.5' }, 'system', 'user', 'writing_38');
+  await client.askProvider({ ...GROK, model: 'unsupported-legacy-model' }, 'system', 'user', 'evaluate_speaking_estimate');
+  await client.askProvider({ ...GROK, name: 'groq', model: 'grok-4.5' }, 'system', 'user', 'evaluate_speaking_estimate');
+  assert.equal(calls[0].body.reasoning_effort, 'low');
+  assert.equal(calls[0].body.max_tokens, 3200);
+  for (const call of calls.slice(1)) assert.equal(Object.hasOwn(call.body, 'reasoning_effort'), false);
+});
+
 test('a failing primary provider hands the request to the spare', async () => {
   const client = createProviderClient();
   const calls = stubFetch((call) => (call.url.startsWith('https://xai.') ? refusal('down for maintenance') : answer('from the spare')));

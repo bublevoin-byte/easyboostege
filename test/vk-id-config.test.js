@@ -107,3 +107,37 @@ test('local VK ID is explicit, zero-secret and restricted to development/test lo
   assert.equal(production.applicationOrigin, 'https://aisy.example');
   assert.equal(production.secureCookies, true);
 });
+
+test('Android return URL is enabled only for the exact configured VK environment', () => {
+  const debugReturn = 'https://app-staging.aisy.space/return/android-v1';
+  const releaseReturn = 'https://app.aisy.space/return/android-v1';
+  const local = {
+    NODE_ENV: 'test', VK_ID_MODE: 'local', PORT: '3100', VK_ANDROID_RETURN_URL: debugReturn,
+  };
+  assert.equal(readVkIdConfig(local, { appUrl: 'http://127.0.0.1:3100' }).androidReturnUrl, debugReturn);
+  for (const wrongReturn of [releaseReturn, debugReturn + '?next=x', debugReturn.replace('https:', 'http:')]) {
+    assert.throws(() => readVkIdConfig({ ...local, VK_ANDROID_RETURN_URL: wrongReturn }, {
+      appUrl: 'http://127.0.0.1:3100',
+    }), /VK_ANDROID_RETURN_URL/u);
+  }
+  assert.throws(() => readVkIdConfig({ ...local, NODE_ENV: 'production' }, {
+    appUrl: 'http://127.0.0.1:3100',
+  }), /VK_ID_MODE=local/u);
+  assert.throws(() => readVkIdConfig(local, { appUrl: 'https://staging.aisy.space' }), /loopback APP_URL/u);
+
+  for (const [appUrl, returnUrl] of [
+    ['https://staging.aisy.space', debugReturn],
+    ['https://aisy.space', releaseReturn],
+  ]) {
+    const live = {
+      NODE_ENV: 'production', VK_ID_MODE: 'live', VK_ID_APP_ID: '123456',
+      VK_ID_REDIRECT_URI: appUrl + '/api/v1/auth/vk/callback',
+      VK_ANDROID_RETURN_URL: returnUrl,
+    };
+    assert.equal(readVkIdConfig(live, { appUrl }).androidReturnUrl, returnUrl);
+    assert.throws(() => readVkIdConfig({
+      ...live, VK_ANDROID_RETURN_URL: returnUrl === debugReturn ? releaseReturn : debugReturn,
+    }, { appUrl }), /VK_ANDROID_RETURN_URL/u);
+    assert.equal(readVkIdConfig({ ...live, VK_ANDROID_RETURN_URL: '' }, { appUrl }).androidReturnUrl, '');
+  }
+});

@@ -77,6 +77,9 @@ test('authenticated word-progress API migrates legacy payloads and isolates rich
     richer.dimensions.spelling = {
       score: 80, attempts: 5, independentSuccesses: 1,
       evidence: 'objective', lastPracticedAt: now + 1_000,
+      checks: [{ at: now + 1_000, sessionId: 'first-session' }],
+      recent: [{ at: now + 1_000, mode: 'english_production', outcome: 'correct',
+        independent: false, alternative: true }],
     };
     richer.lastMode = 'english_production';
     richer.lastOutcome = 'correct';
@@ -105,6 +108,8 @@ test('authenticated word-progress API migrates legacy payloads and isolates rich
     const preserved = (await afterLegacy.json()).words[0];
     assert.equal(preserved.dimensions.spelling.independentSuccesses, 1);
     assert.equal(preserved.dimensions.spelling.evidence, 'objective');
+    assert.deepEqual(preserved.dimensions.spelling.checks, [{ at: now + 1_000, sessionId: 'first-session' }]);
+    assert.equal(preserved.dimensions.spelling.recent[0].alternative, true);
 
     assert.equal((await fetch(`${baseUrl}/api/v1/word-progress`)).status, 401);
     const invalid = await fetch(`${baseUrl}/api/v1/word-progress`, {
@@ -141,6 +146,33 @@ test('word progress rejects a shared-cookie owner switch before read or mutation
       headers: { 'x-test-user': 'other', 'x-easyboost-expected-owner': 'owner' },
     });
     assert.equal(wrongRead.status, 409);
+  });
+});
+
+test('owner can deliver a check after mastery was already synchronized',async()=>{
+  await withServer(async(baseUrl,repository)=>{
+    const row={word:'reliable',dimension:'spelling',sessionId:'late-offline',at:1000};
+    const send=()=>fetch(`${baseUrl}/api/v1/word-progress`,{method:'PUT',
+      headers:{'content-type':'application/json','x-test-user':'owner','x-easyboost-expected-owner':'owner'},
+      body:JSON.stringify({words:[],rewardChecks:[row]})});
+    assert.equal((await send()).status,200);
+    assert.equal((await send()).status,200);
+    assert.deepEqual((await repository.getLearningRewardChecks('owner')).filter(check=>check.word==='reliable'),
+      [{...row,contextId:null}]);
+    assert.deepEqual(await repository.getLearningRewardChecks('other'),[]);
+    for(const payload of [{words:[],rewardChecks:[]},
+      {words:[],rewardChecks:[{...row,dimension:'context'}]},
+      {words:[],rewardChecks:[{...row,at:-1}]}]){
+      const response=await fetch(`${baseUrl}/api/v1/word-progress`,{method:'PUT',
+        headers:{'content-type':'application/json','x-test-user':'owner','x-easyboost-expected-owner':'owner'},
+        body:JSON.stringify(payload)});
+      assert.equal(response.status,400);
+    }
+    const wrongOwner=await fetch(`${baseUrl}/api/v1/word-progress`,{method:'PUT',
+      headers:{'content-type':'application/json','x-test-user':'other','x-easyboost-expected-owner':'owner'},
+      body:JSON.stringify({words:[],rewardChecks:[row]})});
+    assert.equal(wrongOwner.status,409);
+    assert.deepEqual(await repository.getLearningRewardChecks('other'),[]);
   });
 });
 

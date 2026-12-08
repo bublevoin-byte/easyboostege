@@ -20,6 +20,8 @@ import {
 import { compileOpenApiSchema } from './support/openapi-schema-evaluator.js';
 import { buildAdaptiveLearningProfile } from '../adaptive-learning/profile.js';
 import { egeMockWritingResultPublicDto } from '../ege-mock/writing-assessment.js';
+import { egeMockResultPublicDto } from '../ege-mock/attempt.js';
+import { renderEgeMockResult } from '../public/ege-mock-result.js';
 
 const FORM = getEgeMockForm('ege-en-2026-form-1', 1);
 const AUTOMATIC_WARNING = 'Экспериментальная ИИ-оценка. Балл ориентировочный, может содержать ошибки и не является экспертным заключением.';
@@ -112,6 +114,62 @@ function completedAttempt(overrides = {}) {
   };
   return Object.assign(row, overrides);
 }
+
+test('completed transcript feedback has bounded null-score API parity, honest result copy and no mastery', async () => {
+  const row = completedAttempt();
+  for (const item of row.writing_assessment.items) {
+    item.scope = { fullWords: item.position === 37 ? 120 : 220,
+      evaluatedWords: item.position === 37 ? 120 : 220,
+      truncated: false, evaluatedLimit: item.position === 37 ? 140 : 250 };
+    const names = item.position === 37
+      ? ['Решение коммуникативной задачи', 'Организация текста', 'Языковое оформление']
+      : ['Решение коммуникативной задачи', 'Организация текста', 'Лексика', 'Грамматика', 'Орфография и пунктуация'];
+    item.review.criteria.forEach((criterion, index) => { criterion.name = names[index]; });
+  }
+  row.speaking_assessment.status = 'feedback_only';
+  for (const item of Object.values(row.speaking_assessment.items)) Object.assign(item, {
+    status: 'feedback_only', score: null, assessment_mode: 'transcript_only',
+    pronunciation_assessed: false, criteria: [],
+    feedback: { verdict: 'Разбор <ответа> готов.', nextStep: 'Проверьте окончание глагола.' },
+  });
+  const envelope = egeMockResultPublicDto(row);
+  const canonical = envelope.result.canonical;
+  assert.equal(envelope.state, 'completed');
+  assert.equal(envelope.assessment.status, 'completed');
+  assert.equal(canonical.score.primaryTotal, null);
+  assert.equal(canonical.forecast.score, null);
+  assert.deepEqual(canonical.score.range, { minimum: 55, maximum: 75 });
+  assert.equal(canonical.masteryCredit, false);
+  const html = renderEgeMockResult(envelope);
+  assert.match(html, /Разбор речи готов без балла ЕГЭ/u);
+  assert.match(html, /Разбор &lt;ответа&gt; готов/u);
+  assert.doesNotMatch(html, /Оценка ещё не готова|Нулевой балл/u);
+  const specification = await fs.readFile(new URL('../docs/openapi.yaml', import.meta.url), 'utf8');
+  const schema = compileOpenApiSchema(specification, 'EgeMockAvailableResult');
+  assert.equal(schema(envelope), true, JSON.stringify(schema.errors));
+  for (const mutate of [
+    (value) => { value.result.canonical.items[38].score = 0; },
+    (value) => { value.result.canonical.items[38].pronunciationAssessed = true; },
+    (value) => { value.result.canonical.items[38].feedback = undefined; },
+    (value) => { value.result.canonical.items[38].criteria = [{ name: 'Pronunciation', got: 0, max: 1 }]; },
+  ]) {
+    const invalid = structuredClone(envelope);
+    mutate(invalid);
+    assert.equal(schema(invalid), false);
+    assert.throws(() => renderEgeMockResult(invalid), /EGE_MOCK_RESULT_INVALID/u);
+  }
+  row.speaking_assessment.status = 'retryable';
+  row.speaking_assessment.retry_count = 1;
+  Object.assign(row.speaking_assessment.items[42], {
+    status: 'retryable', error_code: 'evidence_needs_retry',
+  });
+  row.state = 'assessment_pending';
+  row.assessment_status = 'retryable';
+  const partial = egeMockResultPublicDto(row);
+  assert.equal(schema(partial), true, JSON.stringify(schema.errors));
+  assert.match(renderEgeMockResult(partial), /Часть разбора речи готова/u);
+  assert.match(renderEgeMockResult(partial), /Задание 42 · Оценка ещё не готова/u);
+});
 
 test('canonical result keeps pending subjective evidence null and exposes one grounded weak-area focus', () => {
   const result = buildEgeMockCanonicalResult(pendingAttempt(), FORM);

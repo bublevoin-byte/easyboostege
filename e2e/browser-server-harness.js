@@ -90,7 +90,9 @@ async function createActiveSubscriptionPage(browser,{baseUrl,username,jwtSecret,
 
 async function openEgeHub(page) {
   if (!await page.locator('#aisy-ege.on').count()) {
-    await page.locator('#aisy-shell-nav [data-destination="ege"]').press('Enter');
+    await page.locator('#aisy-shell-nav [data-destination="practice"]').press('Enter');
+    await page.locator('#aisy-practice.on').waitFor({ state: 'visible' });
+    await page.locator('#practice-open-exam').press('Enter');
   }
   await page.locator('#aisy-ege.on').waitFor({ state: 'visible' });
 }
@@ -105,7 +107,7 @@ async function openPracticeSkill(page, skill) {
 async function openEgeMock(page) {
   if (await page.locator('#scr16.on').count()) return;
   await openEgeHub(page);
-  await page.waitForFunction(() => document.querySelectorAll('#ege-hub-sections > li').length === 5);
+  await page.locator('#ege-hub-state:not([data-state="loading"])').waitFor({ state: 'attached' });
   const resume = page.getByRole('button', { name: 'Продолжить пробник' });
   if (await resume.count()) await resume.press('Enter');
   else await page.getByRole('button', { name: 'Открыть подготовку к пробнику' }).press('Enter');
@@ -115,7 +117,7 @@ async function openEgeMock(page) {
 async function openLatestEgeResult(page) {
   if (await page.locator('#scr16.on').count()) return;
   await openEgeHub(page);
-  await page.waitForFunction(() => document.querySelectorAll('#ege-hub-sections > li').length === 5);
+  await page.locator('#ege-hub-state:not([data-state="loading"])').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: /^Открыть результат:/u }).first().press('Enter');
   await page.locator('#scr16.on').waitFor({ state: 'visible' });
 }
