@@ -1180,7 +1180,7 @@ async function runAdaptiveDiagnosticE2E() {
     ));
     await examPage.locator('#adaptive_session_start').press('Enter');
     assert.equal((await examStartPromise).status(), 201);
-    await examPage.locator('#scr3.on').waitFor({ state: 'visible', timeout: 5_000 });
+    await examPage.locator('#scr3.on #g_ex_5').waitFor({ state: 'visible', timeout: 5_000 });
     assert.equal(await examPage.locator('[id^="g_ex_"]').count(), 6);
     for (let index = 0; index < 6; index += 1) await examPage.locator(`#g_ex_${index}`).fill('wrong');
     const examAttemptPromise = examPage.waitForResponse((response) => (
