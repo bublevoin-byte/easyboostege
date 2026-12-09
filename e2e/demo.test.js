@@ -458,6 +458,7 @@ async function runE2E() {
     };
     const evaluatedWritingTasks = [];
     const evaluatedWritingWorks = [];
+    let writingResponseGate = null;
     const evaluateWriting = async (route) => {
       const request = route.request();
       const input = request.postDataJSON();
@@ -499,6 +500,7 @@ async function runE2E() {
         ts: attemptId,
       };
       evaluatedWritingWorks.push(confirmedAttempt);
+      if (writingResponseGate?.taskType === input.taskType) await writingResponseGate.released;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1106,6 +1108,18 @@ async function runE2E() {
         })
       : null;
     const writingPage = writingHarness?.page ?? authenticatedPage;
+    async function submitWritingAndObserveWaiting(taskType) {
+      let release;
+      const released = new Promise((resolve) => { release = resolve; });
+      writingResponseGate = { taskType, released };
+      try {
+        await writingPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
+        await writingPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
+      } finally {
+        release();
+        writingResponseGate = null;
+      }
+    }
     try {
       if (writingHarness) {
         await writingPage.route('**/api/v1/ai/evaluate-writing', evaluateWriting);
@@ -1124,8 +1138,7 @@ async function runE2E() {
       await writingPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
         Array.from({ length: 105 }, (_, index) => `word${index + 1}`).join(' '),
       );
-      await writingPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
-      await writingPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
+      await submitWritingAndObserveWaiting('writing_37');
       await writingPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
       await writingPage.waitForFunction(
         () => document.querySelector('#rv_score')?.textContent === '6',
@@ -1140,8 +1153,7 @@ async function runE2E() {
       await writingPage.getByRole('textbox', { name: 'Письменный ответ' }).fill(
         Array.from({ length: 205 }, (_, index) => `project${index + 1}`).join(' '),
       );
-      await writingPage.getByRole('button', { name: 'Проверить с ИИ' }).click();
-      await writingPage.locator('#scr13.on').waitFor({ state: 'visible', timeout: 5_000 });
+      await submitWritingAndObserveWaiting('writing_38');
       await writingPage.locator('#scr12.on').waitFor({ state: 'visible', timeout: 10_000 });
       await writingPage.waitForFunction(
         () => document.querySelector('#rv_score')?.textContent === '14',

@@ -334,7 +334,8 @@ test('progress is snapshotted locally so an offline start is not a blank slate',
   ]);
   // Every save writes the snapshot, in server mode too — not only the sync queue.
   assert.match(app, /store\.saveLocal\(currentUser,S,ADOPTED_OWNER_GENERATION,\{wordWorkflowWrite:options\.wordWorkflowWrite===true\}\);\s*if\(SRV\)\{\s*clearTimeout/u);
-  assert.match(app, /if\(SRV&&!store\.appendReadingWordEdit\(owner,edit\)\)return false;\s*projectReadingWords/u);
+  // The journal must be durable before its edit becomes visible. Deletion also publishes the new revision first.
+  assert.match(app, /if\(SRV&&!store\.appendReadingWordEdit\(owner,edit\)\)return false;\s*(?:\/\/[^\r\n]*\r?\n\s*)?const projection=SRV&&publishDeletion\?storeReadingWordProjection\(owner,latest,projected\):projected;\s*if\(projection\)projectReadingWords\(state,projection\);/u);
   // A failed /api/v1/progress must never reset the visible state to defaults.
   assert.doesNotMatch(app, /catch\(e\)\{S=fillDefaults\(\{\}\)\}/u);
   assert.match(app, /apiResponseOwner\(served\)!==startOwner/u);

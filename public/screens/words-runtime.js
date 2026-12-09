@@ -6,7 +6,7 @@ import {renderGrammarMissionAlbum} from '../grammar-mission-album.js';
  * Словарь ЕГЭ, SRS-бухгалтерия и сводка для плитки главного экрана остались в оболочке: их числа
  * нужны сразу после входа, когда этот чанк ещё не загружен. Здесь — только сам экран.
  */
-import {back,backToPreviousLabel,registerRouteHook,show} from '../router.js';
+import {back,backToPreviousLabel,captureNavigation,registerRouteHook,show} from '../router.js';
 import {adaptiveBlockKey} from '../adaptive-activity-contract.js';
 import {illustrationMarkup,setIllustration} from '../aisy-illustrations.js';
 import {wSpeak,subscribeWordSpeech,getWordSpeechState,stopWordSpeech} from '../tts.js';
@@ -23,7 +23,7 @@ import {
   summarizeVocabularySession,
 } from '../vocabulary-domain.js';
 import {
-  EGE_WORDS,S,SRV,TOKEN,apiGet,apiResponseOwner,canQueueVocabularyAttempt,currentOwnerBinding,generateAiContent,queueVocabularyCompletion,registerAuthorityReset,registerScreenGenerator,save,
+  EGE_WORDS,S,SRV,TOKEN,apiGet,apiResponseOwner,canQueueVocabularyAttempt,currentOwnerBinding,deletePersonalReadingWord,generateAiContent,queueVocabularyCompletion,registerAuthorityReset,registerScreenGenerator,save,
   srsRecordVocabularyOutcome,syncModuleAttempt,toast,todayStr,trWord,ui,wBase,wMergeAi,wMigrate,wStats,wSync,wordModule,
 } from '../app.js';
 
@@ -721,19 +721,30 @@ function wShowWord(encoded){
     +wSaveWordAction(item)+'<p class="vocab-readonly-note">Просмотр, озвучка и добавление в личный список не означают, что слово освоено.</p>'
     +(provenance==='personal'?'<section class="vocab-personal-actions" aria-labelledby="w_personal_actions_title">'
       +'<h2 id="w_personal_actions_title">Личная карточка</h2><p>Можно убрать слово из личного списка. Прогресс слова и общая карточка сохранятся.</p>'
-      +'<button type="button" class="vocab-delete-personal" onclick="wDeletePersonalWord(\''+wHandlerValue(itemId)+'\')">Удалить личную карточку</button></section>':'')+'</article>';
+      +'<button type="button" class="vocab-delete-personal" onclick="wDeletePersonalWord(\''+wHandlerValue(itemId)+'\',this)">Удалить личную карточку</button></section>':'')+'</article>';
   var detailHeading=document.getElementById('w_detail_title');if(detailHeading)detailHeading.focus()}
 function wPracticeWord(encoded){var item=wFindWord(encoded);if(!item)return;
   W_ADAPTIVE_MODE=null;W_ADAPTIVE_ACTIVITY=null;W_ADAPTIVE_REPORTED=false;wBeginSession([item]);}
-function wDeletePersonalWord(encoded){var item=wFindWord(encoded);if(!item||wProvenance(item)!=='personal')return;
-  var computedId=String(item.id||personalVocabularyCardId(item.w));if(!computedId.startsWith('personal:'))return;
+async function wDeletePersonalWord(encoded,button=null){
+  const item=wFindWord(encoded),owner=currentOwnerBinding();
+  if(!item||!owner||wProvenance(item)!=='personal'||button?.disabled)return;
+  const id=String(item.id||personalVocabularyCardId(item.w));
+  if(!id.startsWith('personal:'))return;
+  const detail=document.getElementById('w_detail_title'),navigationCurrent=captureNavigation();
+  const current=()=>navigationCurrent()&&(!detail||detail.isConnected)&&wSameOwner(owner,currentOwnerBinding());
   if(!window.confirm('Удалить только личную карточку из чтения? Прогресс слова и общий словарь останутся.'))return;
   if(!wPrepareCatalogChange()){toast('Не удалось сохранить занятие. Попробуй ещё раз.');return}
-  var id=computedId,word=normalizeVocabularyWord(item.w);
-  if(!save({readingWordEdit:{removedId:id,word,removedAt:Date.now()}})){
-    toast('Не удалось удалить карточку. Попробуй ещё раз.');return}
-  wSync();wShowLibrary();
-  try{toast('Личная карточка удалена. Прогресс слова сохранён.')}catch(e){}}
+  if(button)button.disabled=true;
+  try{
+    const saved=await deletePersonalReadingWord({removedId:id,word:normalizeVocabularyWord(item.w),removedAt:Date.now()},current);
+    if(saved===null||!current())return;
+    if(!saved){toast('Не удалось удалить карточку. Попробуй ещё раз.');return}
+    wSync();wShowLibrary();
+    try{toast('Личная карточка удалена. Прогресс слова сохранён.')}catch(e){}
+  }finally{
+    if(button?.isConnected)button.disabled=false;
+  }
+}
 function wToggleExampleTranslation(index,button){
   var translation=document.getElementById('w_example_translation_'+index);if(!translation||!button)return;
   var expanded=button.getAttribute('aria-expanded')==='true';translation.hidden=expanded;

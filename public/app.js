@@ -820,7 +820,7 @@ async function queueReadingWordEdits(owner,sessionGeneration){
   }catch(_){}
 }
 
-function saveReadingWordEdit(edit){
+function saveReadingWordEdit(edit,{publishDeletion=false}={}){
   const owner=currentOwnerBinding(),state=S;
   if(!owner||!state)return false;
   const entries=SRV?store.readingWordEdits(owner):[];
@@ -829,14 +829,18 @@ function saveReadingWordEdit(edit){
   replayReadingWordEdits(projected,readingCardEdits(entries));
   const before={...projected};
   replayReadingWordEdits(projected,[{edit}]);
-  if(edit.card&&!projected.personalWords.some((card)=>card.id===edit.card.id)){
+  if((edit.card&&!projected.personalWords.some((card)=>card.id===edit.card.id))
+    ||(publishDeletion&&!projected.personalWordTombstones.includes(edit.removedId))){
     projectReadingWords(state,before);
     return false;
   }
   if(SRV&&!store.appendReadingWordEdit(owner,edit))return false;
-  projectReadingWords(state,projected);
+  // The next lookup must observe the same durable revision as the visible tombstone.
+  const projection=SRV&&publishDeletion?storeReadingWordProjection(owner,latest,projected):projected;
+  if(projection)projectReadingWords(state,projection);
   if(SRV){
     void queueReadingWordEdits(owner,AUTH_SESSION_GENERATION);
+    if(!projection)return false;
   }else if(!store.saveLocal(currentUser,state,ADOPTED_OWNER_GENERATION)){
     projectReadingWords(state,before);
     return false;
@@ -850,6 +854,21 @@ function saveReadingWordEdit(edit){
     }
   }
   return true;
+}
+
+async function deletePersonalReadingWord(edit,isViewCurrent){
+  const owner=currentOwnerBinding(),state=S,sessionGeneration=AUTH_SESSION_GENERATION;
+  if(!owner||!state)return null;
+  const current=()=>S===state&&currentReadingWordOwner(owner,sessionGeneration)&&isViewCurrent();
+  if(!current())return null;
+  if(!SRV)return save({readingWordEdit:edit});
+  try{
+    const saved=await store.sync.withOwnerIncarnationLock({owner:owner.username,ownerGeneration:owner.generation},()=>{
+      if(!current()||!canSaveProgress())return false;
+      return saveReadingWordEdit(edit,{publishDeletion:true});
+    });
+    return current()?saved===true:null;
+  }catch(_){return current()?false:null}
 }
 
 function retryReadingSelfReports(owner,projection,journal){
@@ -901,8 +920,12 @@ async function restoreReadingWords(state,owner,sessionGeneration,beforeRevision,
   });
 }
 
+function canSaveProgress(){
+  return SRV?Boolean(TOKEN&&currentOwnerAuthorityCurrent()):!store.sync.isOwnerDeleted?.(currentUser);
+}
+
 function save(options={}){
-  if(SRV&&(!TOKEN||!currentOwnerAuthorityCurrent())||!SRV&&store.sync.isOwnerDeleted?.(currentUser))return false;
+  if(!canSaveProgress())return false;
   if(options.readingWordEdit)return saveReadingWordEdit(options.readingWordEdit);
   /* локальный снимок держит слова, SRS, грамматику и прогресс доступными без сети */
   const stored=store.saveLocal(currentUser,S,ADOPTED_OWNER_GENERATION,{wordWorkflowWrite:options.wordWorkflowWrite===true});
@@ -1891,5 +1914,5 @@ export {
   grammarModule,lSetSlow,lSt,lSync,listeningModule,profileModule,progressModule,readingModule,
   rEsc,rSt,rWordsHtml,registerScreenGenerator,ringOff,runProfileHooks,setTxt,spSt,spSync,
   speakingModule,srsFail,srsOk,srsRecordVocabularyOutcome,syncModuleAttempt,todayStr,ui,wBase,wDeco,wMergeAi,wMigrate,wRec,wStats,wSync,
-  queueVocabularyCompletion,saveDictionaryWordEdit,verifyLearningAccessForLaunch,wordModule,writingModule,wrSyncTile,
+  deletePersonalReadingWord,queueVocabularyCompletion,saveDictionaryWordEdit,verifyLearningAccessForLaunch,wordModule,writingModule,wrSyncTile,
 };

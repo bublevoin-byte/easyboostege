@@ -35,6 +35,7 @@ try{
   await page.evaluate(()=>window.trWord('friend',encodeURIComponent('My friend is reliable.')));
   await page.locator('#r_pop[open][data-lookup-state="online"]').waitFor();
   await page.locator('#r_pop_save').click();
+  await page.locator('#r_pop[open]').waitFor({state:'hidden',timeout:5_000});
   const afterAdd=await page.evaluate(()=>({saved:window.S.personalWords.some(card=>card.word==='friend'),
     session:window.S.vocabularyRunner?.sessionId,fingerprint:window.S.vocabularyRunner?.catalogFingerprint}));
   await page.reload({waitUntil:'networkidle'});await page.locator('#scr1.on').waitFor();
@@ -50,12 +51,58 @@ try{
   await page.getByRole('button',{name:'Открыть библиотеку слов',exact:true}).click();
   await page.evaluate(()=>window.wShowMyWords());
   await page.locator('.vocab-word-open').filter({hasText:'friend'}).click();
-  page.once('dialog',dialog=>dialog.accept());
-  await page.getByRole('button',{name:'Удалить личную карточку',exact:true}).click();
-  assert.equal(await page.evaluate(()=>window.S.personalWordTombstones.includes('personal:friend')),true);
+  const cardId='personal:friend';
+  await page.waitForFunction(id=>{
+    const binding=window.EasyBoostSync.currentOwnerBinding();
+    const persisted=window.EasyBoostStore.readingWordProjection(binding);
+    return persisted?.personalWords.some(card=>card.id===id);
+  },cardId,{timeout:5_000});
+  const lock=await page.evaluateHandle(()=>{
+    const released=Promise.withResolvers();
+    const gate={entered:false,release:released.resolve};
+    const binding=window.EasyBoostSync.currentOwnerBinding();
+    void window.EasyBoostOwnerIncarnation.withOwnerLock(binding.username,()=>{
+      gate.entered=true;
+      return released.promise;
+    });
+    return gate;
+  });
+  const deletionSuccess=page.getByText('Личная карточка удалена. Прогресс слова сохранён.',{exact:true});
+  try{
+    await page.waitForFunction(gate=>gate.entered,lock,{timeout:5_000});
+    const globalLock='easyboost-owner-incarnation:global';
+    const queuedBefore=await page.evaluate(async name=>{
+      const {pending}=await navigator.locks.query();
+      return pending.filter(request=>request.name===name).length;
+    },globalLock);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'Удалить личную карточку',exact:true}).click();
+    await page.waitForFunction(async ({name,before})=>{
+      const {pending}=await navigator.locks.query();
+      return pending.filter(request=>request.name===name).length>before;
+    },{name:globalLock,before:queuedBefore},{timeout:5_000});
+    assert.equal(await page.evaluate(id=>{
+      const binding=window.EasyBoostSync.currentOwnerBinding();
+      return window.EasyBoostStore.readingWordProjection(binding).personalWordTombstones.includes(id);
+    },cardId),false,'the held owner lock prevents durable deletion publication');
+    assert.equal(await deletionSuccess.count(),0,'deletion success must not appear before durable publication');
+  }finally{
+    await lock.evaluate(gate=>gate.release());
+    await lock.dispose();
+  }
+  await deletionSuccess.waitFor({state:'visible',timeout:5_000});
+  assert.deepEqual(await page.evaluate(id=>{
+    const binding=window.EasyBoostSync.currentOwnerBinding();
+    const persisted=window.EasyBoostStore.readingWordProjection(binding);
+    return {durableTombstone:persisted?.personalWordTombstones.includes(id),
+      liveTombstone:window.S.personalWordTombstones.includes(id),
+      currentRevision:persisted?.revision===window.S.personalWordProjectionRevision};
+  },cardId),{durableTombstone:true,liveTombstone:true,currentRevision:true},
+    'deletion success exposes the exact durable tombstone and revision before a new lookup');
   await page.evaluate(()=>window.trWord('friend',encodeURIComponent('My friend is reliable.')));
   await page.locator('#r_pop[open][data-lookup-state="online"]').waitFor();
   await page.locator('#r_pop_save').click();
+  await page.locator('#r_pop[open]').waitFor({state:'hidden',timeout:5_000});
   await page.evaluate(()=>window.wShowMyWords());
   assert.equal(await page.locator('.vocab-word-open').filter({hasText:'friend'}).count(),1);
   assert.equal(await page.evaluate(()=>window.S.personalWordTombstones.includes('personal:friend')),false);

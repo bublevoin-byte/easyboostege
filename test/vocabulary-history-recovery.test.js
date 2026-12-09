@@ -72,6 +72,7 @@ function harness({ values = new Map(), username = owner, holdLocks = false, fail
   window.EasyBoostSync.setOwner(username);
   context.S = context.store.restore(username, plain(serverState), window.EasyBoostSync.pendingModules(), 0);
   window.EasyBoostSync.setBaseline(plain(serverState));
+  vm.runInContext(appFunction('canSaveProgress'), context);
   vm.runInContext(appFunction('save'), context);
   vm.runInContext("const READING_WORD_MODULES=['personalWords','personalWordTombstones','wstatus'];", context);
   for (const name of ['ordinaryProgress', 'recoverVocabularyCompletionHistory', 'queueVocabularyCompletion', 'acknowledgeAdaptiveVocabularyCompletion']) {
